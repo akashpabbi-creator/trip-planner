@@ -25,6 +25,46 @@ export function isBackup(trip, items, it) {
 export const backupsOf = (items, mainId) => items.filter((x) => x.backupFor === mainId).sort((a, b) => (a.order || 0) - (b.order || 0) || (a.addedAt || 0) - (b.addedAt || 0));
 export const ideasOf = (trip, items) => items.filter((it) => onDay(trip, it) < 0 && !isBackup(trip, items, it)).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 
+// Weather the app stored on the trip (discover.js fetchWeather): a forecast within about two weeks, otherwise the same dates last year ("typical", shown with a ~ in the app).
+const SKY = { sun: "clear", "sun-cloud": "partly cloudy", cloud: "overcast", fog: "fog", rain: "rain", snow: "snow", storm: "thunderstorm" };
+export const skyText = (icon) => SKY[icon] || "";
+export function dayWeather(trip, i) {
+  const w = trip.weather, d = w?.days?.[i];
+  if (!d) return undefined;
+  const forecast = w.kind === "forecast";
+  return clean({
+    kind: forecast ? "forecast" : "typical", approx: forecast ? undefined : true,
+    note: forecast ? undefined : "Typical: the same date last year, not a forecast (the app shows it with a ~).",
+    highC: d.max, lowC: d.min, sky: skyText(d.icon) || undefined, rainMm: d.rain ?? undefined, rainChancePct: d.rainPct ?? undefined,
+    sunrise: d.sunrise || undefined, sunset: d.sunset || undefined,
+  });
+}
+
+// Google Maps links, built the way the app builds them (plan.js dayMapsUrl, stops.js leg sheet).
+export const GM_MODE = { walk: "walking", transit: "transit", bus: "transit", train: "transit", car: "driving", rental: "driving", taxi: "driving", bike: "bicycling", ferry: "transit", flight: "" };
+const has = (it) => Number.isFinite(it?.lat) && Number.isFinite(it?.lng);
+export const pointOf = (trip, it) => (has(it) ? `${it.lat},${it.lng}` : [it.location || it.title, trip.destination].filter(Boolean).join(", "));
+// "Start this day in Google Maps": the day in order, rest blocks and done stops skipped, at most 9 stops between the first and the last.
+export function dayMapsUrl(trip, list) {
+  const pts = list.filter((it) => !it.rest && !it.done);
+  if (!pts.length) return undefined;
+  const p = pts.map((it) => pointOf(trip, it));
+  const q = new URLSearchParams({ api: "1", destination: p[p.length - 1] });
+  if (p.length > 1) q.set("origin", p[0]);
+  if (p.length > 2) q.set("waypoints", p.slice(1, -1).slice(0, 9).join("|"));
+  return "https://www.google.com/maps/dir/?" + q.toString();
+}
+// Directions for one leg in that leg's own mode (no travelmode for a flight or an unset mode); the exact place when it has a Google place id.
+export function legUrl(trip, prev, it) {
+  const q = new URLSearchParams({ api: "1" });
+  if (prev) { q.set("origin", pointOf(trip, prev)); if (prev.placeId) q.set("origin_place_id", prev.placeId); }
+  q.set("destination", pointOf(trip, it));
+  if (it.placeId) q.set("destination_place_id", it.placeId);
+  const gm = GM_MODE[it.travel?.mode];
+  if (gm) q.set("travelmode", gm);
+  return "https://www.google.com/maps/dir/?" + q.toString();
+}
+
 // Times are wall-clock at the place (app local.js). trip.geo = { "<lat1>,<lng1>" | "q:<text>": { tz, cc, cur } }; we only read it, never convert.
 const geoKey = (lat, lng) => `${Number(lat).toFixed(1)},${Number(lng).toFixed(1)}`;
 const textKey = (s) => "q:" + String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -65,11 +105,13 @@ function dayShape(trip, items, list, day, clock, head, nameOf) {
   const zone = list.map((it) => zoneOf(trip, it)).find(Boolean) || trip.geo?.[textKey(day.base)]?.tz;
   return clean({
     ...head, title: day.title, stayingIn: day.base, notes: day.notes, timeZone: zone,
+    ...(head.day ? { weather: dayWeather(trip, head.day - 1), startInGoogleMaps: dayMapsUrl(trip, list) } : {}),
     schedule: list.map((it, idx) => {
       const travel = idx > 0 || it.travel?.fromPrevDay ? Number(it.travel?.minutes) || 0 : 0;
       const start = toMin(it.time) ?? clock + travel;
       clock = start + (Number(it.durationMin) || 60);
-      return { ...stop(trip, it, nameOf, items, zone), estStart: fromMin(start) };
+      const prev = idx > 0 ? list[idx - 1] : null;
+      return { ...stop(trip, it, nameOf, items, zone), ...clean({ mapsUrl: it.mapsUrl, directions: it.rest ? undefined : legUrl(trip, prev && !prev.rest ? prev : null, it) }), estStart: fromMin(start) };
     }),
   });
 }
@@ -140,12 +182,25 @@ export function documentsOf(trip, items) {
   ];
 }
 
+// The app's own defaults (profile.js DEFAULT_PROFILE), so a new trip reads like one made in the app and get_trip shows what the Settings screen shows.
+export const DEFAULT_PROFILE = {
+  home: "", travellers: 2, pace: "auto",
+  diet: "Vegetarian, eats eggs. No meat or fish.",
+  food: "Both ends: street food, markets and local joints, plus one or two notable chef-driven restaurants. Skip mid-range tourist restaurants.",
+  stays: "Boutique or design stays with character, a well-located 4-star as the default, a resort when the property is the point. At most 2 hotels per trip unless it's multi-city.",
+  interests: "Food, markets, cafes and bars; local life and shopping; history, architecture and museums; nature, hikes and scenic drives.",
+  rest: true, splurges: true, linksToDays: false,
+  earlyStarts: "Happy to start very early when the hour transforms the experience (sunrise, markets, empty temples). At most two early starts a trip.",
+  flights: "Avoid red-eye and very early flights unless they save more than 10%.",
+};
+export const membersView = (trip) => (trip.members || []).map((m) => clean({ email: m, name: trip.memberNames?.[m] || m.split("@")[0], owner: m === trip.owner ? true : undefined }));
+
 export function tripView(trip, items) {
   const nameOf = memberNameOf(trip);
   return {
     ...tripSummary(trip),
     days: (trip.days || []).map((d, i) => clean({
-      day: i + 1, date: dayDate(trip, i), title: d.title, stayingIn: d.base,
+      day: i + 1, date: dayDate(trip, i), title: d.title, stayingIn: d.base, weather: dayWeather(trip, i),
       stops: items.filter((it) => it.dayId === d.id).length,
     })),
     backupDays: backupDaysOf(trip).map((d) => backupDayView(trip, items, d, nameOf)),
@@ -161,6 +216,8 @@ export function tripView(trip, items) {
     documents: documentsOf(trip, items),
     checklist: trip.checklist,
     prefs: trip.prefs,
+    profile: { ...DEFAULT_PROFILE, ...(trip.profile || {}) },
+    members: membersView(trip),
   };
 }
 

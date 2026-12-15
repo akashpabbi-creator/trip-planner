@@ -3,6 +3,7 @@
 import { matchTrip, tripSummary, tripView, dayView, stop, ideasOf, onDay, memberNameOf, isBackup, inBackupDay } from "./view.js";
 import { newId, record, stamp, undo } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
+import { currentWeather } from "./outside.js";
 
 export const TRIP = { type: "string", description: "Trip name, destination, start date (YYYY-MM-DD) or id. Optional when there is only one trip." };
 export const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -53,6 +54,17 @@ export const IDEA_PROPS = {
   lat: { type: "number" }, lng: { type: "number" },
 };
 
+// Weather right now at the destination, looked up live (not stored) and remembered for ten minutes so repeated reads stay quick.
+const wxCache = new Map();
+async function weatherNow(env, trip) {
+  const key = trip.id + "|" + (trip.destination || "");
+  const hit = wxCache.get(key);
+  if (hit && Date.now() - hit.at < 600000) return hit.v;
+  const v = await currentWeather(env, trip);
+  if (v) wxCache.set(key, { at: Date.now(), v });
+  return v;
+}
+
 export const TOOLS = [
   {
     name: "whoami",
@@ -73,16 +85,18 @@ export const TOOLS = [
   },
   {
     name: "get_trip",
-    description: "One trip in full: dates, travellers, a one-line overview of every day, how many ideas are waiting, bookings, shared trip notes, extras, checklist, and driveFolder (the trip's Google Drive folder: save the Trip Sheet PDF and any notes there, by its id, when it is set). Use get_day for the stops of a day.",
+    description: "One trip in full: dates, travellers, a one-line overview of every day with its weather (forecast, or kind typical = the same dates last year), how many ideas are waiting, bookings, shared trip notes, extras, checklist, and driveFolder (the trip's Google Drive folder: save the Trip Sheet PDF and any notes there, by its id, when it is set), the weather right now at the destination (weatherNow), the Settings (prefs) and food/style notes (profile), and members. Use get_day for the stops of a day.",
     inputSchema: { type: "object", properties: { trip: TRIP } },
     async run(a, c) {
       const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
-      return tripView(trip, await c.fs.items(trip.id));
+      const view = tripView(trip, await c.fs.items(trip.id));
+      const now = await weatherNow(c.env, trip);
+      return now ? { ...view, weatherNow: now } : view;
     },
   },
   {
     name: "get_day",
-    description: "The stops on one day in order, with start times, categories, locations, vegetarian notes and who added each. Day 1 is the first day. Pass day 0 or \"ideas\" for the Ideas list (saved places not yet on a day).",
+    description: "The stops on one day in order, with start times, categories, locations, vegetarian notes and who added each, the day's weather (forecast or typical, with sunset), `startInGoogleMaps` (the day as one Google Maps route, done stops and backups skipped) and, on every stop, a Google Maps `directions` link in that leg's mode. Day 1 is the first day. Pass day 0 or \"ideas\" for the Ideas list (saved places not yet on a day).",
     inputSchema: { type: "object", properties: { trip: TRIP, day: { type: ["integer", "string"], description: "Day number from 1, or 0 / \"ideas\" for Ideas." } }, required: ["day"] },
     async run(a, c) {
       const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);

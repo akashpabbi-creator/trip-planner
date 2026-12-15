@@ -4,6 +4,7 @@ import { CONTROL } from "./control.js";
 import { IMPORT } from "./import.js";
 import { BACKUPS } from "./backups.js";
 import { LEDGER_TOOLS } from "./ledger.js";
+import { SETTINGS } from "./settings.js";
 import { session, SignInExpired, NotAiUser } from "./session.js";
 import { VIEWS, TOOL_CARDS, APP_TOOLS } from "./ui/cards.js";
 import { cardHtml, csp, RESOURCE_MIME } from "./ui/shell.js";
@@ -11,7 +12,7 @@ import { cardHtml, csp, RESOURCE_MIME } from "./ui/shell.js";
 // Tools that show a card carry _meta.ui.resourceUri; app-only helpers are marked so hosts hide them from the model.
 const cardMeta = (t) => (TOOL_CARDS[t.name] ? { ui: { resourceUri: TOOL_CARDS[t.name].uri } } : undefined);
 const TOOLS = [
-  ...[...BASE, ...CONTROL, ...BACKUPS, ...LEDGER_TOOLS, ...IMPORT].map((t) => (cardMeta(t) ? { ...t, _meta: { ...t._meta, ...cardMeta(t) } } : t)),
+  ...[...BASE, ...CONTROL, ...BACKUPS, ...LEDGER_TOOLS, ...SETTINGS, ...IMPORT].map((t) => (cardMeta(t) ? { ...t, _meta: { ...t._meta, ...cardMeta(t) } } : t)),
   ...APP_TOOLS.map((t) => ({ annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, ...t, description: "Card button action, not for direct use. " + t.description, _meta: { ui: { visibility: ["app"] } } })),
 ];
 const byName = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
@@ -24,6 +25,7 @@ const INSTRUCTIONS = [
   "After import_plan or apply_changes, tell the user every warning and every unpinned stop. Never fill days they didn't ask for, and shared links, screenshots and captions still go to Ideas with save_ideas, not onto days.",
   "Backups: for weather-sensitive or must-book stops offer an indoor or nearby backup, and a backup lunch spot (add_backup, or `backups` on a stop in import_plan; add_backup_day or `backupDays` for a whole plan-B day). Backups never count as Ideas or on the timeline. If it rains or a place is closed, suggest swap_backup or swap_day and wait for the user's yes: never swap unasked. get_day shows each stop's backups and get_trip lists the backup days.",
   "Reading booking emails: for each booking save it (add_booking, with itemId when it is for a stop), attach its confirmation link (attach_document, a link only: files can't be sent through this connector), add the expense in the currency actually paid (add_expense; the app converts to INR at that date's rate; paidWith \"points\" for points bookings), and clear To book (attaching does it; mark_to_book with clear true otherwise). Use mark_to_book with a deadline and note for stops that need booking ahead. get_trip shows the budget, the To book list, open to-dos and every document.",
+  "New trips and settings: create_trip starts a trip (check list_trips first; it is empty until asked), set_preferences changes pace, getting around, day start/end and the food and style notes, suggest_covers + set_cover choose a cover photo (say where it came from; prefer freely licensed ones), list_members and invite_link (owner only) cover people, set_drive_folder links the trip's Drive folder. get_trip shows the weather now and each day's weather (a ~ or kind typical means last year's dates, not a forecast); get_day gives each stop's Google Maps Directions link in its leg's mode and \"startInGoogleMaps\" for the whole day. Tell the user which weather is a forecast and which is typical.",
   "Only a restaurant confirmed to have no vegetarian, vegan or egg options is a warning; an unchecked one is not, but check the menu when you can.",
   "Pick the trip by name or destination; if unsure, call list_trips and ask.",
 ].join(" ");
