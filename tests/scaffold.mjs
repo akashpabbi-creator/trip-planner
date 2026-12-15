@@ -52,13 +52,7 @@ try {
   ok(!(await d.isVisible(".tabs-bar")), "bottom bar hidden on desktop");
   ok((await d.$$(".tabs-desk [data-action=bridgeOpen]")).length === 0, "no Connect Claude in the side menu");
   await d.click(".tabs-desk [data-tab=trip]");
-  await d.click(".hub-ai > summary");
-  ok((await d.$$("[data-action=bridgeOpen]:visible")).length === 1, "desktop shows exactly one visible Connect Claude entry (Trip, Gemini and Claude)");
-  await d.click(".hub-list [data-action=bridgeOpen]");
-  await d.waitForSelector("#modalForm");
-  ok(/Claude/.test(await d.textContent("#modalForm")), "desktop Connect Claude opens the bridge sheet");
-  await d.keyboard.press("Escape");
-  await d.waitForTimeout(200);
+  ok((await d.$$("[data-action=connectorOpen]:visible")).length === 1 && (await d.$$("[data-action=bridgeOpen]")).length === 0, "desktop shows exactly one visible Gemini and Claude row (Trip), and no Connect Claude");
   await d.click(".tabs-desk [data-tab=plan]");
   ok(!(await d.$("#sync")) && !(await d.isVisible("#tsync")), "no Saved light: the trip header stays quiet while saved");
   await d.evaluate(() => {
@@ -184,11 +178,7 @@ try {
   await ph.click(".hub-list [data-tab=budget]");
   ok(await ph.isVisible(".budget"), "a hub row opens its page");
   await ph.click(".tabs-bar [data-tab=trip]");
-  await ph.click(".hub-ai > summary"); await ph.click(".hub-list [data-action=bridgeOpen]");
-  await ph.waitForSelector("#modal[open]");
-  ok(/Claude/.test(await ph.textContent("#modalForm")), "Connect Claude opens the bridge sheet");
-  await ph.keyboard.press("Escape");
-  await ph.waitForFunction(() => !document.getElementById("modal").open);
+  ok(!!(await ph.$(".hub-list [data-action=connectorOpen]")) && !(await ph.$("[data-action=bridgeOpen]")), "the Gemini and Claude row is there; no Connect Claude");
   await ph.click(".tabs-bar [data-tab=plan]");
   await ph.waitForSelector(".day.today");
   await ph.waitForTimeout(300);

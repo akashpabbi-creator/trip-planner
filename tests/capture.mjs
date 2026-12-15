@@ -1,5 +1,5 @@
-// Screenshot import, bookings from emails, share-target logic.
-// Run: node tests/capture.mjs   (copies the repo to a temp dir in demo mode; Gemini and other hosts are mocked)
+// Bookings from emails (rule reader), bookings in the Plan and Budget, share-target logic and the shared-pictures sheet.
+// Run: node tests/capture.mjs   (copies the repo to a temp dir in demo mode; other hosts are mocked)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "fs";
@@ -7,7 +7,6 @@ import { tmpdir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import vm from "vm";
-import zlib from "zlib";
 const { chromium } = createRequire(import.meta.url)("/opt/node-tools/node_modules/playwright");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -104,31 +103,10 @@ const srv = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.
 await new Promise((r) => setTimeout(r, 800));
 const URL0 = `http://127.0.0.1:${PORT}/`;
 
-// A 2400x1000 PNG with a gradient, written by hand (no image libraries).
-function makePng(w, h, seed) {
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = (x + seed * 40) % 256; raw[o + 1] = (y * 2 + seed) % 256; raw[o + 2] = (x * y + seed) % 256; } }
-  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-}
-const png1 = join(dir, "shot1.png"), png2 = join(dir, "shot2.png");
-writeFileSync(png1, makePng(2400, 1000, 1)); writeFileSync(png2, makePng(800, 600, 2));
-function jpegSize(b64) {
-  const buf = Buffer.from(b64, "base64");
-  for (let i = 2; i < buf.length;) { if (buf[i] !== 0xff) { i++; continue; } const m = buf[i + 1]; if (m >= 0xc0 && m <= 0xc3) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) }; i += 2 + buf.readUInt16BE(i + 2); }
-  return null;
-}
-
-const PLACES = { places: [
-  { name: "Trevi Fountain", category: "sight", address: "Piazza di Trevi, Rome", durationMin: 45, approxCost: 0, bestTime: "evening", hours: "Open 24h", vegetarian: "", why: "Rome's most famous fountain." },
-  { name: "Roscioli Salumeria", category: "food", address: "Via dei Giubbonari 21, Rome", durationMin: 75, approxCost: 3000, bestTime: "lunch", hours: "", vegetarian: "yes", why: "Famous for its carbonara and a good veg menu." },
-] };
-const BOOKINGS = { bookings: [
-  { kind: "flight", title: "IndiGo 6E 2145 BOM to FCO", ref: "ABC123", start: "2026-11-10T06:40", end: "2026-11-10T14:05", from: "Mumbai (BOM)", to: "Rome (FCO)", address: "", cost: 42000, currency: "INR", notes: "Seat 14A" },
-  { kind: "hotel", title: "Hotel Roma Centro", ref: "HRC-55821", start: "2026-11-10T14:00", end: "2026-11-13T11:00", from: "", to: "", address: "Via Roma 1, Rome", cost: 30000, currency: "INR", notes: "Double room" },
-] };
-const gem = [];
+const BOOKINGS = [
+  { id: "b1", kind: "flight", title: "IndiGo 6E 2145 BOM to FCO", ref: "ABC123", start: "2026-11-10T06:40", end: "2026-11-10T14:05", from: "Mumbai (BOM)", to: "Rome (FCO)", address: "", cost: 42000, currency: "INR", notes: "Seat 14A", by: "x", at: 1 },
+  { id: "b2", kind: "hotel", title: "Hotel Roma Centro", ref: "HRC-55821", start: "2026-11-10T14:00", end: "2026-11-13T11:00", from: "", to: "", address: "Via Roma 1, Rome", cost: 30000, currency: "INR", notes: "Double room", by: "x", at: 1 },
+];
 const br = await chromium.launch();
 const errors = [];
 async function newPage(viewport) {
@@ -137,13 +115,6 @@ async function newPage(viewport) {
   p.on("pageerror", (e) => errors.push(e.stack));
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const u = r.request().url();
-    if (u.includes("generativelanguage.googleapis.com")) {
-      const body = r.request().postDataJSON();
-      const parts = body.contents[0].parts;
-      gem.push({ parts, tools: body.tools });
-      const out = parts.some((x) => x.inline_data) ? PLACES : /booking confirmation email/.test(parts[0].text) ? BOOKINGS : { places: [] };
-      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: "```json\n" + JSON.stringify(out) + "\n```" }] } }] }) });
-    }
     if (u.includes("nominatim")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ lat: "41.9", lon: "12.49" }]) });
     return r.fulfill({ status: 200, contentType: "text/plain", body: "" });
   });
@@ -169,79 +140,13 @@ try {
   await makeTrip(d, "2026-11-10");
   await addKitTab(d);
 
-  /* ---- 📷 without Gemini */
-  console.log("screenshot import");
-  ok(await d.isVisible('[data-action=capturePick]'), "📷 button in the link bar");
-  await d.click("[data-action=capturePick]");
-  ok(/needs a free Gemini key/.test(await d.textContent("#modalForm")) && (await d.isVisible("#modalForm [data-action=bridgeOpen]")), "no key: explains and offers 'Send to Claude instead'");
-  ok(/never saved anywhere/.test(await d.textContent("#modalForm")), "the modal says the picture is never saved");
-  await d.click("#modalForm [data-action=bridgeOpen]");
-  await d.waitForFunction(() => /Link this trip to a Claude chat/.test(document.getElementById("modalForm").textContent));
-  ok(await d.evaluate(() => document.getElementById("modal").open), "'Send to Claude instead' swaps the sheet for Connect Claude");
-  await d.keyboard.press("Escape");
-  await d.waitForFunction(() => !document.getElementById("modal").open);
+  /* ---- bookings in the list (seeded) */
+  await d.evaluate(async (bk) => { const c = window.__tripCtx; await c.S.store.txTrip(c.S.tripId, () => ({ bookings: bk })); }, BOOKINGS);
+  await d.waitForFunction(() => window.__tripCtx.S.trip.bookings?.length === 2);
+  ok(!(await d.$("[data-action=capturePick]")), "no camera button in the link bar (pictures are not read in the app)");
 
-  /* ---- with Gemini */
-  await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "TESTKEY", model: "x" } }));
-  await d.waitForFunction(() => window.__tripCtx.aiKey() === "TESTKEY");
-  const [fc] = await Promise.all([d.waitForEvent("filechooser"), d.click("[data-action=capturePick]")]);
-  ok(fc.isMultiple(), "file picker allows several images");
-  await fc.setFiles([png1, png2]);
-  await d.waitForFunction(() => ["Trevi Fountain", "Roscioli Salumeria"].every((n) => window.__tripCtx.S.items.some((i) => i.title === n)), null, { timeout: 15000 });
-  await d.waitForFunction(() => !window.__tripCtx.S.busy, null, { timeout: 15000 });
-  await d.waitForTimeout(500);
-  const call = gem.find((g) => g.parts.some((x) => x.inline_data));
-  ok(call && call.parts.filter((x) => x.inline_data).length === 2, "Gemini got both images");
-  ok(call.tools?.some((t) => t.google_search), "image call uses search");
-  const sizes = call.parts.filter((x) => x.inline_data).map((x) => jpegSize(x.inline_data.data));
-  ok(sizes[0] && Math.max(sizes[0].w, sizes[0].h) <= 1600 && sizes[0].w === 1600 && call.parts[1].inline_data.mime_type === "image/jpeg", `2400x1000 shrunk to ${sizes[0]?.w}x${sizes[0]?.h} JPEG; the 800x600 one kept at ${sizes[1]?.w}x${sizes[1]?.h}`);
-  const items = await d.evaluate(() => window.__tripCtx.S.items.map((i) => ({ title: i.title, dayId: i.dayId, via: i.via, veg: i.veg, category: i.category, cost: i.cost })));
-  const trevi = items.find((i) => i.title === "Trevi Fountain"), ros = items.find((i) => i.title === "Roscioli Salumeria");
-  ok(trevi && ros && trevi.via === "screenshot", "both places added (via screenshot)");
-  ok(ros.veg === "yes" && ros.category === "food" && ros.cost === 3000, "restaurant keeps its veg tag and cost");
-  ok(items.every((i) => i.dayId === null || typeof i.dayId === "string"), `places landed in days/Ideas: Trevi ${trevi.dayId ? "on a day" : "in Ideas"}, Roscioli ${ros.dayId ? "on a day" : "in Ideas"}`);
-  ok(/from the screenshot/.test(await toastText(d)), "toast: " + (await toastText(d)));
-  // never stored
-  const marker = call.parts.find((x) => x.inline_data).inline_data.data.slice(400, 480);
-  const dump = await d.evaluate(async () => {
-    const c = window.__tripCtx;
-    let all = JSON.stringify(c.S.trip) + JSON.stringify(c.S.items) + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage));
-    const dbs = (await indexedDB.databases?.()) || [];
-    return { all, dbs: dbs.length, caches: await caches.keys() };
-  });
-  ok(!dump.all.includes(marker) && !dump.all.includes("/9j/4AAQ"), "the image is not in the trip, items, localStorage or sessionStorage");
-  ok(dump.dbs === 0 && !dump.caches.includes("share-inbox"), `no IndexedDB databases and no cached images (caches: ${dump.caches.join(",") || "none"})`);
-  // dedupe: reading the same screenshot again adds nothing
-  const n0 = (await d.evaluate(() => window.__tripCtx.S.items.length));
-  const [fc2] = await Promise.all([d.waitForEvent("filechooser"), d.click("[data-action=capturePick]")]);
-  await fc2.setFiles([png2]);
-  await d.waitForFunction(() => /already saved/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
-  ok((await d.evaluate(() => window.__tripCtx.S.items.length)) === n0, "same places again: 'already saved', nothing duplicated");
-
-  /* ---- bookings with Gemini */
-  console.log("bookings from an email (Gemini)");
+  console.log("bookings list");
   await d.evaluate(() => window.__tripCtx.openTab("docs"));
-  ok(/Paste a confirmation email/.test(await d.textContent("#bk-sec")), "empty state explains what to do");
-  await d.click("[data-action=bkEmail]");
-  ok(/Read with Gemini/.test(await d.textContent("#modalForm button.primary")), "email box offers 'Read with Gemini' when a key is set");
-  await d.fill("#modalForm textarea", "Your IndiGo booking confirmation and Hotel Roma Centro reservation. PNR ABC123 ...  (long enough to read)");
-  await d.click("#modalForm button.primary");
-  await d.waitForFunction(() => document.querySelector("#modalForm [name=title]")?.value, null, { timeout: 8000 });
-  const bookingCall = gem.find((g) => /booking confirmation email/.test(g.parts[0].text || ""));
-  ok(bookingCall && !bookingCall.tools, "booking call has no search tools");
-  ok((await d.inputValue("#modalForm [name=title]")) === "IndiGo 6E 2145 BOM to FCO" && (await d.inputValue("#modalForm [name=ref]")) === "ABC123" && (await d.inputValue("#modalForm [name=start]")) === "2026-11-10T06:40", "form 1 of 2 prefilled for checking (flight)");
-  ok(/Booking 1 of 2/.test(await d.textContent("#modalForm")), "says 'Booking 1 of 2'");
-  await d.click("#modalForm button.primary");
-  await d.waitForFunction(() => document.querySelector("#modalForm [name=title]")?.value === "Hotel Roma Centro", null, { timeout: 5000 });
-  await d.click("#modalForm button.primary");
-  // hotel offer
-  await d.waitForFunction(() => /Set “staying in”/.test(document.getElementById("modalForm").textContent), null, { timeout: 5000 });
-  ok(/Days 1 to 3 \(3 nights\)/.test(await d.textContent("#modalForm")) && (await d.inputValue("#modalForm [name=base]")) === "Rome", "hotel: offers 'staying in' for Days 1 to 3 (3 nights), town Rome");
-  await d.fill("#modalForm [name=base]", "Rome centre");
-  await d.click("#modalForm button.primary");
-  await d.waitForFunction(() => window.__tripCtx.S.trip.days[2].base === "Rome centre");
-  const bases = await d.evaluate(() => window.__tripCtx.S.trip.days.map((x) => x.base || ""));
-  ok(JSON.stringify(bases) === JSON.stringify(["Rome centre", "Rome centre", "Rome centre", ""]), "'staying in' set on the 3 nights only: " + JSON.stringify(bases));
   const list = await d.textContent("#bk-sec");
   ok(/Nov/.test(await d.textContent(".bk-date")), "list grouped by date");
   ok(/06:40 → 14:05/.test(list) && /ABC123/.test(list) && /HRC-55821/.test(list) && /Seat 14A/.test(list), "times, refs and notes show");
@@ -249,9 +154,6 @@ try {
   await d.evaluate(() => navigator.clipboard.writeText = async (t) => (window.__copied = t));
   await d.click("[data-action=bkCopy] >> nth=0");
   ok((await d.evaluate(() => window.__copied)) === "ABC123", "tapping the ref copies it");
-  ok(!(await d.isVisible("[data-action=bkStay]")), "no 'staying in' button once nights are set");
-  const saved = await d.evaluate(() => window.__tripCtx.S.trip.bookings);
-  ok(saved.length === 2 && saved[0].id && saved[0].by && saved[0].at, "bookings saved on the trip with id, by, at");
 
   // Plan strip + budget
   await d.click('.tabs-desk [data-tab=plan]');
@@ -289,19 +191,15 @@ try {
   ok(!(await d.$("#chk-sec")) && !(await d.$("#homeCity")), "no Check prices section on the Kit tab");
 
   /* ---- regex fallback in the UI */
-  console.log("bookings from an email (no Gemini)");
-  await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
-  await d.waitForFunction(() => !window.__tripCtx.aiKey());
+  console.log("bookings from an email (rule reader)");
   await d.evaluate(() => window.__tripCtx.openTab("docs"));
   await d.click("[data-action=bkEmail]");
-  ok(/Read email/.test(await d.textContent("#modalForm button.primary")), "no key: button says 'Read email'");
-  const geminiCalls = gem.length;
+  ok(/Read email/.test(await d.textContent("#modalForm button.primary")), "button says 'Read email'");
   await d.fill("#modalForm textarea", indigo);
   await d.click("#modalForm button.primary");
   await d.waitForFunction(() => document.querySelector("#modalForm [name=title]")?.value, null, { timeout: 5000 });
   const form = await d.evaluate(() => Object.fromEntries(new FormData(document.getElementById("modalForm")).entries()));
   ok(form.kind === "flight" && form.ref === "Q7XK2L" && form.start === "2026-11-10T06:40" && form.end === "2026-11-10T08:50" && form.cost === "8450" && /6E 2145/.test(form.title), "fallback prefilled the form: " + JSON.stringify({ t: form.title, r: form.ref, s: form.start, e: form.end, c: form.cost }));
-  ok(gem.length === geminiCalls, "no Gemini call was made");
   await d.click("#modalForm button.primary");
   await d.waitForFunction(() => window.__tripCtx.S.trip.bookings.some((x) => x.ref === "Q7XK2L"));
   await d.click("[data-action=bkEmail]");
@@ -313,7 +211,6 @@ try {
 
   /* ---- shared images through the real service worker */
   console.log("android share target (real service worker)");
-  await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "TESTKEY", model: "x" } }));
   await d.evaluate(async () => { await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready; });
   await d.reload();
   await d.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 8000 });
@@ -329,15 +226,14 @@ try {
     return { type: r.type, n: (await c.keys()).length };
   });
   ok(shared.type === "opaqueredirect" && shared.n === 2, "POST to the app answers with a redirect and parks 2 images in 'share-inbox'");
-  gem.length = 0;
   await d.goto(URL0 + "?shared=1");
   await d.waitForFunction(() => /You shared 2 pictures/.test(document.getElementById("modalForm").textContent), null, { timeout: 8000 });
-  ok(gem.length === 0, "nothing is sent to Gemini until you tap 'Read them'");
-  PLACES.places = [{ name: "Pantheon", category: "sight", address: "Piazza della Rotonda, Rome", durationMin: 45, vegetarian: "", why: "" }];
-  await d.click("[data-action=captureShared][data-id=read]");
-  await d.waitForFunction(() => window.__tripCtx.S.items.some((i) => i.title === "Pantheon"), null, { timeout: 15000 });
-  ok(gem.filter((g) => g.parts.some((x) => x.inline_data)).length === 1 && gem[0].parts.filter((x) => x.inline_data).length === 2, "shared images read once, both in one call");
-  ok(!(await d.evaluate(() => caches.has("share-inbox"))), "share-inbox is emptied after reading");
+  ok(/Add as a document/.test(await d.textContent("#modalForm")) && /Not now/.test(await d.textContent("#modalForm")), "the sheet offers 'Add as a document' and 'Not now'");
+  ok(!/Gemini|Claude|Read them/.test(await d.textContent("#modalForm")) && !(await d.$("[data-action=captureShared][data-id=read]")), "no reading option: no Gemini, no Claude");
+  await d.click("[data-action=captureShared][data-id=skip]");
+  await d.waitForFunction(() => !document.getElementById("modal").open);
+  await d.waitForFunction(async () => !(await caches.has("share-inbox")), null, { timeout: 5000 }).catch(() => {});
+  ok(!(await d.evaluate(() => caches.has("share-inbox"))), "share-inbox is emptied after 'Not now'");
   await d.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.unregister()));
 
   /* ---- phone screenshot */

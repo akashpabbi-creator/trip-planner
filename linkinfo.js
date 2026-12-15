@@ -1,6 +1,6 @@
 // Reads a shared link's preview (title, caption, description) and works out what it means for the plan:
 // which places it mentions, what kind of stop each is, how long it takes, what it costs and when to go.
-// Works without AI; with a Gemini key, Gemini reads the page itself for better results (see ai.js).
+// Rule-based: no AI is involved.
 import { vegLevel } from "./profile.js";
 
 const CAT_RULES = [

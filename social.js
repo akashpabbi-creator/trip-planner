@@ -5,7 +5,7 @@ let C = null; // ctx, set by init
 
 const view = { cat: "all", sort: "love", q: "" }; // Ideas tab filter and sort
 
-/* ----------------------------------------------------------- pure helpers (also used by app.js, ai.js) */
+/* ----------------------------------------------------------- pure helpers (also used by app.js) */
 const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // Same place when the names match, or one contains the other ("Colosseum" vs "The Colosseum, Rome").
 export function sameName(a, b) {

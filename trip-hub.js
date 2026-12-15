@@ -82,7 +82,6 @@ export function view(h) {
   const people = names.length > 1 ? `You and ${names.filter((n, i) => t.members[i] !== S.me?.email).join(", ")} · invite someone` : "Just you · invite someone";
   const smartN = h.smartCount();
   const chgN = h.pendingChanges();
-  const ai = (label, status, attrs, icon) => `<button class="hub-row sub" ${attrs}><span class="hr-ic">${h.ic(icon)}</span><span class="hr-t"><b>${esc(label)}</b><small>${esc(status)}</small></span><span class="hr-go">${h.ic("arrow-right")}</span></button>`;
   return `<div class="hub">
     <section class="hub-head">
       <h2>${esc(t.name)}</h2>
@@ -97,12 +96,8 @@ export function view(h) {
       ${row(h, { icon: "backpack", label: "Packing", status: st.packing, tab: "packing" })}
       ${row(h, { icon: "wallet", label: "Budget", status: st.budget, tab: "budget" })}
       ${row(h, { icon: "note", label: "Notes", status: st.notes, tab: "kit", scroll: "kit-notes" })}
-      ${S.aiUser ? `<details class="hub-about hub-ai"><summary class="hub-row ${smartN ? "warn" : ""}"><span class="hr-ic">${h.ic("sparkle")}</span><span class="hr-t"><b>Gemini and Claude</b><small>${h.hasKey() ? "Connected · ask them in their own apps" : "Ask, plan and check the trip"}</small></span>${smartN ? `<span class="count warnc">${smartN}</span>` : ""}<span class="hr-go">${h.ic("arrow-down")}</span></summary>
-        <div class="ha-body">
-          ${ai("Ask and things to check", smartN ? plural(smartN, "thing") + " to check" : "Ask for changes, plan, check", 'data-action="ask"', "alert")}
-          ${ai("Connect Claude", "Link this trip to your Claude project", 'data-action="bridgeOpen"', "sparkle")}${ai("Connector", "Use Trips from Claude or Gemini", 'data-action="connectorOpen"', "plug")}${ai("Gemini key", h.hasKey() ? "Connected" : "Free, optional", 'data-action="aiSettings"', "robot")}
-        </div>
-      </details>` : row(h, { icon: "alert", label: "Things to check", status: smartN ? plural(smartN, "thing") + " to check" : "Ask for changes, plan, check", attrs: 'data-action="ask"', warn: smartN > 0, count: smartN || 0 })}
+      ${S.aiUser ? row(h, { icon: "plug", label: "Gemini and Claude", status: "Connect them to this trip; ask them in their own apps", attrs: 'data-action="connectorOpen"' }) : ""}
+      ${row(h, { icon: "alert", label: "Things to check", status: smartN ? plural(smartN, "thing") + " to check" : "Nothing to fix right now", attrs: 'data-action="ask"', warn: smartN > 0, count: smartN || 0 })}
       ${row(h, { icon: "download", label: "Use offline", status: h.offlineStatus?.() || "Everything opens without a signal", tab: "offline" })}
       ${row(h, { icon: "folder", label: "Drive folder", status: "Where the final plan is saved", tab: "kit", scroll: "drive-folder" })}
       ${row(h, { icon: "printer", label: "Itinerary and exports", status: "Print, copy as text, My Maps file", tab: "itinerary" })}

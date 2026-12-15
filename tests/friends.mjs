@@ -64,22 +64,18 @@ try {
   ok(await f.evaluate(() => window.__tripCtx.S.aiUser === false), "?noai: not an AI user");
   const tid = await makeTrip(f);
   ok(!AI_WORDS.test(await text(f)), "Plan tab (empty days) has no Gemini or Claude text");
-  ok(await f.isVisible("[data-action=buildSample]"), "Fill empty days is still there");
+  ok(!(await f.$("[data-action=buildSample]")), "no Fill empty days button");
   // Things an AI user would have left on the trip, and a key sitting in the private doc: friends never see or use them.
   await f.evaluate(async () => {
     const c = window.__tripCtx, S = c.S;
     const id = await S.store.addItem(S.tripId, { title: "Baga beach", category: "nature", location: "Baga, Goa", dayId: S.trip.days[0].id, order: 1, description: "", image: "", siteName: "Gemini", suggestedBy: "ai", aiSource: "Gemini", addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...c.stampMe() });
     await S.store.addItem(S.tripId, { title: "Fort Aguada", category: "sight", location: "Candolim, Goa", dayId: null, order: 0, description: "", image: "", siteName: "", suggestedBy: "ai", aiSource: "Claude", addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...c.stampMe() });
-    await S.store.updatePrivate(S.me.email, { ai: { key: "SHOULDNOTWORK", model: "m" } });
     await S.store.updateTrip(S.tripId, {
-      proposal: { at: Date.now(), by: "x@demo", byName: "X", source: "Gemini", summary: "A relaxed plan", mode: "slow", bases: [], plan: [{ dayIndex: 1, time: "10:00", listing: { name: "Dudhsagar Falls", category: "nature" } }], notes: [], done: [] },
       changes: { at: Date.now(), by: "x@demo", byName: "Xavier", source: "Claude", request: "slower day 1", summary: "One swap", ops: [{ type: "remove", itemId: id, why: "Too much" }], applied: [], skipped: [] },
-      aiPicks: { for: "Goa", at: Date.now(), by: "x@demo", source: "Gemini", items: [{ name: "Palolem", category: "nature", rating: 4.6, reviews: 100, why: "Calm bay" }] },
-      aiReview: { at: Date.now(), by: "x@demo", source: "Gemini", summary: "Looks good", suggestions: [{ title: "Start earlier", detail: "Beat the heat", action: { type: "none" } }], applied: [] },
     });
   });
-  await f.waitForSelector(".smart-banner[data-action=openProposal]");
-  ok(await f.evaluate(() => window.__tripCtx.aiKey() === "" && window.__tripCtx.bridgeToken() === ""), "aiKey() and bridgeToken() are empty for a non-AI user, even with a private doc");
+  await f.waitForSelector(".smart-banner[data-action=chgOpen]");
+  ok(await f.evaluate(() => window.__tripCtx.bridgeToken() === "" && window.__tripCtx.aiKey === undefined), "bridgeToken() is empty for a non-AI user and there is no aiKey()");
   const tabs = await f.$$eval(".tabs-desk button[data-tab]", (els) => els.map((e) => e.dataset.tab));
   ok(tabs.join(",") === "plan,ideas,map,trip", "the side menu has the same four tabs: " + tabs);
   for (const t of [...tabs, "discover", "kit", "budget", "itinerary", "changes", "settings"]) {
@@ -90,15 +86,9 @@ try {
     ok(!AI_WORDS.test(txt), `${t} tab: no Gemini or Claude text${AI_WORDS.test(txt) ? " (" + (txt.match(/.{0,40}(Gemini|Claude).{0,40}/i) || [""])[0].replace(/\n/g, " ") + ")" : ""}`);
   }
   await f.click(".tabs-desk [data-tab=plan]");
-  for (const sel of ["[data-action=bridgeOpen]", "[data-action=geminiPlan]", "[data-action=claudePlan]", "[data-action=aiSettings]", "[data-action=aiPicks]", "[data-action=aiReview]", "[data-action=capturePick]", "[data-action=pasteOpen]", "#changeInput", "[data-action=chgClaude]", "[data-action=chgGemini]", "[data-action=copyForClaude]"])
+  for (const sel of ["[data-action=bridgeOpen]", "[data-action=connectorOpen]", "[data-action=buildSample]", "[data-action=openProposal]", "[data-action=geminiPlan]", "[data-action=claudePlan]", "[data-action=aiSettings]", "[data-action=aiPicks]", "[data-action=aiReview]", "[data-action=capturePick]", "[data-action=pasteOpen]", "#changeInput", "[data-action=chgClaude]", "[data-action=chgGemini]", "[data-action=copyForClaude]"])
     ok((await f.$$(sel)).length === 0, `no ${sel} anywhere`);
-  ok(/A plan was drafted for your days/.test(await f.textContent(".smart-banner[data-action=openProposal]")), "an existing draft shows a neutral banner");
   ok(/Xavier suggests 1 change/.test(await f.textContent(".smart-banner[data-action=chgOpen]")), "an existing change list names who asked, not Gemini or Claude");
-  await f.click("[data-action=openProposal]");
-  await f.waitForSelector("#modalForm .proposal");
-  const prop = await f.textContent("#modalForm");
-  ok(!AI_WORDS.test(prop) && !(await f.$("[data-action=regenPlan]")) && !!(await f.$("[data-action=dropPlan]")), "the draft sheet is neutral, has no Try again, and can be discarded");
-  await f.keyboard.press("Escape");
   await f.click("[data-action=chgOpen]");
   await f.waitForSelector("#chgList .chg-op");
   ok(!AI_WORDS.test(await f.textContent("#modalForm")), "the change list sheet is neutral");
@@ -125,46 +115,18 @@ try {
   ok(!AI_WORDS.test(await fp.evaluate(() => document.getElementById("toast").textContent)), "saving a link works and its message doesn't mention Gemini or Claude");
 
   /* ------------------------------------------------------ AI user */
-  console.log("AI user: key and Claude link live in the private doc");
+  console.log("AI user: the Gemini and Claude row");
   const bcA = await b.newContext({ viewport: { width: 1200, height: 900 } });
   const a = await newPage(bcA, "Akash");
   ok(await a.evaluate(() => window.__tripCtx.S.aiUser === true), "demo: everyone is an AI user by default");
   const aid = await makeTrip(a, "Rome", "Rome");
   await a.click(".tabs-desk [data-tab=trip]");
-  await a.click(".hub-ai > summary");
-  ok(await a.isVisible(".hub-list [data-action=bridgeOpen]"), "Connect Claude is there (Trip, Gemini and Claude)");
-  await a.click(".tabs-desk [data-tab=ideas]"); // Top picks live in Ideas now
-  await a.click("[data-action=picksToggle]");
-  ok(/Gemini/.test(await text(a)) && (await a.isVisible("[data-action=aiSettings]")), "Discover offers Connect Gemini");
-  await a.click("[data-action=aiSettings]");
-  await a.fill("#modalForm [name=key]", "AIzaTESTKEY");
-  await a.click("#modalForm button[value=ok]");
-  await a.waitForFunction(() => window.__tripCtx.aiKey() === "AIzaTESTKEY", null, { timeout: 10000 });
-  let st = await demoState(a);
+  ok(await a.isVisible(".hub-list [data-action=connectorOpen]") && !(await a.$("[data-action=bridgeOpen]")), "the Gemini and Claude row is there (Trip); no Connect Claude");
+  await a.click(".tabs-desk [data-tab=ideas]");
+  ok(!(await a.$("[data-action=aiSettings]")) && !(await a.$("[data-action=aiPicks]")), "no Connect Gemini or top-picks controls in Ideas");
   const email = await a.evaluate(() => window.__tripCtx.S.me.email);
-  ok(st.private[email]?.ai?.key === "AIzaTESTKEY", "the key is saved in the private doc");
-  ok(!st.trips[aid].ai, "the trip doc has no ai");
-  ok(await a.isVisible("[data-action=aiPicks]"), "Find top-rated picks appears once the key is set");
-  await a.click(".tabs-desk [data-tab=plan]");
-  const trip2 = await makeTripFromHome(a);
-  st = await demoState(a);
-  ok(!st.trips[trip2].ai, "a new trip doesn't copy ai onto the trip");
-
-  console.log("migration moves an old trip-level key and Claude link");
-  await a.evaluate(async () => { const c = window.__tripCtx; await c.S.store.updatePrivate(c.S.me.email, { ai: null }); });
-  await a.evaluate(async () => {
-    const c = window.__tripCtx;
-    await c.S.store.updateTrip(c.S.tripId, { ai: { key: "OLDKEY", model: "m" }, bridge: { token: "oldtok", at: 5, by: c.S.me.email, ask: { request: "swap lunch", at: 6, by: "Akash" } } });
-  });
-  await a.waitForFunction(() => { const t = window.__tripCtx.S.trip; return !t.ai && !t.bridge; }, null, { timeout: 10000 });
-  ok(await a.evaluate(() => window.__tripCtx.aiKey() === "OLDKEY" && window.__tripCtx.bridgeToken() === "oldtok" && window.__tripCtx.bridgeAsk()?.request === "swap lunch"), "key, Claude token and waiting request are now read from the private doc");
-  st = await demoState(a);
-  ok(!("ai" in st.trips[trip2]) || st.trips[trip2].ai === null, "the trip no longer holds the key");
-  ok(!st.trips[trip2].bridge, "the trip no longer holds the Claude token");
-  ok(st.private[email].bridges[trip2].token === "oldtok" && st.private[email].ai.key === "OLDKEY", "the private doc holds both, keyed by trip");
-  await a.evaluate(async () => { const c = window.__tripCtx; await c.S.store.updatePrivate(c.S.me.email, { ai: { key: "KEEPME" } }); await c.S.store.updateTrip(c.S.tripId, { ai: { key: "OTHER", model: "m" } }); });
-  await a.waitForFunction(() => !window.__tripCtx.S.trip.ai, null, { timeout: 10000 });
-  ok(await a.evaluate(() => window.__tripCtx.aiKey() === "KEEPME"), "migration doesn't overwrite a key the private doc already has");
+  let st = await demoState(a);
+  ok(!st.private[email]?.ai && !st.trips[aid].ai, "no Gemini key anywhere in the saved data");
 
   /* ------------------------------------------------------ invite link */
   console.log("invite link: join, remove, leave, reset");

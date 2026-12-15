@@ -101,7 +101,6 @@ export function init(ctx) {
     if (!text || !S.trip) return;
     const entries = parseSharedList(text);
     if (entries.length < 2) {
-      if (S.aiUser && ctx.openPaste) return ctx.openPaste(text); // free text: let Gemini or Claude find the places
       const title = plain(text.split(/\r?\n/)[0]).slice(0, 80) || "Shared note";
       return ctx.addPlaces([{ title, category: "other", notes: text.slice(0, 1500), noGeo: true }], { source: "shared text", autoPlace: false })
         .then(() => ctx.touchTrip()).then(() => { S.tab = "ideas"; toast("Saved to Ideas as a note.", 4000); ctx.render(); });
@@ -111,7 +110,6 @@ export function init(ctx) {
       <div class="shr-list">${entries.map((e, i) => `<label><input type="checkbox" name="shr" value="${i}" checked><span>${esc(e.name)}</span>${e.why ? `<small class="muted">${esc(e.why.slice(0, 140))}</small>` : ""}</label>`).join("")}</div>
       <div class="shr-actions">
         <button type="button" class="primary" data-action="shareAdd">Add to Ideas</button>
-        ${S.aiUser && ctx.openPaste ? `<button type="button" data-action="shareRead">Read it with Gemini or Claude</button>` : ""}
         <button type="button" data-close>Not now</button>
       </div>`);
     ctx.shareDraft = { entries, text };
@@ -124,10 +122,5 @@ export function init(ctx) {
     ctx.$modal.close();
     if (!picked.length) return;
     await save(picked);
-  });
-  ctx.action("shareRead", () => {
-    const d = ctx.shareDraft;
-    ctx.$modal.close();
-    if (d && ctx.openPaste) setTimeout(() => ctx.openPaste(d.text), 100);
   });
 }

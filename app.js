@@ -4,17 +4,14 @@ import { unfurl, extractUrl, sourceOf, BLOCKED } from "./unfurl.js";
 import { analyse, locateAll, km, has, recommendMode, geocode } from "./smart.js";
 import { readLink } from "./linkinfo.js";
 import { loadDestination, fetchWeather, fetchCurrent, GUIDE_V, goodCover, isIllus, illustrationUrl } from "./discover.js";
-import { topPicks, reviewPlan, testKey, extractLink, placeNotes, bookTodo, checkVeg, planTrip, planPrompt, parsePlan, QuotaError, geminiWait } from "./ai.js";
 import * as mapMod from "./map.js";
 import * as socialMod from "./social.js";
 import * as searchMod from "./search.js";
 import * as captureMod from "./capture.js";
 import * as kitMod from "./kit.js";
 import * as changesMod from "./changes.js";
-import * as bridgeMod from "./bridge.js";
 import * as connectorMod from "./connector.js";
 import * as bookingsMod from "./bookings.js";
-import * as pasteMod from "./paste.js";
 import * as notesMod from "./notes.js";
 import * as undoMod from "./undo.js";
 import * as shareMod from "./share.js";
@@ -32,7 +29,7 @@ import * as localMod from "./local.js";
 import * as budgetMod from "./budget.js";
 import * as offlineMod from "./offline.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
-import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
+import { DEFAULT_PROFILE, profileOf, profileText, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
 /* ---------------------------------------------------------------- constants */
 const CATEGORIES = {
@@ -73,7 +70,6 @@ const S = {
   busy: false,
   unsubs: [],
   flash: new Set(),
-  vegTried: new Set(),
 };
 // Feature modules plug in through these registries (see ctx at the bottom).
 const REG = { tabs: [], actions: {}, events: {}, slots: {}, costs: [] };
@@ -246,7 +242,7 @@ export function parseTripLink(hash) {
 }
 function applyLink(id, link) {
   if (!link) return;
-  if (link.tab === "smart" || link.tab === "ask") { // the old Smart tab lives on the Ask screen now
+  if (link.tab === "smart" || link.tab === "ask") { // the old Smart tab is the Things to check screen now
     S.askOpen = true;
     S.askScroll = 0;
   } else if (link.tab && REG.tabs.some((x) => x.id === link.tab)) {
@@ -289,7 +285,6 @@ function openTrip(id, opts = {}) {
       render();
       emit("trip", S.trip);
       ensureDestination();
-      migrateAi();
     }, (e) => {
       toast("No access to this trip.");
       console.error(e);
@@ -307,11 +302,6 @@ function openTrip(id, opts = {}) {
       render();
       emit("items", items);
       setTimeout(() => { S.flash.clear(); }, 2500);
-      // New restaurants get a vegetarian check from Gemini a few seconds after they appear.
-      if (ctx.aiKey() && items.some((x) => x.category === "food" && x.vegSource !== "gemini" && !S.vegTried.has(x.id))) {
-        clearTimeout(S.vegTimer);
-        S.vegTimer = setTimeout(() => verifyVeg({ quiet: true }), 4000);
-      }
     }),
     S.store.watchActivity(id, (a) => { S.activity = a; render(); }),
     S.store.watchPresence(id, (p) => { S.presence = p; })
@@ -558,12 +548,7 @@ function openAsk() {
 }
 const askH = () => ({
   S, esc, ic, smartList, smartAll,
-  canFill: () => S.trip.days.some((d) => !dayItems(d.id).length),
-  geminiWait, aiKey: () => ctx.aiKey(),
-  changeBox: () => (ctx.changeBox ? ctx.changeBox() : ""),
-  notesPlan: () => (ctx.notesPlanRow ? ctx.notesPlanRow() : ""),
   undoBar: () => (ctx.undoBarHtml ? ctx.undoBarHtml() : ""),
-  review: viewAiReview,
 });
 function viewTrip() {
   if (S.askOpen) return askMod.html(askH());
@@ -763,18 +748,9 @@ function viewPlan() {
   const checkBox = !ch.length ? "" : ch.length === 1
     ? `<div class="check ${ch[0].level}">${esc(ch[0].text)}</div>`
     : `<details class="checks"><summary class="${ch.some((c) => c.level === "bad") ? "bad" : "warn"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${ch.length} things to check</span><b>See</b></summary>${ch.map((c) => `<div class="check ${c.level}">${esc(c.text)}</div>`).join("")}</details>`;
-  const ico = (e, w) => `<span class="ar-ic ${w || ""}">${e}</span>`;
   const selI = planMod.selected(planH());
-  const anyEmpty = t.days.some((d) => !dayItems(d.id).length);
-  const canFill = !t.proposal && !S.planning && anyEmpty;
-  // The same three buttons sit on an empty day and, when the shown day has stops, in the assistant card.
-  const fillBtns = `<button class="btn-s primary" data-action="buildSample" ${t.guide?.listings?.length ? "" : "disabled"}><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Fill empty days</button>
-      ${ctx.aiKey() ? `<button class="btn-s" data-action="geminiPlan" ${geminiWait() ? "disabled" : ""}><svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> Plan with Gemini</button>` : ""}
-      ${S.aiUser ? `<button class="btn-s" data-action="claudePlan"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Plan with Claude</button>` : ""}`;
   const asstInner = `
-    ${t.proposal ? `<button class="smart-banner" data-action="openProposal">${ico("<svg class=i aria-hidden=true><use href=icons.svg#robot /></svg>")}<span class="ar-t">${S.aiUser ? esc(t.proposal.source || "Gemini") + " drafted a plan" : "A plan was drafted"} for your days</span><b>Review</b></button>` : ""}
     ${slot("planTop")}
-    ${S.planning && !t.proposal ? `<p class="muted small busy-line">${esc(S.planning)}</p>` : ""}
     ${checkBox}
 `;
   const asstHtml = asstInner.replace(/\s+/g, "") ? `<div class="asst">${asstInner}</div>` : "";
@@ -801,7 +777,7 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
-        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d, canFill, fillBtns)}`}
+        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d)}`}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
         <div class="day-add"><button class="btn-s" data-action="addStop" data-id="${d.id}">${ic("plus")} Add a stop</button></div>
         <div class="day-foot">${slot("dayFoot", d, i)}</div>
@@ -811,7 +787,7 @@ function viewPlan() {
     ${t.days.length ? "" : `<div class="empty"><p>No days yet.</p><button class="btn-s primary" data-action="addDay">${ic("plus")} Add a day</button></div>`}`;
 }
 // An empty day: what to do next. Assistants (Akash only) are opened in their own app; the connector does the writing.
-function emptyDayHtml(d, canFill, fillBtns) {
+function emptyDayHtml(d) {
   const waiting = ideas();
   const fresh = ideasMod.newOnes({ S }, waiting).length;
   const allEmpty = S.trip.days.every((x) => !dayItems(x.id).length);
@@ -819,7 +795,7 @@ function emptyDayHtml(d, canFill, fillBtns) {
     ${S.aiUser && allEmpty ? `<div class="empty-links"><a class="btn-s" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini</a><a class="btn-s" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
     <div class="empty-links"><button class="btn-s" data-action="addStop" data-id="${d.id}">Add a stop myself</button></div>
     ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
-    ${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`;
+  </div>`;
 }
 
 // Ideas (ideas.js): quiet cards, Book ahead with real dates, New marks, and Top picks (moved here from Discover).
@@ -936,7 +912,7 @@ async function ensureDestination(force = false) {
   const wantW = `${t.startDate}|${t.days.length}`;
   const tripId = S.tripId;
   // A trip whose travel guide was read by an older version of the app: read it again. Days are never filled here;
-  // they fill only when someone asks (Fill days, Plan with Gemini, Plan with Claude).
+  // they fill only when someone asks (Gemini or Claude through the connector).
   const upgrade = !force && t.place?.for === t.destination && t.guide?.for === t.destination && (t.guide.v || 1) < GUIDE_V && S.upgraded !== tripId;
   if (upgrade) S.upgraded = tripId;
   if (!force && !upgrade && t.place?.for === t.destination) {
@@ -981,256 +957,9 @@ function guideToItem(l) {
     suggestedBy: "guide", addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
   };
 }
-function aiToItem(p, source = "Gemini") {
-  return {
-    title: String(p.name).slice(0, 140), description: p.why || "", image: "", siteName: source,
-    location: [p.address || p.area, S.trip.destination].filter(Boolean).join(", "), url: "",
-    category: CATEGORIES[p.category] ? p.category : "sight", dayId: null, order: 0, time: "",
-    durationMin: Number(p.durationMin) || 90, cost: Number(p.approxCost) || 0, mustDo: false,
-    rating: Number(p.rating) || null, reviews: Number(p.reviews) || null, notes: [p.priceLevel, p.area].filter(Boolean).join(" · "),
-    suggestedBy: "ai", aiSource: source, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
-  };
-}
-// Fills empty days with a sample plan built from our preferences (profile.js), and puts stays and backups in Ideas.
-async function buildSampleItinerary(tripId = S.tripId, listings = S.trip.guide?.listings || [], { auto = false } = {}) {
-  const t = S.trip;
-  if (!listings.length) return toast("The travel guide hasn't loaded for this destination yet.");
-  const empty = new Set(t.days.filter((d) => !dayItems(d.id).length).map((d) => d.id));
-  if (!empty.size && !auto) return toast("Every day already has plans. Clear a day to fill it with a sample.");
-  const built = buildSample(t, listings, { ...profileOf(t), vetoed: socialMod.vetoedNames(S.items) });
-  const n = await writePlan(tripId, built, empty);
-  if (n) await S.store.log(tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: `built a sample ${built.mode === "slow" ? "slow-paced" : "full"} itinerary for ${t.destination || "the trip"} from our preferences (${n} stops)` });
-  if (!auto) toast(n ? `Sample itinerary added: ${built.mode === "slow" ? "slow pace, 2–3 stops a day" : "full days, 3–4 sights a day"}, with a rest block timed to the weather.` : "Nothing new to add from the travel guide.");
-}
-// Writes a plan (from buildSample or checkDraft) onto the given days; entries without a day go to Ideas.
-async function writePlan(tripId, { plan, bases = [] }, empty, { ideas: withIdeas = true, source = "Gemini" } = {}) {
-  const t = S.trip;
-  // Multi-city: name the town you're staying in on each empty day.
-  const setBases = bases.filter((b) => empty.has(t.days[b.dayIndex]?.id) && !t.days[b.dayIndex].base);
-  if (setBases.length)
-    await S.store.txTrip(tripId, (cur) => ({ days: cur.days.map((d, i) => { const b = setBases.find((x) => x.dayIndex === i); return b && !d.base ? { ...d, base: b.base } : d; }), ...stampMe() }));
-  const orders = {};
-  const updates = [];
-  const restDays = new Set();
-  let added = 0, placed = 0;
-  for (const x of plan) {
-    const day = x.dayIndex != null ? t.days[x.dayIndex] : null;
-    const dayId = day && empty.has(day.id) ? day.id : null;
-    if (x.dayIndex != null && !dayId) continue;
-    if (x.dayIndex == null && !withIdeas) continue;
-    const order = dayId ? (orders[dayId] = (orders[dayId] || 0) + 1) : 0;
-    const placing = { dayId, order, time: x.time || "" };
-    if (x.kind === "rest") {
-      if (dayId && (S.items.some((i) => i.dayId === dayId && i.rest) || restDays.has(dayId))) continue; // a double tap must not add a second one
-      if (dayId) restDays.add(dayId);
-      await S.store.addItem(tripId, { title: "Rest & recharge", description: "", image: "", siteName: "", location: "", url: "", category: "other", durationMin: x.durationMin || 90, cost: 0, mustDo: false, rest: true, notes: x.note, suggestedBy: "plan", sample: true, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...placing, ...stampMe() });
-      added++;
-      continue;
-    }
-    const have = inTrip(x.listing.name);
-    if (have) {
-      // A stop from the old sample on another day moves to where the new plan wants it.
-      if (dayId && (!have.dayId || (have.sample && untouched(have) && !empty.has(have.dayId)))) updates.push([have.id, { ...placing, notes: [x.note, have.notes].filter(Boolean).join(" · "), mustDo: have.mustDo || /(food|experience) splurge/i.test(x.note || ""), ...stampMe() }]), placed++;
-      continue;
-    }
-    const l = x.listing;
-    const it = l.ai
-      ? { ...guideToItem(l), siteName: source, suggestedBy: "ai", aiSource: source, durationMin: l.durationMin || GUIDE_MIN[l.type] || 60, cost: l.cost || 0, ...(l.vegNote ? { vegNote: l.vegNote, vegSource: source.toLowerCase() } : {}), ...(l.veg ? { veg: l.veg } : {}) }
-      : guideToItem(l);
-    await S.store.addItem(tripId, { ...it, ...placing, sample: true, notes: [x.note, it.notes].filter(Boolean).join(" · "), mustDo: /(food|experience) splurge/i.test(x.note || "") });
-    added++;
-  }
-  if (updates.length) await S.store.batchUpdateItems(tripId, updates);
-  // Your own saved links come first: put them on days too, taking over guide picks where needed.
-  await new Promise((r) => setTimeout(r, 300));
-  for (const it of socialMod.byLove(ideas().filter((x) => !x.suggestedBy && !x.mustDo && !socialMod.isVetoed(x)), t.members)) if ((await placeIdea(it))?.dayIndex != null) placed++;
-  return added + placed;
-}
-
-// What both planners are told: our rules, saved places, the guide's places, and each day's weather, sunset and rest time.
-function planInputs(t) {
-  const p = profileOf(t);
-  const dates = t.days.map((_, i) => dayDate(i)?.toLocaleDateString("en-GB", { weekday: "long" })).filter(Boolean);
-  const vetoed = socialMod.vetoedNames(S.items).slice(0, 25);
-  const loved = socialMod.lovedNames(S.items, t.members).slice(0, 25);
-  const saved = socialMod.byLove(S.items.filter((i) => !i.suggestedBy && !["stay", "transport", "other"].includes(i.category) && !i.rest && !socialMod.isVetoed(i)), t.members).map((i) => i.title).slice(0, 25);
-  const guide = (t.guide?.listings || []).filter((l) => ["see", "do", "eat"].includes(l.type) && !vetoed.some((v) => socialMod.sameName(v, l.name))).map((l) => (l.city ? `${l.name} (${l.city})` : l.name));
-  const cities = [...new Set((t.guide?.listings || []).map((l) => l.city).filter(Boolean))];
-  const mode = chooseMode(p, t);
-  const shapes = t.days.map((_, i) => dayShape(t.weather?.days?.[i], mode));
-  return { p, dates, opts: { dates, saved, loved, vetoed, guide, cities, shapes, weather: t.weather?.days || [] } };
-}
-
-// Gemini drafts the trip; the rules check it; every place is found on the map; the result goes straight onto the days with Undo.
-async function geminiPlan(tripId = S.tripId, { quiet = false } = {}) {
-  const t = S.trip;
-  if (!ctx.aiKey()) return toast("Connect Gemini on the Discover tab first.");
-  if (S.planning) return;
-  S.planning = "Gemini is planning the days…";
-  render();
-  try {
-    const { p, opts } = planInputs(t);
-    const draft = await planTrip(ctx.aiKey(), t, profileText(p), opts);
-    await finishDraft(tripId, draft, "Gemini");
-  } catch (e) {
-    console.warn(e);
-    if (e instanceof QuotaError) toast(e.message, 9000);
-    else if (!quiet) toast("Gemini couldn't plan this one: " + e.message);
-  } finally {
-    S.planning = false;
-    render();
-  }
-}
-
-// Claude plans in the Claude app (free with a Claude account, no key): the app hands over the request and reads the answer back.
-function claudePlan(manual) {
-  if (!manual && ctx.openClaude("Plan our empty days", { fallback: () => claudePlan(true) })) return; // one tap when the Claude link is on
-  const t = S.trip;
-  const { p, opts } = planInputs(t);
-  const prompt = planPrompt(t, profileText(p), opts).replace("Use Google Search for", "Search the web for")
-    + "\nReply with the json block only, so it can be pasted straight back into our trip planner.";
-  const url = "https://claude.ai/new" + (prompt.length < 7000 ? "?q=" + encodeURIComponent(prompt) : "");
-  window.open(url, "_blank", "noopener");
-  navigator.clipboard?.writeText(prompt).catch(() => {});
-  openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Plan with Claude</h3>
-    <p class="small">Claude opened in a new tab with the request ready${prompt.length < 7000 ? "" : " (it's also copied: paste it in)"}. Send it, wait for the answer, then tap <b>Copy</b> under Claude's reply and paste it here.</p>
-    <label>Claude's answer<textarea name="answer" rows="8" placeholder="Paste Claude's whole answer here" required></textarea></label>
-    <p class="muted small">The app checks it against your rules (pace, rest, vegetarian options, no transport stops) and puts it on your days straight away. You can undo it from the Plan tab.</p>
-    <p class="small"><button type="button" class="btn-s" data-action="copyClaudePrompt">Copy the request again</button></p>`, (fd) => {
-    const draft = parsePlan(fd.answer);
-    S.planning = "Checking Claude's plan…";
-    render();
-    finishDraft(S.tripId, draft, "Claude")
-      .catch((e) => toast("Couldn't use Claude's plan: " + e.message))
-      .finally(() => { S.planning = false; render(); });
-  });
-  S.claudePrompt = prompt;
-  $form.querySelector("button[value=ok]").textContent = "Use this plan";
-}
-
-async function finishDraft(tripId, draft, source) {
-  const t = S.trip;
-  const { p, dates } = planInputs(t);
-    const veto = socialMod.dropVetoed(draft, S.items); // places either of you voted 👎 never reach the plan
-    draft = veto.draft;
-    const checked = checkDraft(draft, t, p, dates, t.guide?.listings || []);
-    if (veto.dropped.length) checked.notes.unshift(`Left out ${veto.dropped.map((n) => "“" + n + "”").join(", ")}: you voted thumbs-down on ${veto.dropped.length > 1 ? "them" : "it"}.`);
-    // Only places that can be found on the map make it into the plan.
-    const todo = checked.plan.filter((x) => x.listing && !inTrip(x.listing.name) && !Number.isFinite(x.listing.lat));
-    let k = 0;
-    for (const x of todo) {
-      S.planning = `Finding each place on the map (${++k} of ${todo.length})…`;
-      render();
-      const base = checked.bases.find((b) => b.dayIndex === x.dayIndex)?.base || t.destination;
-      const q1 = [x.listing.name, x.listing.address, base].filter(Boolean).join(", ");
-      const g = (await geocode(q1).catch(() => null)) || (await geocode(`${x.listing.name}, ${base}`).catch(() => null));
-      if (g) Object.assign(x.listing, { lat: g.lat, lng: g.lng });
-      else x.drop = true;
-      await new Promise((r) => setTimeout(r, 1000)); // the free map search allows one request a second
-    }
-    const dropped = todo.filter((x) => x.drop);
-    if (dropped.length) checked.notes.push(`Left out ${dropped.map((x) => "“" + x.listing.name + "”").join(", ")}: couldn't find ${dropped.length > 1 ? "them" : "it"} on the map.`);
-    const plan = checked.plan.filter((x) => !x.drop).map((x) => JSON.parse(JSON.stringify(x)));
-    const pr = { at: Date.now(), by: S.me.email, byName: S.me.name, source, summary: String(draft.summary || "").slice(0, 400), mode: checked.mode, bases: checked.bases, plan, notes: checked.notes.slice(0, 12), done: [] };
-    // What you asked a planner for goes straight onto your days (untouched sample stops are replaced, your own stay), with Undo.
-    // The checks' notes (pace, rest, vegetarian options) come along as warnings.
-    S.planning = `Putting ${source}'s plan on your days…`;
-    render();
-    const res = await ctx.recordAi({ source, request: "Plan the days", summary: pr.summary }, async () => {
-      const n = await acceptProposalNow(t.days.map((_, i) => i), pr);
-      return { count: n, warnings: pr.notes };
-    });
-    await S.store.log(tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: `asked ${source} to plan the days of ${t.destination} (${res?.count ?? 0} stops). Undo is on the Plan tab` });
-    ctx.toastUndo(`${source} filled your days (${res?.count ?? 0} stops).${pr.notes.length ? " See the notes on the Plan tab." : ""}`);
-    return pr;
-}
-const planWho = (pr) => (S.aiUser ? `${pr?.source || "Gemini"}'s plan` : "the drafted plan");
-function openProposal() {
-  const t = S.trip, pr = t.proposal;
-  if (!pr) return;
-  const done = new Set(pr.done || []);
-  const day = (i) => pr.plan.filter((x) => x.dayIndex === i).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
-  const row = (x) => x.kind === "rest" ? `<li class="muted"><b>${esc(x.time || "")}</b> <svg class=i aria-hidden=true><use href=icons.svg#coffee /></svg> Rest &amp; recharge${x.note ? ` <span class="small">· ${esc(x.note)}</span>` : ""}</li>` : `<li>${x.time ? `<b>${esc(x.time)}</b> ` : ""}${CATEGORIES[x.listing.category]?.icon || ""} ${esc(x.listing.name)}${x.note ? ` <span class="muted small">· ${esc(x.note)}</span>` : ""}${x.listing.content ? `<div class="muted small">${esc(x.listing.content)}</div>` : ""}</li>`;
-  const ideas = pr.plan.filter((x) => x.dayIndex == null);
-  openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> ${S.aiUser ? esc(pr.source || "Gemini") + "'s plan" : "Drafted plan"} for ${esc(t.destination)}</h3>
-    <p class="muted small">Drafted${S.aiUser ? " by " + esc(pr.source || "Gemini") : ""} ${ago(pr.at)} and checked against your preferences. Using a day replaces that day's untouched sample stops; your own stops stay.</p>
-    ${pr.summary ? `<p>${esc(pr.summary)}</p>` : ""}
-    ${pr.notes?.length ? `<div class="checks">${pr.notes.map((n) => `<div class="check info">${esc(n)}</div>`).join("")}</div>` : ""}
-    <div class="proposal">${t.days.map((d, i) => `<section class="day"><header class="day-head"><div><div class="day-n">Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}</div>${pr.bases?.find((b) => b.dayIndex === i) ? `<div class="day-title muted">staying in ${esc(pr.bases.find((b) => b.dayIndex === i).base)}</div>` : ""}</div>
-      <span class="pday-side">${done.has(i) ? `<span class="muted small"><svg class=i aria-hidden=true><use href=icons.svg#check /></svg> In your plan</span>` : `<button type="button" class="btn-s" data-action="acceptDay" data-day="${i}">Use this day</button>`}</span></header>
-      <ul class="prop-list">${day(i).map(row).join("") || `<li class="muted">Nothing planned.</li>`}</ul></section>`).join("")}</div>
-    ${ideas.length ? `<p class="muted small">Also goes to Ideas: ${ideas.map((x) => esc(x.listing.name)).join(", ")}</p>` : ""}
-    <div class="row">${S.aiUser ? `<button type="button" class="btn-s" data-action="regenPlan"><svg class=i aria-hidden=true><use href=icons.svg#refresh /></svg> Try again</button>` : ""}<button type="button" class="btn-s" data-action="dropPlan">Discard this draft</button></div>`, () => acceptProposal(t.days.map((_, i) => i).filter((i) => !done.has(i))));
-  const ok = $form.querySelector("button[value=ok]");
-  if (ok) ok.textContent = "Use the whole plan";
-}
-async function acceptProposal(dayIdxs) {
-  if (S.accepting) return; // double tap on "Use the whole plan" / "Use this day"
-  S.accepting = true;
-  try {
-    await acceptProposalNow(dayIdxs);
-  } finally {
-    S.accepting = false;
-  }
-}
-// `direct`: a plan that was never stored on the trip (a fresh answer from Gemini or Claude). Returns the number of stops put on days.
-async function acceptProposalNow(dayIdxs, direct) {
-  const tripId = S.tripId, t = S.trip, pr = direct || t.proposal;
-  if (!pr || !dayIdxs.length) return 0;
-  const ids = new Set(dayIdxs.map((i) => t.days[i]?.id).filter(Boolean));
-  const out = S.items.filter((i) => ids.has(i.dayId) && (i.sample || ["guide", "plan"].includes(i.suggestedBy)) && untouched(i));
-  for (const i of out) await S.store.deleteItem(tripId, i.id);
-  const gone = new Set(out.map((i) => i.id));
-  await waitFor(() => !S.items.some((i) => gone.has(i.id)));
-  const firstAccept = !(pr.done || []).length;
-  const n = await writePlan(tripId, { plan: pr.plan, bases: pr.bases.filter((b) => dayIdxs.includes(b.dayIndex)).map((b) => ({ ...b })) }, ids, { ideas: firstAccept, source: pr.source || "Gemini" });
-  // writePlan only names a base on a day without one; Gemini's base wins for accepted days.
-  const bases = pr.bases.filter((b) => dayIdxs.includes(b.dayIndex));
-  if (bases.length) await S.store.txTrip(tripId, (cur) => ({ days: cur.days.map((d, i) => { const b = bases.find((x) => x.dayIndex === i); return b ? { ...d, base: b.base } : d; }), ...stampMe() }));
-  const done = [...new Set([...(pr.done || []), ...dayIdxs])];
-  if (direct) {
-    if (t.proposal) await S.store.txTrip(tripId, (cur) => (cur.proposal ? { proposal: null, ...stampMe() } : null)); // an older draft is replaced
-    return n;
-  }
-  // Read-modify-write so votes and comments the other phone added meanwhile survive.
-  await S.store.txTrip(tripId, (cur) => (cur.proposal ? { proposal: done.length >= t.days.length ? null : { ...cur.proposal, done }, ...stampMe() } : null));
-  await S.store.log(tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: `used ${planWho(t.proposal)} for ${dayIdxs.length === t.days.length ? "every day" : dayIdxs.map((i) => "Day " + (i + 1)).join(", ")} (${n} stops)` });
-  toast(`${planWho(t.proposal)[0].toUpperCase() + planWho(t.proposal).slice(1)} is on ${dayIdxs.length === 1 ? "Day " + (dayIdxs[0] + 1) : dayIdxs.length + " days"}.`);
-  return n;
-}
-// Takes out the sample plan nobody has touched and builds it again from the current guide.
-// Your own links go back on the best days; pages that were only a bot check are read again.
+// Stops nobody has touched since they were added; waitFor polls until a condition holds.
 const untouched = (i) => !i.userEdited && !(i.updatedAt && i.addedAt && i.updatedAt - i.addedAt > 120000 && i.updatedBy && i.updatedBy !== i.addedBy);
 const waitFor = async (ok, ms = 4000) => { for (let n = 0; n < ms / 100 && !ok(); n++) await new Promise((r) => setTimeout(r, 100)); };
-// Takes out the sample stops nobody has touched; everything you added or edited stays.
-async function clearSample(tripId = S.tripId) {
-  const drop = S.items.filter((i) => (i.sample || ["guide", "plan"].includes(i.suggestedBy)) && untouched(i));
-  if (!drop.length) return toast("No untouched sample stops to clear.");
-  if (!confirm(`Clear ${drop.length} sample stops? Anything you added or edited stays.`)) return;
-  for (const i of drop) await S.store.deleteItem(tripId, i.id);
-  await S.store.log(tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: `cleared ${drop.length} sample stops` });
-  toast(`Cleared ${drop.length} sample stops.`);
-}
-async function rebuildSample(tripId = S.tripId, { auto = false } = {}) {
-  const junk = S.items.filter((i) => i.fromLink && BLOCKED.test(`${i.title} ${i.description || ""}`));
-  const drop = S.items.filter((i) => (i.sample || ["guide", "plan"].includes(i.suggestedBy)) && untouched(i)).concat(junk);
-  const back = S.items.filter((i) => !i.suggestedBy && i.fromLink && i.dayId && untouched(i) && !junk.includes(i));
-  if (!auto && !confirm(`Rebuild the sample plan? This takes out ${drop.length} travel-guide stops nobody has edited and plans the days again. Your own saved places stay.`)) return;
-  for (const i of drop) await S.store.deleteItem(tripId, i.id);
-  if (back.length) await S.store.batchUpdateItems(tripId, back.map((i) => [i.id, { dayId: null, order: 0, time: "", ...stampMe() }]));
-  const gone = new Set(drop.map((i) => i.id));
-  await waitFor(() => !S.items.some((i) => gone.has(i.id)));
-  const keep = new Set(S.items.filter((i) => i.dayId).map((i) => i.dayId));
-  await S.store.txTrip(tripId, (cur) => ({ days: cur.days.map((d) => (keep.has(d.id) ? d : { ...d, base: "" })), ...stampMe() }));
-  await waitFor(() => (S.trip.guide?.v || 1) >= GUIDE_V);
-  await buildSampleItinerary(tripId, S.trip.guide?.listings || [], { auto: true });
-  await S.store.log(tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: `rebuilt the sample plan for ${S.trip.destination} from the updated travel guide` });
-  for (const url of [...new Set(junk.map((i) => i.url).filter(Boolean))]) {
-    await waitFor(() => !S.items.some((i) => i.url === url));
-    await addLink(url).catch((e) => console.warn("re-read", e.message));
-  }
-  toast(auto ? `The sample plan for ${S.trip.destination} was rebuilt with the improved travel guide.` : "Sample plan rebuilt.", 6000);
-}
 const inTrip = (name) => S.items.find((i) => i.title.trim().toLowerCase() === String(name).trim().toLowerCase());
 const mapsQ = (loc) => {
   const d = S.trip?.destination || "";
@@ -1275,18 +1004,10 @@ function topPicksBody() {
   const f = S.discFilter || "all";
   const filters = [["all", "All"], ["sight", "<svg class=i aria-hidden=true><use href=icons.svg#landmark /></svg> Sights"], ["activity", "<svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg> Do"], ["food", "<svg class=i aria-hidden=true><use href=icons.svg#food /></svg> Eat & drink"], ["stay", "<svg class=i aria-hidden=true><use href=icons.svg#hotel /></svg> Stay"], ["nature", "<svg class=i aria-hidden=true><use href=icons.svg#leaf /></svg> Nature"], ["shopping", "<svg class=i aria-hidden=true><use href=icons.svg#shop /></svg> Shop"]];
   const ok = (x) => f === "all" || x.category === f;
-  const picks = (t.aiPicks?.for === t.destination ? t.aiPicks.items : []).map((x, i) => [x, i]).filter(([x]) => ok(x));
   const guide = (t.guide?.for === t.destination ? t.guide.listings : []).map((x, i) => [x, i]).filter(([x]) => ok(x))
     .sort(([a], [b]) => (a.category === "food" && !vegOk(a)) - (b.category === "food" && !vegOk(b)));
   return `
     <div class="chips">${filters.map(([k, l]) => `<button class="chip ${f === k ? "on" : ""}" data-action="discFilter" data-id="${k}">${l}</button>`).join("")}</div>
-
-    ${S.aiUser ? `<section class="d-sec">
-      <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Top rated, picked by ${esc(t.aiPicks?.for === t.destination && t.aiPicks.source || "Gemini")}</h3>
-        ${ctx.aiKey() ? `<button class="btn-s" data-action="aiPicks" ${S.aiBusy ? "disabled" : ""}>${S.aiBusy === "picks" ? "Searching…" : picks.length ? "Refresh" : "Find top-rated picks"}</button>` : `<button class="btn-s primary" data-action="aiSettings">Connect Gemini (free)</button>`}</div>
-      ${picks.length ? `<div class="dgrid">${picks.map(([x, i]) => discoverCard(x, "ai", i)).join("")}</div>`
-        : `<p class="muted small">${ctx.aiKey() ? "Gemini searches Google for the best-reviewed places, with ratings." : "Connect a free Gemini key to get top-rated restaurants, sights and hotels with Google ratings."}</p>`}
-    </section>` : ""}
 
     <section class="d-sec">
       <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#note /></svg> Travel guide picks</h3><button class="btn-s" data-action="refreshDest" ${loading ? "disabled" : ""}>${loading ? "Loading…" : "Refresh"}</button></div>
@@ -1313,7 +1034,6 @@ function prefsCard() {
   const t = S.trip, p = profileOf(t);
   const mode = chooseMode(p, t);
   const tip = vegTip(t.destination);
-  const anyEmpty = t.days.some((d) => !dayItems(d.id).length);
   return `<section class="d-sec prefs-card">
     <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Planned around your preferences</h3><button class="btn-s" data-action="editProfile">Edit</button></div>
     <ul class="prefs-list small">
@@ -1325,21 +1045,13 @@ function prefsCard() {
       ${p.linksToDays ? "<li><svg class=i aria-hidden=true><use href=icons.svg#link /></svg> Places from your shared links go straight onto the best day</li>" : "<li><svg class=i aria-hidden=true><use href=icons.svg#link /></svg> Places from your shared links wait in Ideas until you move them to a day</li>"}
     </ul>
     ${tip ? `<p class="small veg-tip"><svg class=i aria-hidden=true><use href=icons.svg#speech /></svg> ${esc(tip)}</p>` : ""}
-    <div class="prefs-acts">
-      ${anyEmpty ? `<button class="btn-s primary" data-action="buildSample" ${t.guide?.listings?.length ? "" : "disabled"}><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Fill empty days with a sample itinerary</button>` : ""}
-      ${ctx.aiKey() ? `<button class="btn-s ${anyEmpty ? "" : "primary"}" data-action="${t.proposal ? "openProposal" : "geminiPlan"}" ${S.planning ? "disabled" : ""}>${S.planning ? "" + esc(S.planning) : t.proposal ? `<svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> Review ${esc(t.proposal.source || "Gemini")}'s plan` : "<svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> Ask Gemini to plan the days"}</button>` : ""}
-      ${S.aiUser ? `<button class="btn-s" data-action="claudePlan" ${S.planning ? "disabled" : ""}><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Plan with Claude</button>` : ""}
-      ${S.items.some((i) => i.suggestedBy === "guide" || i.suggestedBy === "plan") ? `<button class="btn-s" data-action="rebuildSample" ${t.guide?.listings?.length ? "" : "disabled"}><svg class=i aria-hidden=true><use href=icons.svg#refresh /></svg> Rebuild the sample plan</button>
-      <button class="btn-s" data-action="clearSample"><svg class=i aria-hidden=true><use href=icons.svg#broom /></svg> Clear the sample stops</button>` : ""}
-    </div>
-    ${ctx.aiKey() && geminiWait() ? `<p class="muted small">Gemini's free limit is used up until ${new Date(geminiWait()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Until then the planner uses its own rules and the travel guide.</p>` : ""}
   </section>`;
 }
 function editProfile() {
   const p = profileOf(S.trip);
   const ta = (name, label) => `<label>${label}<textarea name="${name}" rows="2">${esc(p[name])}</textarea></label>`;
   openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Our preferences</h3>
-    <p class="muted small">Used for the sample itinerary${S.aiUser ? ", Gemini's picks and reviews," : ""} and the plan checks. Everyone on the trip can change these.</p>
+    <p class="muted small">Used for the plan checks. Everyone on the trip can change these.</p>
     <label>Pace<select name="pace">${[["auto", "Pick per destination (cities full, beaches and hills slow)"], ["dense", "Full days"], ["slow", "Slow"]].map(([v, l]) => `<option value="${v}" ${p.pace === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label>Home city<input name="home" value="${esc(p.home || "")}" placeholder="e.g. Mumbai" autocomplete="off"></label>
     ${ta("diet", "Food we eat")}${ta("food", "Where we like to eat")}${ta("stays", "Stays")}${ta("interests", "Interests")}
@@ -1355,50 +1067,6 @@ function editProfile() {
 }
 
 /* ---------------------------------------------------------------------- AI */
-function aiSettings() {
-  if (!S.aiUser) return;
-  const cur = S.priv?.ai || {};
-  openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Connect Gemini</h3>
-    <p class="muted small">Gemini gives top-rated picks with Google ratings and an expert review of your plan. It needs a free API key. Your Gemini app subscription isn't used for this; the free key is separate and costs nothing.</p>
-    <ol class="steps small">
-      <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with Google.</li>
-      <li>Click <b>Create API key</b> and copy it.</li>
-      <li>Paste it below.</li>
-    </ol>
-    <label>Gemini API key<input name="key" type="password" autocomplete="off" value="${esc(cur.key || "")}" placeholder="AIza…"></label>
-    <p class="muted small">The key is saved to your account only. Other people on the trip can\'t see or use it.</p>
-    ${cur.key ? `<button type="button" class="danger link" data-rmkey>Remove key</button>` : ""}`,
-    async (f) => {
-      const key = f.key.trim();
-      if (!key) return false;
-      toast("Checking the key…");
-      const model = await testKey(key);
-      await S.store.updatePrivate(S.me.email, { ai: { key, model } });
-      await log("connected Gemini");
-      toast("Gemini connected.");
-      setTimeout(() => verifyVeg({ quiet: false }), 500);
-    });
-  $form.querySelector("[data-rmkey]")?.addEventListener("click", async () => {
-    $modal.close();
-    await S.store.updatePrivate(S.me.email, { ai: null });
-    await S.store.updateTrip(S.tripId, { aiPicks: null });
-    await log("disconnected Gemini");
-  });
-}
-async function runAiPicks() {
-  S.aiBusy = "picks";
-  render();
-  try {
-    const items = await topPicks(ctx.aiKey(), S.trip, profileText(profileOf(S.trip)));
-    await S.store.updateTrip(S.tripId, { aiPicks: { for: S.trip.destination, at: Date.now(), items } });
-    await log(`asked Gemini for top-rated places (${items.length} found)`);
-  } catch (e) {
-    toast(e instanceof QuotaError ? e.message : "Gemini: " + e.message, e instanceof QuotaError ? 9000 : 5000);
-  } finally {
-    S.aiBusy = null;
-    render();
-  }
-}
 function planSnapshot() {
   const t = S.trip;
   const stop = (it) => ({
@@ -1422,76 +1090,6 @@ function planSnapshot() {
   }
   return snap;
 }
-async function runAiReview() {
-  S.aiBusy = "review";
-  render();
-  try {
-    const r = await reviewPlan(ctx.aiKey(), planSnapshot(), profileText(profileOf(S.trip)));
-    await S.store.updateTrip(S.tripId, { aiReview: { at: Date.now(), by: S.me.email, ...r, applied: [] } });
-    await log("asked Gemini to review the plan");
-  } catch (e) {
-    toast(e instanceof QuotaError ? e.message : "Gemini: " + e.message, e instanceof QuotaError ? 9000 : 5000);
-  } finally {
-    S.aiBusy = null;
-    render();
-  }
-}
-// "9:30" -> "09:30"; anything that isn't a real time of day (hour 0-23, minutes 0-59) -> "".
-function cleanTime(s) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
-  return m && +m[1] <= 23 && +m[2] <= 59 ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
-}
-function aiActionable(a) {
-  if (!a) return false;
-  const exists = (id) => S.items.some((i) => i.id === id);
-  const day = (n) => S.trip.days[(Number(n) || 0) - 1];
-  if (a.type === "move") return exists(a.itemId) && !!day(a.toDay);
-  if (a.type === "add") return !!a.place?.name;
-  if (a.type === "transport") return exists(a.itemId) && !!MODES[a.mode];
-  if (a.type === "time") return exists(a.itemId) && !!cleanTime(a.time);
-  return false;
-}
-async function applyAi(idx) {
-  const rev = S.trip.aiReview;
-  const sug = rev?.suggestions?.[idx];
-  if (!sug || !aiActionable(sug.action)) return;
-  const a = sug.action;
-  const dayId = S.trip.days[(Number(a.toDay) || 0) - 1]?.id || null;
-  if (a.type === "move") await S.store.updateItem(S.tripId, a.itemId, { dayId, order: nextOrder(dayId), ...stampMe() });
-  if (a.type === "transport") {
-    const it = S.items.find((i) => i.id === a.itemId);
-    await S.store.updateItem(S.tripId, a.itemId, { travel: { ...(it.travel || {}), mode: a.mode, minutes: Number(a.minutes) || it.travel?.minutes || 0, auto: false }, ...stampMe() });
-  }
-  if (a.type === "time") await S.store.updateItem(S.tripId, a.itemId, { time: cleanTime(a.time), ...stampMe() });
-  if (a.type === "add") {
-    const p = a.place;
-    await S.store.addItem(S.tripId, { ...aiToItem({ name: p.name, category: p.category, address: p.location, durationMin: p.durationMin, approxCost: p.cost, why: sug.detail }, rev.source || "Gemini"), dayId, order: dayId ? nextOrder(dayId) : 0 });
-  }
-  await S.store.txTrip(S.tripId, (cur) => ({ aiReview: { ...cur.aiReview, applied: [...new Set([...(cur.aiReview?.applied || []), idx])] }, ...stampMe() }));
-  await log(`applied ${rev.source || "Gemini"}'s suggestion: ${sug.title}`);
-}
-function viewAiReview() {
-  const t = S.trip;
-  if (!S.aiUser) return "";
-  const r = t.aiReview;
-  const head = `<div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> ${esc(r?.source || "Gemini")} review</h3>${ctx.aiKey()
-    ? `<button class="btn-s ${r ? "" : "primary"}" data-action="aiReview" ${S.aiBusy ? "disabled" : ""}>${S.aiBusy === "review" ? "Reviewing…" : r ? "Review again" : "Review our plan"}</button>`
-    : `<button class="btn-s primary" data-action="aiSettings">Connect Gemini (free)</button>`}</div>
-    <p class="muted small">Using Claude? <button class="link" data-action="copyForClaude" data-id="review">Copy plan for a Claude review</button> or <button class="link" data-action="copyForClaude" data-id="drive">Copy plan to save in Google Drive</button>, then paste it in your Claude trip project.</p>`;
-  if (!r) return `<section class="ai-box">${head}<p class="muted small">${ctx.aiKey() ? "Gemini reads the whole plan and suggests improvements: timing, opening hours, what to add, how to get around." : "Connect a free Gemini key for an expert review of your plan in plain language."}</p></section>`;
-  return `<section class="ai-box">${head}
-    <p class="ai-sum">${esc(r.summary)}</p>
-    <p class="muted small">${r.source === "Claude" ? "Sent by Claude" : "Reviewed"} ${ago(r.at)}, ${r.source === "Claude" ? "for" : "asked by"} ${esc(who(r.by))}. Changes since then aren't included.</p>
-    ${r.suggestions.map((x, i) => {
-      const done = (r.applied || []).includes(i);
-      const can = !done && aiActionable(x.action);
-      return `<article class="sug ai ${done ? "done" : ""}"><div class="sug-ic">${done ? "<svg class=i aria-hidden=true><use href=icons.svg#check-circle /></svg>" : "<svg class=i aria-hidden=true><use href=icons.svg#comment /></svg>"}</div><div class="sug-body"><div class="sug-title">${esc(x.title)}</div><div class="sug-detail">${esc(x.detail || "")}</div></div>
-        <div class="sug-act">${can ? `<button class="btn-s primary" data-action="aiApply" data-id="${i}">Apply</button>` : done ? `<span class="added">Applied</span>` : ""}</div></article>`;
-    }).join("")}
-  </section>`;
-}
-
-/* -------------------------------------------------------------- smart plan */
 function smartAll() {
   return analyse({ trip: S.trip, items: S.items, dayItems, ideas, who, money, total: costs().total, profile: profileOf(S.trip) });
 }
@@ -1511,42 +1109,11 @@ async function runAnalyse() {
     if (found.length) await S.store.batchUpdateItems(S.tripId, found);
     const ok = found.filter(([, p]) => !p.geoFailed).length;
     toast(found.length ? `Found ${ok} of ${found.length} places on the map.` : "All places are already on the map.");
-    if (ctx.aiKey()) {
-      S.analysing = "Checking vegetarian options…";
-      render();
-      await verifyVeg({ quiet: false });
-    }
   } catch (e) {
     toast("Couldn't look up places: " + e.message);
   } finally {
     S.analysing = null;
     render();
-  }
-}
-// Gemini checks the restaurants in the trip for vegetarian dishes (they don't need to be pure veg).
-async function verifyVeg({ quiet = true } = {}) {
-  const t = S.trip;
-  if (!ctx.aiKey() || S.vegBusy || (quiet && geminiWait())) return;
-  const todo = S.items.filter((x) => x.category === "food" && x.vegSource !== "gemini" && (!quiet || !S.vegTried.has(x.id))).slice(0, 15);
-  todo.forEach((x) => S.vegTried.add(x.id));
-  if (!todo.length) return quiet ? null : toast("Vegetarian options already checked for every restaurant.");
-  S.vegBusy = true;
-  try {
-    const res = await checkVeg(ctx.aiKey(), t.destination, todo.map((x) => x.title));
-    const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
-    const writes = [];
-    todo.forEach((it, k) => {
-      const r = res.find((x) => norm(x.name) === norm(it.title)) || res[k];
-      if (!r || !["yes", "no", "unknown"].includes(r.veg)) return;
-      writes.push([it.id, { veg: r.veg === "unknown" ? "" : r.veg, vegNote: String(r.note || "").slice(0, 120), vegSource: "gemini", ...stampMe() }]);
-    });
-    if (writes.length) await S.store.batchUpdateItems(S.tripId, writes);
-    const bad = writes.filter(([, p]) => p.veg === "no").length;
-    if (!quiet || bad) toast(`Checked ${writes.length} restaurant${writes.length > 1 ? "s" : ""} for vegetarian food${bad ? `: ${bad} ha${bad > 1 ? "ve" : "s"} few vegetarian options (see Ask)` : ": all have vegetarian options"}.`, 5000);
-  } catch (e) {
-    if (!quiet) toast(e instanceof QuotaError ? e.message : "Couldn't check vegetarian options: " + e.message, 8000);
-  } finally {
-    S.vegBusy = false;
   }
 }
 // Order for a new stop with a fixed time: just before the first later fixed-time stop of the day.
@@ -2162,45 +1729,15 @@ async function addLink(raw) {
     syncLayers();
   }
   const url = extractUrl(raw);
-  // Not a link but a lot of text (tips, a transcript): offer to find the places in it.
-  if (!url && looksLikeText(raw) && ctx.openPaste && S.aiUser) {
-    const box = document.getElementById("linkInput");
-    if (box) box.value = "";
-    return ctx.openPaste(raw);
-  }
   if (!url) return toast("That doesn't look like a link.");
   if (S.items.some((i) => i.url === url)) return toast("You've already saved that link.");
-  // A WhatsApp message with a link and a lot of other words: the words may name places too.
-  const around = String(raw || "").replace(/(https?:\/\/|www\.)[^\s<>"']+/gi, " ").replace(/\s+/g, " ").trim();
-  const alsoText = around.length > 40 && !!ctx.openPaste && S.aiUser && confirm("Save just the link, or also find places in the text?\n\nOK = save the link, then find places in the text\nCancel = save just the link");
   S.busy = "Reading the link…";
   render();
   try {
     const m = await unfurl(url);
     const t = S.trip;
-    let places = readLink(m, t);
-    let viaAi = false, tips = [];
-    if (ctx.aiKey() && !geminiWait()) {
-      S.busy = "Gemini is reading the page…";
-      render();
-      try {
-        const found = await extractLink(ctx.aiKey(), url, m, t, profileText(profileOf(t)));
-        if (found.length) {
-          places = found.map((p) => ({
-            title: String(p.name).slice(0, 140), category: CATEGORIES[p.category] ? p.category : "sight",
-            location: [p.address, t.destination].filter(Boolean).join(", "), durationMin: Number(p.durationMin) || 90,
-            cost: Number(p.approxCost) || 0, bestTime: p.bestTime || "",
-            notes: placeNotes(p), ...(bookTodo(p) ? { todo: bookTodo(p) } : {}),
-            ...(p.category === "food" && ["yes", "some", "no"].includes(p.vegetarian) ? { veg: p.vegetarian === "no" ? "no" : "yes", vegSource: "gemini" } : {}),
-            description: p.why || (found.length === 1 ? m.description || "" : ""), image: found.length === 1 ? m.image || "" : "", siteName: m.siteName || "", url,
-          }));
-          viaAi = true;
-          tips = found.tips || [];
-        }
-      } catch (e) {
-        console.warn("gemini link", e.message);
-      }
-    }
+    const places = readLink(m, t);
+    const tips = [];
     S.busy = places.length > 1 ? `Adding ${places.length} places to the plan…` : "Adding it to the plan…";
     render();
     const added = await addPlaces(places, { url });
@@ -2218,15 +1755,14 @@ async function addLink(raw) {
       ? days.length === 1 && placedOn.length === 1
         ? `Added “${days[0][0]}” to Day ${days[0][1].dayIndex + 1}${days[0][1].why ? ` ${days[0][1].why}` : ""}.`
         : `Added ${days.length === placedOn.length ? (days.length === 2 ? "both" : "all " + days.length) : days.length + " of " + placedOn.length} places to the plan (${[...new Set(days.map(([, w]) => "Day " + (w.dayIndex + 1)))].sort().join(", ")})${days.length < placedOn.length ? ". The rest are in Ideas" : ""}.`
-      : placedOn.some(([, w]) => w?.far) ? `Saved to Ideas. It looks far from ${t.destination}.` : placedOn.length > 1 ? `Saved ${placedOn.length} places to Ideas.` : m.ok && !places[0]?.unread ? "Saved to Ideas." : `Saved to Ideas. ${m.ok ? "I couldn't find the places in that page" : "That site blocked the link reader"}${ctx.aiKey() || !S.aiUser ? "" : ", but connecting Gemini on Discover lets it read pages like this"}.`;
-    toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to the Kit.` : "") + (kit.note ? " Tips are in the Kit notes." : "") + (viaAi ? " Read by Gemini." : ""), 6000);
+      : placedOn.some(([, w]) => w?.far) ? `Saved to Ideas. It looks far from ${t.destination}.` : placedOn.length > 1 ? `Saved ${placedOn.length} places to Ideas.` : m.ok && !places[0]?.unread ? "Saved to Ideas." : `Saved to Ideas. ${m.ok ? "I couldn't find the places in that page" : "That site blocked the link reader"}.`;
+    toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to the Kit.` : "") + (kit.note ? " Tips are in the Kit notes." : ""), 6000);
     if (days.length ? S.tab !== "ideas" && S.tab !== "plan" : S.tab !== "ideas") S.tab = days.length ? "plan" : "ideas";
-    if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !viaAi && !days.length && !alsoText) editItem(firstId);
+    if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !days.length) editItem(firstId);
   } finally {
     S.busy = false;
     render();
   }
-  if (alsoText) setTimeout(() => ctx.openPaste(String(raw).trim()), 300);
 }
 
 // Puts a new stop on the best day: near what's already there, with room, at the right time of day.
@@ -2352,23 +1888,6 @@ function iosTip() {
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) && navigator.standalone !== true;
   if (!ios || localGet("ios-tip")) return "";
   return `<div class="ios-tip" role="note"><span>Add Trips to your Home Screen: tap Share, then Add to Home Screen. Sign in here in Safari first. iPhone can't share into the app: copy what you want to save and paste it in the link box.</span><button type="button" class="link" data-action="iosTipClose" aria-label="Dismiss">Got it</button></div>`;
-}
-// A trip that still has the Gemini key or Claude link on it (older versions): the AI user's copy moves to their private doc, once.
-async function migrateAi() {
-  const t = S.trip;
-  if (!S.aiUser || !S.priv || !t || !(t.ai || t.bridge) || S.migrating) return;
-  S.migrating = true;
-  try {
-    const patch = {};
-    if (t.ai?.key && !S.priv.ai?.key) patch.ai = t.ai;
-    if (t.bridge?.token && !S.priv.bridges?.[t.id]?.token) patch.bridges = { [t.id]: { token: t.bridge.token, at: t.bridge.at || Date.now(), ...(t.bridge.ask ? { ask: t.bridge.ask } : {}) } };
-    if (Object.keys(patch).length) await S.store.updatePrivate(S.me.email, patch);
-    await S.store.updateTrip(t.id, { ai: null, bridge: null });
-  } catch (e) {
-    console.warn("move ai settings", e.message);
-  } finally {
-    S.migrating = false;
-  }
 }
 // What was shared into the app waits in sessionStorage until a trip is open: a link, text (a Gemini answer), and/or screenshots (parked by sw.js).
 const SHARE_KEYS = { url: "tp-shared", text: "tp-shared-text", images: "tp-shared-img" };
@@ -2523,7 +2042,7 @@ document.addEventListener("click", async (e) => {
         render();
         if (S.hubScroll) { document.getElementById(S.hubScroll)?.scrollIntoView({ block: "start" }); S.hubScroll = ""; } else if (S.tab !== "plan") window.scrollTo(0, 0);
         return;
-      case "ask": return openAsk(); // the Ask screen: a full-page layer, so Back and Escape close it
+      case "ask": return openAsk(); // the Things to check screen: a full-page layer, so Back and Escape close it
       case "askClose":
         S.askOpen = false;
         S.scrollBack = S.askScroll || 0;
@@ -2545,42 +2064,14 @@ document.addEventListener("click", async (e) => {
         S.discFilter = id;
         return render();
       case "refreshDest": return ensureDestination(true);
-      case "buildSample": return buildSampleItinerary();
-      case "geminiPlan": return geminiPlan();
-      case "claudePlan": return claudePlan();
-      case "copyClaudePrompt": await navigator.clipboard.writeText(S.claudePrompt || ""); return toast("Request copied. Paste it into Claude.");
-      case "openProposal": return openProposal();
-      case "acceptDay": {
-        $modal.close();
-        await acceptProposal([Number(b.dataset.day)]);
-        return S.trip.proposal ? setTimeout(openProposal, 400) : null;
-      }
-      case "regenPlan": { const src = S.trip.proposal?.source; $modal.close(); await S.store.updateTrip(S.tripId, { proposal: null }); return src === "Claude" || !ctx.aiKey() ? claudePlan() : geminiPlan(); }
-      case "dropPlan": $modal.close(); return S.store.updateTrip(S.tripId, { proposal: null, ...stampMe() });
-      case "rebuildSample": return rebuildSample();
-      case "clearSample": return clearSample();
       case "editProfile": return editProfile();
       case "discAdd": {
-        const list = b.dataset.src === "ai" ? S.trip.aiPicks.items : S.trip.guide.listings;
-        const x = list[+id];
+        const x = S.trip.guide.listings[+id];
         if (!x || inTrip(x.name)) return;
-        await S.store.addItem(S.tripId, b.dataset.src === "ai" ? aiToItem(x, S.trip.aiPicks.source || "Gemini") : guideToItem(x));
-        await log(`added “${x.name}” to ideas from ${b.dataset.src === "ai" ? (S.trip.aiPicks.source || "Gemini") + "'s picks" : "the travel guide"}`);
+        await S.store.addItem(S.tripId, guideToItem(x));
+        await log(`added “${x.name}” to ideas from the travel guide`);
         toast("Added to Ideas.");
         return touchTrip();
-      }
-      case "aiSettings": return aiSettings();
-      case "aiPicks": return runAiPicks();
-      case "aiReview": return runAiReview();
-      case "aiApply": return applyAi(+id);
-      case "copyForClaude": {
-        if (id === "review" && ctx.bridgeToken()) return ctx.openClaude("Review our plan");
-        const ask = id === "drive"
-          ? `This is our final plan for ${S.trip.destination || "our trip"}. Use the Trip Sheet (travel-itinerary-planner) skill to turn it into a Trip Sheet, and file it in my Google Drive under Travel - Sanj_Akash with the usual folder naming. Keep our choices; fill in real times, legs, costs and bookings.`
-          : `Please review our trip plan for ${S.trip.destination || "our trip"}. Check pacing, opening hours and best times, how we get between places (car, train, taxi, walking), must-dos, balance between what each of us wanted, budget and anything missing. Tell us exactly what to change, by day.`;
-        const txt = ask + "\n\n" + JSON.stringify(planSnapshot(), null, 1);
-        await navigator.clipboard.writeText(txt);
-        return toast("Plan copied. Paste it into Claude.");
       }
       case "applySug": return applySuggestions([id]);
       case "applyAll": return applySuggestions(smartList().filter((x) => x.level === "fix" && x.changes.length).map((x) => x.id));
@@ -2601,10 +2092,9 @@ document.addEventListener("click", async (e) => {
       }
       default: {
         // Feature modules register their own actions.
-        if (a === "bridgeOpen" || a === "connectorOpen") S.moreOpen = false;
+        if (a === "connectorOpen") S.moreOpen = false;
         const h = REG.actions[a];
         if (h) return await h(b, id, e);
-        if (a === "bridgeOpen") { render(); return toast("Coming soon"); }
       }
     }
   } catch (err) {
@@ -2630,10 +2120,6 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("paste", (e) => {
   if (e.target.id !== "linkInput") return;
   const txt = e.clipboardData?.getData("text");
-  if (!extractUrl(txt) && looksLikeText(txt) && ctx.openPaste && S.aiUser) { // the link box would flatten it to one line
-    e.preventDefault();
-    return ctx.openPaste(txt);
-  }
   if (extractUrl(txt)) {
     e.preventDefault();
     e.target.value = extractUrl(txt);
@@ -2650,15 +2136,12 @@ const ctx = {
   S, $form, $modal,
   esc, safeUrl, uid, money, ago, stamp, dayDate, fmtDay, toMin, fromMin, dur, nameOf, who, firstName, toast, friendlyError, stampMe, log, touchTrip,
   openTab, extractUrl, render, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
-  untouched, waitFor, planSnapshot, planInputs, finishDraft, profileOf, profileText, aiToItem, card, runAnalyse,
+  untouched, waitFor, planSnapshot, profileOf, profileText, card, runAnalyse,
   CATEGORIES, MODES, CURRENCIES,
   openTrip, invite, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,
   today, directionsUrl, moveDay, moveStopToDay,
-  // Gemini and Claude belong to AI users only; their key and Claude link live in the private doc, never on the trip.
-  aiKey: () => (S.aiUser ? S.priv?.ai?.key || "" : ""),
+  // Only used to clear an old Claude-link doc when a trip is deleted.
   bridgeToken: () => (S.aiUser ? S.priv?.bridges?.[S.tripId]?.token || "" : ""),
-  bridgeAsk: () => (S.aiUser ? S.priv?.bridges?.[S.tripId]?.ask || null : null),
-  setBridgeAsk: (ask) => void S.store.updatePrivate(S.me.email, { bridges: { [S.tripId]: { ask } } }).catch((e) => toast("Couldn't save the request: " + e.message)), // local state updates at once; no need to wait for the server
   // Registries.
   tab: (def) => {
     const i = REG.tabs.findIndex((x) => x.id === def.id);
@@ -2681,13 +2164,12 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
   smartCount: () => smartList().filter((x) => x.level === "fix").length,
   pendingChanges: () => ctx.pendingChanges?.() || 0,
-  hasKey: () => !!ctx.aiKey(),
   docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 
@@ -2742,7 +2224,7 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bri
     S.store.aiUser(u.email).then((yes) => {
       if (S.me?.email !== u.email || !yes) return;
       S.aiUser = true;
-      privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); migrateAi(); render(); });
+      privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); render(); });
       render();
     }).catch(() => {});
     handleJoin();

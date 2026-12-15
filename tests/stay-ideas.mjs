@@ -1,4 +1,4 @@
-// Hotel suggestions from Claude (changes + picks) when the map can't find the place: they still land in Ideas; category words like "hotel" map to "stay".
+// Hotel suggestions arriving as changes (connector) when the map can't find the place: they still land in Ideas; category words like "hotel" map to "stay".
 // Run: node tests/stay-ideas.mjs   (copies the repo to a temp dir in demo mode and serves it itself)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -43,8 +43,8 @@ try {
 
   console.log("changes: stays the map can't find");
   await p.evaluate(async () => {
-    const m = await import("./bridge.js");
-    await m.ingest({ kind: "changes", summary: "Hotels", ops: [
+    const m = await import("./changes.js");
+    await m.applyChanges({ source: "Claude", summary: "Hotels", ops: [
       { type: "add", place: { name: "The Hosahalli Estate", category: "hotel", location: "Hosahalli Estate, Sakleshpur" }, toDay: null },
       { type: "add", place: { name: "Jenukallu Homestay", category: "Homestay", location: "Jenukallu Homestay, Sakleshpur" }, toDay: null },
       { type: "add", place: { name: "Misty Hills Homestay", category: "stay", location: "Misty Hills Homestay, Sakleshpur" }, toDay: 1 },
@@ -65,16 +65,6 @@ try {
   await p.waitForTimeout(300);
   const ideas = await p.textContent(".tab-body");
   ok(["The Hosahalli Estate", "Jenukallu Homestay", "Misty Hills Homestay"].every((n) => ideas.includes(n)), "Ideas tab shows the hotel names");
-
-  console.log("picks: category words");
-  await p.evaluate(async () => {
-    const m = await import("./bridge.js");
-    await m.ingest({ kind: "picks", items: [{ name: "Hill View Hotel", category: "hotel" }, { name: "Green Homestay", category: "Homestay" }, { name: "Falls", category: "waterfall" }, { name: "Odd", category: "zzz" }] });
-  });
-  await p.waitForFunction(() => window.__tripCtx.S.trip.aiPicks?.items?.length === 4, null, { timeout: 10000 });
-  const cats = await p.evaluate(() => Object.fromEntries(window.__tripCtx.S.trip.aiPicks.items.map((i) => [i.name, i.category])));
-  ok(cats["Hill View Hotel"] === "stay" && cats["Green Homestay"] === "stay", "hotel and Homestay picks become stay");
-  ok(cats["Falls"] === "nature" && cats["Odd"] === "sight", "waterfall is nature; unknown stays sight");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

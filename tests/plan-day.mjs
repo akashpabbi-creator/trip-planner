@@ -56,8 +56,9 @@ try {
 
   console.log("empty day");
   await p.click(".dchip[data-i='2']");
-  ok(!!(await p.$(".day .day-empty .fill-btns [data-action=buildSample]")), "an empty day offers Fill empty days");
-  ok((await p.$$(".fill-bar")).length === 0, "no fill bar on the Plan: the buttons live on an empty day and on the Ask screen");
+  ok(!!(await p.$(".day .day-empty [data-action=addOpen], .day .day-empty [data-action=addStop]")) || /Add a stop myself/.test(await p.textContent(".day .day-empty")), "an empty day offers Add a stop myself");
+  ok(!(await p.$("[data-action=buildSample]")), "no Fill empty days button");
+  ok((await p.$$(".fill-bar")).length === 0, "no fill bar on the Plan: there are no fill buttons any more");
   await p.click(".dchip[data-i='0']");
   ok((await p.$$(".fill-bar")).length === 0 && (await p.$$(".day .fill-btns")).length === 0, "a planned day has no fill buttons of its own");
 
