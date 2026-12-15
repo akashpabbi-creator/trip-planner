@@ -1,7 +1,7 @@
 // Minimal service worker: makes the app installable (needed for "Share to Trips" on Android)
 // and keeps the app shell available offline. Data sync is handled by Firestore itself.
 // Bump CACHE on every release: a changed sw.js is what makes open apps show the "New version" refresh notice.
-const CACHE = "trips-shell-v59";
+const CACHE = "trips-shell-v60";
 // Firebase SDK and fonts live on other origins; versioned URLs, so cache-first is safe. Kept across shell bumps.
 const CDN = "trips-cdn-v1";
 const FBJS = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/10.12.2/" + f);
@@ -17,20 +17,30 @@ async function cdnFetch(request) {
   if (hit) { if (request.url.startsWith("https://fonts.googleapis.com/")) net.catch(() => {}); return hit; }
   return net;
 }
-const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "ai.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "bridge.js", "bookings.js", "paste.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js"];
+const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "ai.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "bridge.js", "bookings.js", "paste.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js", "docs.js"];
 // Android "Share" to the installed app arrives as a POST (multipart: images + title/text/url). Images wait in
 // Cache "share-inbox" until the app reads them (capture.js); text and links ride along in the redirect URL.
 const INBOX = "share-inbox";
+const DOC_INBOX = "share-docs"; // shared PDFs wait here until docs.js asks which booking they belong to
+const DOCS = "trips-docs-v1"; // documents kept on this phone (docs.js): never cleared by a shell update
 async function takeShare(form, cache) {
   const images = form.getAll("images").filter((f) => f && typeof f === "object" && String(f.type).startsWith("image/")).slice(0, 8);
   for (const k of await cache.keys()) await cache.delete(k);
   let saved = 0;
   for (const f of images) await cache.put("shared-image/" + saved++, new Response(f, { headers: { "Content-Type": f.type } }));
+  const pdfs = form.getAll("images").filter((f) => f && typeof f === "object" && f.type === "application/pdf").slice(0, 4);
+  if (pdfs.length) {
+    const dc = await caches.open(DOC_INBOX);
+    for (const k of await dc.keys()) await dc.delete(k);
+    let n = 0;
+    for (const f of pdfs) await dc.put("shared-doc/" + n++ + "/" + encodeURIComponent(f.name || "document.pdf"), new Response(f, { headers: { "Content-Type": "application/pdf" } }));
+  }
   const q = new URLSearchParams({ shared: "1" });
   for (const k of ["url", "text", "title"]) {
     const v = form.get(k);
     if (typeof v === "string" && v.trim()) q.set(k, v.trim().slice(0, 2000));
   }
+  if (pdfs.length) q.set("docs", String(pdfs.length));
   if (saved) q.set("images", String(saved)); // so the app knows pictures are waiting even when no trip is open yet
   return { url: "./?" + q, saved };
 }
@@ -49,7 +59,7 @@ self.addEventListener("install", (e) =>
   )
 );
 self.addEventListener("activate", (e) =>
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);

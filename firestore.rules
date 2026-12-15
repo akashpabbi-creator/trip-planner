@@ -35,7 +35,7 @@ service cloud.firestore {
       allow delete: if signedIn() && me() == resource.data.owner;
 
       match /{sub}/{docId} {
-        allow read, write: if signedIn() && sub in ['items', 'activity', 'presence'] && isMember(tripId);
+        allow read, write: if signedIn() && sub in ['items', 'activity', 'presence', 'files'] && isMember(tripId);
       }
     }
 

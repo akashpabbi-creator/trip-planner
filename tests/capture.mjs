@@ -65,7 +65,9 @@ console.log("service worker share handler");
 {
   const store = new Map();
   const cache = { keys: async () => [...store.keys()], delete: async (k) => store.delete(k), put: async (k, r) => void store.set(k, r) };
-  const sandbox = { self: { addEventListener() {}, registration: { scope: "https://x.test/trip/" } }, caches: { open: async () => cache }, Response, URL, URLSearchParams, location: { origin: "https://x.test" }, Request, Promise };
+  const dstore = new Map();
+  const dcache = { keys: async () => [...dstore.keys()], delete: async (k) => dstore.delete(k), put: async (k, r) => void dstore.set(k, r) };
+  const sandbox = { self: { addEventListener() {}, registration: { scope: "https://x.test/trip/" } }, caches: { open: async (n) => (n === "share-docs" ? dcache : cache) }, Response, URL, URLSearchParams, location: { origin: "https://x.test" }, Request, Promise };
   const sw = vm.runInNewContext(readFileSync(join(root, "sw.js"), "utf8") + "\n({ takeShare, handleShare, CACHE, SHELL })", sandbox);
   store.set("shared-image/old", new Response("old"));
   const fd = new FormData();
@@ -77,7 +79,8 @@ console.log("service worker share handler");
   fd.append("url", "https://example.com/rome");
   const res = await sw.takeShare(fd, cache);
   const q = new URL(res.url, "https://x.test/trip/").searchParams;
-  ok(res.saved === 2 && store.size === 2 && !store.has("shared-image/old"), "2 images cached (pdf skipped, old inbox cleared)");
+  ok(res.saved === 2 && store.size === 2 && !store.has("shared-image/old"), "2 images cached (the pdf is parked apart, old inbox cleared)");
+  ok(dstore.size === 1 && q.get("docs") === "1", "a shared PDF waits in share-docs for the Add document sheet (docs=1)");
   ok(res.url.startsWith("./?shared=1") && q.get("url") === "https://example.com/rome" && q.get("text") === "see https://example.com/rome" && q.get("title") === "Rome ideas", "redirect keeps url, text and title: " + res.url);
   ok((await store.get("shared-image/1").blob()).size === 2 && store.get("shared-image/0").headers.get("content-type") === "image/jpeg", "cached bodies and content types");
   const only = await sw.takeShare(new FormData(), cache);
@@ -89,7 +92,7 @@ console.log("service worker share handler");
   ok(bad.status === 303 && bad.headers.get("location") === "https://x.test/trip/", "a broken share still redirects to the app");
   ok(sw.SHELL.includes("bookings.js") && sw.SHELL.includes("capture.js") && /^trips-shell-v(1[7-9]|[2-9]\d)/.test(sw.CACHE), "SHELL lists bookings.js; cache bumped to " + sw.CACHE);
   const mf = JSON.parse(readFileSync(join(root, "manifest.webmanifest"), "utf8")).share_target;
-  ok(mf.method === "POST" && mf.enctype === "multipart/form-data" && mf.params.files?.[0]?.name === "images" && mf.params.files[0].accept.includes("image/*"), "manifest share_target is a multipart POST with images");
+  ok(mf.method === "POST" && mf.enctype === "multipart/form-data" && mf.params.files?.[0]?.name === "images" && mf.params.files[0].accept.includes("image/*") && mf.params.files[0].accept.includes("application/pdf"), "manifest share_target is a multipart POST with images");
 }
 
 /* ------------------------------------------------------------------ browser */
@@ -217,7 +220,7 @@ try {
 
   /* ---- bookings with Gemini */
   console.log("bookings from an email (Gemini)");
-  await d.evaluate(() => window.__tripCtx.openTab("kit"));
+  await d.evaluate(() => window.__tripCtx.openTab("docs"));
   ok(/Paste a confirmation email/.test(await d.textContent("#bk-sec")), "empty state explains what to do");
   await d.click("[data-action=bkEmail]");
   ok(/Read with Gemini/.test(await d.textContent("#modalForm button.primary")), "email box offers 'Read with Gemini' when a key is set");
@@ -262,7 +265,7 @@ try {
   ok((await d.evaluate(() => window.__tripCtx.costs().extraRows.reduce((s, r) => s + r.amount, 0))) === 72000 && (await d.evaluate(() => window.__tripCtx.costs().total)) >= 72000, "Budget total includes 72,000 of bookings");
 
   // other currency is flagged, not counted
-  await d.evaluate(() => window.__tripCtx.openTab("kit"));
+  await d.evaluate(() => window.__tripCtx.openTab("docs"));
   await d.click("[data-action=bkNew]");
   await d.selectOption("#modalForm [name=kind]", "tickets");
   await d.fill("#modalForm [name=title]", "Vatican Museums");
@@ -289,7 +292,7 @@ try {
   console.log("bookings from an email (no Gemini)");
   await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
   await d.waitForFunction(() => !window.__tripCtx.aiKey());
-  await d.evaluate(() => window.__tripCtx.openTab("kit"));
+  await d.evaluate(() => window.__tripCtx.openTab("docs"));
   await d.click("[data-action=bkEmail]");
   ok(/Read email/.test(await d.textContent("#modalForm button.primary")), "no key: button says 'Read email'");
   const geminiCalls = gem.length;

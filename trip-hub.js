@@ -3,7 +3,7 @@
 // view(h) gets a bag of app helpers: { S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, who, wxIcon, pendingChanges, smartCount }.
 
 // Tabs that live under the hub (they keep their own tab ids, deep links and tab memory).
-export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes", "settings"];
+export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes", "settings", "docs", "tobook"];
 export const isChild = (id) => CHILDREN.includes(id);
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
@@ -29,7 +29,8 @@ export function statusLines(h) {
   const notes = (Array.isArray(t.tripNotes) ? t.tripNotes : []).filter((n) => !n.done);
   const w = t.weather?.days || [];
   return {
-    bookings: bks.length ? plural(bks.length, "booking") : "Nothing booked yet",
+    bookings: [bks.length ? plural(bks.length, "booking") : "Nothing booked yet", h.docCount?.() ? plural(h.docCount(), "document") : ""].filter(Boolean).join(" · "),
+    tobook: h.toBookCount?.() ? `${h.toBookCount()} to book` : "Nothing waiting to be booked",
     packing: all.length ? `${all.filter((x) => x.done).length} of ${all.length} done` : "Nothing on the list yet",
     notes: notes.length ? plural(notes.length, "open note") : "No open notes",
     budget: budget ? `${h.money(c.total)} of ${h.money(budget)}` : c.total ? `${h.money(c.total)} planned, no budget set` : "No budget set",
@@ -83,7 +84,8 @@ export function view(h) {
     </section>
     <nav class="hub-list" aria-label="Trip">
       ${row(h, { icon: "people", label: "People", status: people, attrs: 'data-action="invite"' })}
-      ${row(h, { icon: "ticket", label: "Bookings", status: st.bookings, tab: "kit", scroll: "bk-sec" })}
+      ${row(h, { icon: "ticket", label: "Bookings and documents", status: st.bookings, tab: "docs" })}
+      ${row(h, { icon: "check-circle", label: "To book and to do", status: st.tobook, tab: "tobook", warn: (h.toBookCount?.() || 0) > 0 })}
       ${row(h, { icon: "backpack", label: "Packing", status: st.packing, tab: "kit", scroll: "kit-pack" })}
       ${row(h, { icon: "wallet", label: "Budget", status: st.budget, tab: "budget" })}
       ${row(h, { icon: "note", label: "Notes", status: st.notes, tab: "kit", scroll: "kit-notes" })}

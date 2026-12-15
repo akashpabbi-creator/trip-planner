@@ -79,7 +79,7 @@ try {
   r = await find("quirinale");
   ok(r.length === 1 && /Hotel Quirinale/.test(r[0]) && /Bookings/.test(await p.textContent(".srch-res")), "a booking is found by its name");
   await p.click(".srch-r");
-  ok(await p.evaluate(() => window.__tripCtx.S.tab === "kit" && /Quirinale/.test(document.querySelector(".bk-card.srch-hit")?.textContent || "")), "it jumps to the Kit tab and highlights the booking");
+  ok(await p.evaluate(() => window.__tripCtx.S.tab === "docs" && /Quirinale/.test(document.querySelector(".bk-card.srch-hit")?.textContent || "")), "it jumps to the Bookings and documents screen and highlights the booking");
   await p.click("[data-action=search]");
   r = await find("zx81");
   ok(r.length === 1 && /Hotel Quirinale/.test(r[0]), "a booking is found by its reference");

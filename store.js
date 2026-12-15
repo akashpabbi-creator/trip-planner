@@ -112,6 +112,8 @@ async function firebaseStore(config) {
       driveTok = { t, exp: Date.now() + 55 * 60000 };
       return t;
     },
+    // The cached Drive token when there is one (no popup), else null: for background filing.
+    driveTokenWarm: () => (window.FIREBASE_EMULATORS ? "emulator-drive-token" : driveTok.t && driveTok.exp > Date.now() + 120000 ? driveTok.t : null),
     signOut: () => authMod.signOut(auth),
     idToken: () => auth.currentUser?.getIdToken(),
 
@@ -131,7 +133,7 @@ async function firebaseStore(config) {
       if (!token) token = trip.bridge?.token; // older trips kept the token on the trip
       if (token) await fs.deleteDoc(bridgeRef(token)).catch(() => {});
       if (trip.join?.code) await fs.deleteDoc(fs.doc(db, "joins", trip.join.code)).catch(() => {});
-      for (const name of ["items", "activity", "presence"]) {
+      for (const name of ["items", "activity", "presence", "files"]) {
         const s = await fs.getDocs(sub(id, name));
         await Promise.all(s.docs.map((d) => fs.deleteDoc(d.ref)));
       }
@@ -160,6 +162,15 @@ async function firebaseStore(config) {
     watchActivity: (id, cb) =>
       fs.onSnapshot(fs.query(sub(id, "activity"), fs.orderBy("at", "desc"), fs.limit(200)), (s) => cb(s.docs.map(snapToObj))),
     watchPresence: (id, cb) => fs.onSnapshot(sub(id, "presence"), (s) => cb(s.docs.map(snapToObj))),
+    // Synced copies of documents: trips/{id}/files/{fileId}_{n}, each one a base64 chunk of the file (under 900 KB).
+    watchFiles: (id, cb, onErr) => fs.onSnapshot(sub(id, "files"), (s) => cb(s.docs.map(snapToObj)), onErr || (() => cb([]))),
+    async putFile(tripId, fileId, chunks, meta) {
+      for (let n = 0; n < chunks.length; n++)
+        await fs.setDoc(fs.doc(db, "trips", tripId, "files", `${fileId}_${n}`), { fileId, n, total: chunks.length, b64: chunks[n], ...meta });
+    },
+    async deleteFile(tripId, fileId, total) {
+      for (let n = 0; n < total; n++) await fs.deleteDoc(fs.doc(db, "trips", tripId, "files", `${fileId}_${n}`)).catch(() => {});
+    },
 
     addItem(tripId, data) {
       const ref = fs.doc(sub(tripId, "items"));
@@ -223,7 +234,7 @@ async function firebaseStore(config) {
         return inbox;
       }),
   };
-  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip"]) {
+  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "putFile", "deleteFile"]) {
     const fn = store[k];
     store[k] = (...a) => settle(track(fn(...a)));
   }
@@ -302,6 +313,7 @@ function demoStore() {
       userCbs.forEach((cb) => cb(user));
     },
     driveToken: async () => "demo-drive-token",
+    driveTokenWarm: () => "demo-drive-token",
     async signOut() {
       user = null;
       sessionStorage.removeItem(nameKey);
@@ -331,6 +343,7 @@ function demoStore() {
       delete state.trips[id];
       delete state.items[id];
       delete state.activity[id];
+      delete (state.files || {})[id];
       save();
     },
     async txTrip(id, fn) {
@@ -343,6 +356,17 @@ function demoStore() {
     watchItems: (id, cb) => listen(() => cb(Object.values(tripItems(id)).map((x) => structuredClone(x)))),
     watchActivity: (id, cb) => listen(() => cb([...(state.activity[id] || [])].sort((a, b) => b.at - a.at).slice(0, 200))),
     watchPresence: (id, cb) => listen(() => cb(Object.values(state.presence[id] || {}))),
+    watchFiles: (id, cb) => listen(() => cb(Object.values((state.files ||= {})[id] || {}).map((x) => structuredClone(x)))),
+    async putFile(tripId, fileId, chunks, meta) {
+      const m = ((state.files ||= {})[tripId] ||= {});
+      chunks.forEach((c, n) => (m[`${fileId}_${n}`] = { id: `${fileId}_${n}`, fileId, n, total: chunks.length, b64: c, ...meta }));
+      try { save(); } catch (e) { chunks.forEach((_, n) => delete m[`${fileId}_${n}`]); throw e; }
+    },
+    async deleteFile(tripId, fileId, total) {
+      const m = ((state.files ||= {})[tripId] ||= {});
+      for (let n = 0; n < total; n++) delete m[`${fileId}_${n}`];
+      save();
+    },
     async addItem(tripId, data) {
       const id = uid();
       tripItems(tripId)[id] = { id, ...data };
