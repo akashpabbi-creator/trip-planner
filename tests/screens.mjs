@@ -83,7 +83,6 @@ for (const [vname, viewport, mobile] of VIEWS) {
     await tab("plan");
     // the Ask screen
     await tab("trip");
-    await p.click(".hub-ai > summary").catch(() => {});
     await p.click(".hub-list [data-action=ask]").catch(() => {});
     await p.waitForTimeout(300);
     await snap("ask");
@@ -103,8 +102,6 @@ for (const [vname, viewport, mobile] of VIEWS) {
     await tab("ideas");
     await sheet(".ideas-add", "add");
     await tab("trip");
-    await p.click(".hub-ai > summary").catch(() => {});
-    await sheet(".hub-list [data-action=bridgeOpen]", "connect-claude");
     await sheet(".hub-list [data-action=connectorOpen]", "connector");
     await tab("settings");
     await sheet("[data-action=editTrip]", "edit-trip");

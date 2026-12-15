@@ -303,54 +303,6 @@ try {
   const ct = await toastText(cara);
   ok(/haven't been invited to that trip yet/.test(ct) && /cara@demo/.test(ct), "toast names the problem and her email: " + ct);
 
-  /* ---- 8. double tap Use this day */
-  console.log("8. double tap on the drafted plan");
-  await a.click("[data-action=home]");
-  await makeTrip(a, { name: "Plan test", dest: "Rome", days: 2 });
-  await a.evaluate(async () => {
-    const S = window.__tripCtx.S;
-    const l = (name, lat, lng) => ({ name, category: "sight", lat, lng, content: "" });
-    await S.store.updateTrip(S.tripId, { proposal: { at: Date.now(), by: S.me.email, byName: "A", source: "Gemini", summary: "s", mode: "full", bases: [], notes: [], done: [],
-      plan: [{ dayIndex: 0, time: "10:00", listing: l("Colosseum", 41.89, 12.49) }, { dayIndex: 0, kind: "rest", time: "15:00", durationMin: 90, note: "cool down" }, { dayIndex: 1, kind: "rest", time: "15:00", durationMin: 90, note: "cool down" }, { dayIndex: 1, time: "11:00", listing: l("Pantheon", 41.9, 12.47) }] } });
-  });
-  await a.waitForSelector("[data-action=openProposal]");
-  await a.click("[data-action=openProposal]");
-  await a.waitForSelector("[data-action=acceptDay][data-day='0']");
-  await a.evaluate(() => { const bt = document.querySelector("[data-action=acceptDay][data-day='0']"); bt.click(); bt.click(); });
-  await a.waitForTimeout(2500);
-  const it8 = await items(a);
-  ok(it8.filter((i) => i.title === "Colosseum").length === 1, "Use this day twice adds the place once");
-  ok(it8.filter((i) => i.rest).length === 1, "and one Rest & recharge block, not two");
-  // A rest block that is already on the day is not doubled by a later plan
-  const tripNow = await trip(a);
-  await addStop(a, { title: "Rest & recharge", dayId: tripNow.days[1].id, order: 5, time: "15:30", rest: true });
-  await a.waitForTimeout(200);
-  await a.evaluate(() => document.querySelector("[data-action=openProposal]")?.click());
-  await a.waitForSelector("[data-action=acceptDay][data-day='1']");
-  await a.click("[data-action=acceptDay][data-day='1']");
-  await a.waitForTimeout(2500);
-  const it8b = await items(a);
-  ok(it8b.filter((i) => i.rest && i.dayId === tripNow.days[1].id).length === 1, "a day that already has a rest block does not get a second one");
-  ok(it8b.some((i) => i.title === "Pantheon"), "the rest of that day's plan still lands");
-
-  /* ---- 9. AI review times */
-  console.log("9. AI review time actions");
-  const pick = (await items(a)).find((i) => i.title === "Pantheon").id;
-  await a.evaluate(async (pick) => {
-    const S = window.__tripCtx.S;
-    const sg = (title, time) => ({ title, detail: "d", action: { type: "time", itemId: pick, time } });
-    await S.store.updateTrip(S.tripId, { aiReview: { at: Date.now(), by: S.me.email, source: "Gemini", summary: "ok", applied: [], suggestions: [sg("t1", "99:99"), sg("t2", "24:00"), sg("t3", "12:60"), sg("t4", "9:05"), sg("t5", "23:59")] } });
-  }, pick);
-  await a.evaluate(() => window.__tripCtx.openAsk());
-  await a.waitForSelector(".ask-screen .sug.ai");
-  const applyFlags = await a.$$eval(".sug.ai", (els) => els.map((e) => !!e.querySelector("[data-action=aiApply]")));
-  ok(JSON.stringify(applyFlags) === JSON.stringify([false, false, false, true, true]), "Apply only appears for real times of day: " + applyFlags);
-  await a.click(".sug.ai:nth-of-type(4) [data-action=aiApply]").catch(async () => { await a.evaluate(() => document.querySelector("[data-action=aiApply][data-id='3']").click()); });
-  await a.waitForTimeout(400);
-  ok((await items(a)).find((i) => i.id === pick).time === "09:05", "9:05 is stored as 09:05");
-  await a.click("[data-action=askClose]");
-  await a.click(".tabs-desk [data-tab=plan]");
-
   /* ---- 10. duplicate stop */
   console.log("10. adding the same place twice");
   const dd = (await trip(a)).days[1].id;
@@ -378,50 +330,22 @@ try {
   const msg = "Look at this https://example.com/goa-guide  We loved Baga Beach, Fort Aguada, Anjuna flea market and Thalassa for sunset dinner. Go early!";
   a.autoDialog = false;
   a.dialogs.length = 0;
+  const pasteLink = (pg, m) => pg.evaluate((m) => {
+    const box = document.getElementById("linkInput");
+    const dt = new DataTransfer();
+    dt.setData("text", m);
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, m);
   const before11 = (await items(a)).filter((i) => i.url === "https://example.com/goa-guide").length;
-  // drive addLink through the real paste event on the link box
-  await a.evaluate((m) => {
-    const box = document.getElementById("linkInput");
-    const dt = new DataTransfer();
-    dt.setData("text", m);
-    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, msg);
+  await pasteLink(a, msg);
   await a.waitForTimeout(1800);
-  ok(/Save just the link, or also find places in the text\?/.test(a.dialogs[0] || ""), "asks what to do: " + (a.dialogs[0] || "").split("\n")[0]);
-  ok((await items(a)).filter((i) => i.url === "https://example.com/goa-guide").length === before11 + 1, "Cancel saves just the link");
-  ok(!(await a.$("#pasteText")), "and does not open the paste sheet");
-  a.autoDialog = true;
-  const msg2 = msg.replace("goa-guide", "goa-guide-2");
-  await a.evaluate((m) => {
-    const box = document.getElementById("linkInput");
-    const dt = new DataTransfer();
-    dt.setData("text", m);
-    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, msg2);
-  await a.waitForSelector("#pasteText", { timeout: 6000 });
-  ok(/Baga Beach, Fort Aguada/.test(await a.inputValue("#pasteText")), "OK saves the link and opens the paste sheet filled with the text");
-  ok((await items(a)).some((i) => i.url === "https://example.com/goa-guide-2"), "the link was saved too");
-  await closeModal(a);
+  ok(a.dialogs.length === 0, "no question is asked (no text reading any more)");
+  ok((await items(a)).filter((i) => i.url === "https://example.com/goa-guide").length === before11 + 1, "just the link is saved");
+  ok(!(await a.$("#pasteText")), "and no paste sheet opens");
   a.dialogs.length = 0;
-  await a.evaluate(() => {
-    const box = document.getElementById("linkInput");
-    const dt = new DataTransfer();
-    dt.setData("text", "https://example.com/short-one thanks");
-    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  });
+  await pasteLink(a, "https://example.com/short-one thanks");
   await a.waitForTimeout(1500);
   ok(a.dialogs.length === 0, "a link with a few words does not ask");
-  const fr = await newPage(await b.newContext({ viewport: { width: 1200, height: 900 } }), "Fran", "?noai");
-  await makeTrip(fr, { name: "Friends", dest: "Goa", days: 2 });
-  fr.autoDialog = true;
-  await fr.evaluate((m) => {
-    const box = document.getElementById("linkInput");
-    const dt = new DataTransfer();
-    dt.setData("text", m);
-    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, msg);
-  await fr.waitForTimeout(1500);
-  ok(fr.dialogs.length === 0 && !(await fr.$("#pasteText")), "someone without the paste sheet just gets the link saved, no question");
 
   /* ---- 12. long names + budget cap */
   console.log("12. long names");

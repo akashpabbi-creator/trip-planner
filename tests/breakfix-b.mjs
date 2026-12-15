@@ -1,4 +1,4 @@
-// Break-test fixes, worker B: changes (apply once, late answers, repaint), paste, JSON reading, clamps.
+// Break-test fixes, worker B: changes (apply once, late answers, repaint), clamps.
 // Run: node tests/breakfix-b.mjs   (copies the repo to a temp dir in demo mode; every external host is mocked)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -21,7 +21,6 @@ const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL "
 import { freezeClock } from "./_clock.mjs";
 const b = freezeClock(await chromium.launch());
 const errors = [];
-let geminiReply = null, geminiDelay = 0, geminiRaw = null;
 const dialogs = [];
 let dialogAnswer = true;
 
@@ -32,11 +31,6 @@ async function open(ctxB, viewport) {
   p.on("dialog", (d) => { dialogs.push(d.message()); dialogAnswer ? d.accept() : d.dismiss(); });
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const u = new URL(r.request().url());
-    if (u.hostname === "generativelanguage.googleapis.com") {
-      if (geminiDelay) await new Promise((x) => setTimeout(x, geminiDelay));
-      const text = geminiRaw ?? "```json\n" + JSON.stringify(geminiReply) + "\n```";
-      return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
-    }
     if (u.hostname === "nominatim.openstreetmap.org") return r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify([{ lat: "41.9", lon: "12.5" }]) });
     return r.fulfill({ status: 404, body: "" });
   });
@@ -45,20 +39,6 @@ async function open(ctxB, viewport) {
 const toast = (p) => p.evaluate(() => document.getElementById("toast").textContent);
 
 try {
-  /* ---------------------------------------------------------------- reading AI answers (no browser needed) */
-  console.log("parseJson");
-  const { parseJson, cleanPlace, cleanAction } = await import(join(root, "ai.js"));
-  const bad = (t) => { try { parseJson(t); return null; } catch (e) { return e.message; } };
-  ok(JSON.stringify(parseJson('Here you go: {"a":"x}y","b":[1,2]} Hope that helps!')) === '{"a":"x}y","b":[1,2]}', "prose around unfenced JSON is skipped, braces inside strings are fine");
-  ok(JSON.stringify(parseJson('Sure!\n```json\n{"a":1}\n```\nLet me know.')) === '{"a":1}', "fenced JSON with prose");
-  ok(JSON.stringify(parseJson('Here is the list: [1,2] done')) === "[1,2]", "an array in prose");
-  for (const t of ["no json here", "null", '```json\n{"a":\n```', '{"a":1', ""]) ok(bad(t) === "The answer wasn't readable. Try again.", `friendly error for ${JSON.stringify(t).slice(0, 30)}`);
-  const pl = cleanPlace({ name: "n".repeat(500), address: "a".repeat(500), hours: "h".repeat(900), why: "w".repeat(900) });
-  ok(pl.name.length === 120 && pl.address.length === 200 && pl.hours.length === 300 && pl.why.length === 240, "link/screenshot places are clamped (120 / 200 / 300 / 240)");
-  const act = cleanAction({ type: "time", time: "99:99", place: { name: "p".repeat(400), location: "l".repeat(400), why: "w".repeat(400) } });
-  ok(act.time === "" && act.place.name.length === 120 && act.place.location.length === 200 && act.place.why.length === 240, "review action: bad time dropped, place clamped");
-  ok(cleanAction({ type: "time", time: "9:05" }).time === "09:05" && cleanAction({ type: "time", time: "7:75" }).time === "", "review action time is HH:MM within range");
-
   /* ---------------------------------------------------------------- the app */
   const ctxB = await b.newContext({ viewport: { width: 390, height: 800 } });
   const p = await open(ctxB);
@@ -72,8 +52,6 @@ try {
   await p.fill("[name=startDate]", "2026-11-10");
   await p.click("#modalForm button[value=ok]");
   await p.waitForSelector(".tab-body");
-  await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "K", model: "m" } }));
-  await p.waitForFunction(() => window.__tripCtx.aiKey() === "K");
   const ids = await p.evaluate(async () => {
     const c = window.__tripCtx, S = c.S, d = S.trip.days, ids = {};
     const mk = async (k, data) => (ids[k] = await S.store.addItem(S.tripId, { description: "", image: "", siteName: "", url: "", time: "", cost: 0, mustDo: false, notes: "", durationMin: 60, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...c.stampMe(), ...data }));
@@ -161,92 +139,28 @@ try {
   try { await propose([{ type: "move", itemId: "ghost", toDay: 1 }, { type: "teleport" }]); } catch (e) { msg = e.message; }
   ok(/None of those changes could be applied/.test(msg) && !(await p.evaluate(() => window.__tripCtx.S.trip.changes)), "all-unusable answer: says nothing could be applied, stores nothing: " + msg.slice(0, 80));
 
-  /* ---- 2. a late Gemini answer never replaces an open form */
+  /* ---- 2. changes arriving while a form is open never replace it */
   console.log("late answers");
-  geminiDelay = 1200;
-  geminiReply = { kind: "changes", summary: "x", ops: [{ type: "day", day: 1, notes: "Slow start." }] };
-  await p.evaluate(() => window.__tripCtx.openAsk());
-  await p.fill("#changeInput", "make Day 1 slower");
-  await p.click("[data-action=chgGemini]");
+  const applyNow = (ops, request = "make Day 1 slower") => p.evaluate(({ ops, request }) => import("./changes.js").then((m) => m.applyChanges({ source: "Claude", request, summary: "x", ops })), { ops, request });
   await p.evaluate(() => {
     const c = window.__tripCtx;
     c.openModal(`<h3>Edit stop</h3><label>Title<input name="title" id="halfTyped"></label>`, () => {});
   });
   await p.fill("#halfTyped", "half typed note");
+  await applyNow([{ type: "day", day: 1, notes: "Slow start." }]);
   await p.waitForFunction(() => window.__tripCtx.S.trip.undo, null, { timeout: 8000 });
   await p.waitForTimeout(800);
-  ok((await p.inputValue("#halfTyped").catch(() => null)) === "half typed note", "Ask Gemini answer arrives while a form is open: the form is left alone");
-  ok(/Gemini made 1 change/.test(await toast(p)), "and a toast says what was done, with Undo");
+  ok((await p.inputValue("#halfTyped").catch(() => null)) === "half typed note", "a change arriving while a form is open: the form is left alone");
+  ok(await p.evaluate(() => window.__tripCtx.S.trip.undo?.count === 1 && window.__tripCtx.S.trip.undo.source === "Claude"), "and the change is recorded for Undo");
   await closeModal();
   await p.evaluate(() => window.__tripCtx.S.store.updateTrip(window.__tripCtx.S.tripId, { undo: null }));
   // with no modal open nothing pops up: the Undo bar is on the Plan tab
-  await p.waitForSelector("#changeInput");
-  geminiReply = { kind: "changes", summary: "x", ops: [{ type: "day", day: 1, notes: "Even slower." }] };
-  await p.fill("#changeInput", "make Day 1 slower");
-  await p.click("[data-action=chgGemini]");
+  await applyNow([{ type: "day", day: 1, notes: "Even slower." }]);
   await p.waitForSelector("#undoBar", { timeout: 8000 });
   ok(!(await p.evaluate(() => window.__tripCtx.$modal.open)), "with no form open, the change is applied and the Undo bar shows (no window pops up)");
   await p.evaluate(() => window.__tripCtx.S.store.updateTrip(window.__tripCtx.S.tripId, { undo: null }));
   await closeModal();
 
-  // paste sheet
-  geminiDelay = 1500;
-  geminiReply = { kind: "changes", request: "Find places in pasted text", summary: "Found two.", ops: addOps(["Da Enzo al 29"]) };
-  await p.evaluate(() => window.__tripCtx.openPaste("Try Da Enzo al 29 in Trastevere, it is great."));
-  await p.waitForSelector("#pasteText");
-  await p.click("[data-action=pasteGemini]");
-  await p.waitForTimeout(150);
-  // close the sheet, open another form, late answer lands
-  await p.evaluate(() => { const c = window.__tripCtx; c.$modal.close(); c.openModal(`<h3>Edit stop</h3><input id="halfTyped2" name="t">`, () => {}); });
-  await p.fill("#halfTyped2", "keep me");
-  await p.waitForFunction(() => window.__tripCtx.S.trip.undo, null, { timeout: 8000 });
-  await p.waitForTimeout(700);
-  ok((await p.inputValue("#halfTyped2").catch(() => null)) === "keep me", "Find with Gemini answer arrives while another form is open: the form is left alone");
-  await closeModal();
-  await p.evaluate(() => window.__tripCtx.S.store.updateTrip(window.__tripCtx.S.tripId, { changes: null, undo: null }));
-
-  // 3. reopening the sheet while a request runs
-  geminiDelay = 2500;
-  geminiReply = { kind: "changes", request: "Find places in pasted text", summary: "Found one.", ops: addOps(["Roscioli"]) };
-  await p.evaluate(() => window.__tripCtx.openPaste("Try Da Enzo al 29 in Trastevere, it is great."));
-  await p.waitForSelector("#pasteText");
-  await p.click("[data-action=pasteGemini]");
-  await p.waitForTimeout(200);
-  await closeModal();
-  await p.evaluate(() => window.__tripCtx.openPaste("Another long tip about Rome that goes on a bit, Roscioli is lovely."));
-  await p.waitForSelector("#pasteText");
-  ok(await p.isDisabled("[data-action=pasteGemini]") && await p.isDisabled("[data-action=pasteClaude]") && /Still reading/.test(await p.textContent("#pasteBusy")) && await p.isVisible("#pasteBusy"), "reopened while busy: buttons are disabled and a busy line shows");
-  await p.waitForFunction(() => window.__tripCtx.S.trip.undo, null, { timeout: 10000 });
-  await p.waitForTimeout(500);
-  ok(await p.isVisible("#pasteText") && await p.isEnabled("[data-action=pasteGemini]"), "the reopened sheet is left open and its buttons come back");
-  await closeModal();
-  await p.evaluate(() => window.__tripCtx.S.store.updateTrip(window.__tripCtx.S.tripId, { changes: null }));
-  geminiDelay = 0;
-
-  // 7. cut text notice for Claude
-  await p.evaluate(() => window.__tripCtx.openPaste(""));
-  await p.waitForSelector("#pasteText");
-  ok(await p.isHidden("#pasteCut"), "no cut note for short text");
-  await p.fill("#pasteText", "y".repeat(20001));
-  ok(/first 20,000 characters/.test(await p.textContent("#pasteCut")), "20,000 note shows");
-  await closeModal();
-
-  /* ---- 6. answers that aren't JSON */
-  console.log("unreadable answers");
-  geminiRaw = "Sorry, I can't help with that.";
-  await p.fill("#changeInput", "do a thing");
-  await p.click("[data-action=chgGemini]");
-  await p.waitForFunction(() => /Try again/.test(document.getElementById("toast").textContent), null, { timeout: 5000 });
-  ok(!/Unexpected|JSON|null/.test(await toast(p)), "plain-words error: " + (await toast(p)));
-  geminiRaw = 'Here you go: ' + JSON.stringify({ kind: "changes", summary: "ok", ops: [{ type: "day", day: 2, notes: "Easy day." }] }) + " Hope that helps!";
-  await p.fill("#changeInput", "do a thing");
-  await p.click("[data-action=chgGemini]");
-  await p.waitForFunction(() => window.__tripCtx.S.trip.undo, null, { timeout: 8000 });
-  ok(true, "an answer with chatter around the JSON still works");
-  geminiRaw = null;
-  await p.waitForTimeout(600);
-  await p.evaluate(() => window.__tripCtx.S.store.updateTrip(window.__tripCtx.S.tripId, { changes: null, undo: null }));
-  await closeModal();
   const draftOk = await p.evaluate(async () => {
     const { checkDraft } = await import("./profile.js");
     const c = window.__tripCtx;

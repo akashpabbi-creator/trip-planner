@@ -1,5 +1,4 @@
 // bookings: Kit tab section "Bookings" (flights, hotels, tickets; from pasted emails). Also a strip on each Plan day and costs in Budget.
-import { call, parseJson, QuotaError, geminiWait } from "./ai.js";
 import { rateFor } from "./kit.js";
 
 export const KINDS = {
@@ -8,22 +7,6 @@ export const KINDS = {
   tickets: { icon: "<svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg>", label: "Tickets" }, other: { icon: "<svg class=i aria-hidden=true><use href=icons.svg#pushpin /></svg>", label: "Other" },
 };
 const CUR_SYM = { "₹": "INR", "rs": "INR", "inr": "INR", "$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP", "aed": "AED", "sgd": "SGD", "thb": "THB", "jpy": "JPY", "¥": "JPY" };
-
-/* ------------------------------------------------------------ Gemini reader */
-// Reads one pasted confirmation email. No search needed: everything is in the text.
-export async function readBooking(key, text, trip) {
-  const prompt = `Read this booking confirmation email (flight, hotel, train, bus, ferry, car or tickets) for a trip to ${trip.destination || "a destination"}${trip.startDate ? ` starting ${trip.startDate}` : ""}. Trip currency: ${trip.currency || "INR"}.
-Return ONLY a JSON object in a \`\`\`json block: {"bookings": [{"kind": "flight"|"hotel"|"train"|"bus"|"ferry"|"car"|"tickets"|"other", "title": "short, e.g. 'IndiGo 6E 2145 DEL to BOM' or the hotel name", "ref": "booking reference / PNR / confirmation number or ''", "start": "YYYY-MM-DDTHH:MM" (departure, check-in or entry; use T00:00 when no time is given), "end": "YYYY-MM-DDTHH:MM" (arrival or check-out) or "", "from": "origin or ''", "to": "destination or ''", "address": "street address (hotels, tickets) or ''", "cost": total amount paid as a number or 0, "currency": "3-letter code", "notes": "one short line, e.g. room type, seat, terminal"}]}
-One entry per flight leg or hotel stay (a return trip is two entries). Never invent values that are not in the email.
-Email:
-"""
-${String(text).slice(0, 7000)}
-"""`;
-  const { text: out } = await call(key, prompt, { json: true });
-  const j = parseJson(out);
-  const list = Array.isArray(j) ? j : Array.isArray(j.bookings) ? j.bookings : j && j.title ? [j] : [];
-  return list.filter((b) => b && (b.title || b.ref)).slice(0, 6).map((b) => cleanBooking(b, trip));
-}
 
 function cleanBooking(b, trip) {
   const dt = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v || "") ? v.slice(0, 16) : /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v + "T00:00" : "");
@@ -425,22 +408,18 @@ export function init(ctx) {
   });
   ctx.action("bkStay", (btn, id) => { const b = (S.trip.bookings || []).find((x) => x.id === id); if (b) offerStay(b); });
   ctx.action("bkEmail", () => {
-    const gem = !!ctx.aiKey() && !geminiWait();
     modal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg> Add from an email</h3>
-      <p class="muted small">Paste the confirmation email (flight, hotel, train, tickets). ${gem ? "Gemini reads it" : "I read it myself"}, then you check the details before anything is saved.</p>
+      <p class="muted small">Paste the confirmation email (flight, hotel, train, tickets). I read it myself, then you check the details before anything is saved.</p>
       <textarea name="text" rows="9" required placeholder="Paste the email text here"></textarea>`,
       async (f) => {
         const text = f.text.trim();
         if (text.length < 20) { toast("Paste the whole email first."); return false; }
         let found = [], via = "";
-        if (gem) {
-          try { found = await readBooking(ctx.aiKey(), text, S.trip); via = "Gemini"; } catch (e) { console.warn("gemini booking", e); if (e instanceof QuotaError) toast(e.message, 5000); }
-        }
         if (!found.length) { found = [parseBookingText(text, S.trip)]; via = "rules"; }
         found.forEach((b) => (b.got ??= ["ref", "start", "end", "cost"].filter((k) => b[k]).length + (b.title ? 1 : 0)));
         queue = found;
         setTimeout(() => nextFromQueue(found.length), 0);
         return false;
-      }, gem ? "Read with Gemini" : "Read email");
+      }, "Read email");
   });
 }

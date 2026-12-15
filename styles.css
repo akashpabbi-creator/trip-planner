@@ -844,7 +844,6 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .hub-head h2 { font-family: var(--t-font-head); font-weight: 700; font-size: var(--t-fs-7); line-height: 36px; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
 .hub-head p { margin: 0; color: var(--muted); }
 .hub-head .link { padding: 0; min-height: 44px; }
-.hub-ai .ha-body { display: grid; padding: 0 0 4px 32px; }
 .hub-row.sub { min-height: 52px; }
 .hub-ai[open] > summary { border-bottom: 0; }
 .tcover { height: 120px; border-radius: var(--t-r-card); background: var(--t-hero); margin: 4px 0 8px; }

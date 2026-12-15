@@ -1,7 +1,5 @@
-// Ask: one full screen for everything the assistants do. Opens from the header's Ask button (S.askOpen), closes with Back, Escape or the arrow.
-// From the top: ask for a change, plan the days (Fill empty days, Gemini, Claude, from notes), things to check (Smart suggestions),
-// the Gemini review, and a link to Activity. Friends (not AI users) get Fill empty days and Things to check only.
-// html(h) gets { S, esc, ic, smartList, smartAll, canFill, geminiWait, aiKey, changeBox, notesPlan, review }.
+// Things to check: one full screen for the rule checks (veg, rest, pace) and a link to Activity. Opens from Trip (S.askOpen), closes with Back, Escape or the arrow.
+// html(h) gets { S, esc, ic, smartList, smartAll, undoBar }.
 
 const KIND_ICON = { veg: "leaf", rest: "coffee", splurge: "sparkle", route: "map", car: "car", legs: "train", load: "scale", must: "star", fill: "plan", spread: "pin", hop: "train", fair: "handshake", budget: "wallet", locate: "search", leg: "walk" };
 
@@ -31,50 +29,17 @@ export function checksHtml(h) {
   </section>`;
 }
 
-export function planHtml(h) {
-  const { S, esc, ic } = h;
-  const t = S.trip;
-  const gem = h.aiKey();
-  const anyEmpty = h.canFill();
-  const lim = gem && h.geminiWait() ? `<p class="muted small">Gemini's free limit is used up until ${new Date(h.geminiWait()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Until then the planner uses its own rules and the travel guide.</p>` : "";
-  const why = t.proposal ? "A drafted plan is waiting for review on the Plan tab."
-    : S.planning ? esc(S.planning)
-    : !anyEmpty ? "Every day already has stops, so there is nothing to fill."
-    : !t.guide?.listings?.length ? "The travel guide is still loading for this place."
-    : "Days fill only when you ask. Nothing is filled automatically.";
-  return `<section class="ask-card" id="ask-plan">
-    <h3>${ic("plan")} Plan the days</h3>
-    <div class="ask-btns">
-      <button class="btn-s primary" data-action="buildSample" ${anyEmpty && !t.proposal && !S.planning && t.guide?.listings?.length ? "" : "disabled"}>${ic("sparkle")} Fill empty days</button>
-      ${gem ? `<button class="btn-s" data-action="geminiPlan" ${h.geminiWait() || t.proposal || S.planning ? "disabled" : ""}>${ic("robot")} Plan with Gemini</button>` : ""}
-      ${S.aiUser ? `<button class="btn-s" data-action="claudePlan">${ic("sparkle")} Plan with Claude</button>` : ""}
-      ${S.aiUser ? `<button class="btn-s" data-action="pasteOpen">${ic("note")} Paste tips or text</button>` : ""}
-    </div>
-    <p class="muted small ask-why">${why}</p>
-    ${lim}
-    ${h.notesPlan()}
-  </section>`;
-}
-
 export function html(h) {
   const { S, esc, ic } = h;
   const t = S.trip;
-  const ai = !!S.aiUser;
   return `<section class="ask-screen">
     <header class="thead">
       <button class="tb-btn tb-back" data-action="askClose" aria-label="Back" title="Back">${ic("arrow-left")}</button>
-      <div class="tb-title"><h1>Ask</h1><small>${esc(t.name)}</small></div>
+      <div class="tb-title"><h1>Things to check</h1><small>${esc(t.name)}</small></div>
     </header>
     <div class="ask-body">
       ${h.undoBar()}
-      ${ai ? `<section class="ask-card" id="ask-change">
-        <h3>${ic("comment")} Ask for a change</h3>
-        ${h.changeBox()}
-        <p class="muted small">Changes are applied straight away. Undo is always one tap away, and every change is listed in Activity.</p>
-      </section>` : ""}
-      ${planHtml(h)}
       ${checksHtml(h)}
-      ${ai ? `<section class="ask-card" id="ask-review">${h.review()}</section>` : ""}
       <button class="hub-row ask-activity" data-action="tab" data-tab="changes"><span class="hr-ic">${ic("clock")}</span><span class="hr-t"><b>Activity and undo</b><small>Every change, with Undo</small></span><span class="hr-go">${ic("arrow-right")}</span></button>
     </div>
   </section>`;
@@ -86,14 +51,7 @@ const CSS = `
 .ask-card { background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); padding: 14px; min-width: 0; }
 .ask-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-family: var(--display); font-size: 18px; }
 .ask-card h3 .i { width: 20px; height: 20px; }
-.ask-card .chg { margin: 0; }
-.ask-card .chg-btns { display: flex; }
-.ask-card .ai-box { background: none; box-shadow: none; padding: 0; }
-.ask-card .ai-box .d-head h3 { font-size: 18px; }
-.ask-card .nt-plan { margin-top: 12px; }
-.ask-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.ask-btns .btn-s, .ask-card .smart-actions .btn-s { min-height: 44px; }
-.ask-why { margin: 8px 0 0; }
+.ask-card .smart-actions .btn-s { min-height: 44px; }
 .ask-card .smart-prefs { margin: 10px 0; }
 .ask-card .smart-actions { margin-bottom: 6px; }
 .ask-activity { width: 100%; }

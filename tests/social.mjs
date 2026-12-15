@@ -115,47 +115,6 @@ try {
   ok(!(await a.$(".ssheet [data-action=cmtToggle], .ssheet input[data-cmt], .ssheet .rx-thread")), "no comment thread on a stop");
   await closeSheet(a);
   await a.screenshot({ path: join(dir, "ideas-phone.png") });
-
-  /* ---- planning hooks (Akash's page): loved + vetoed */
-  await a.evaluate(async () => {
-    const c = window.__tripCtx;
-    const veto = c.S.items.find((i) => i.title === "Tourist Trap Pizza").id;
-    await c.S.store.setItemPath(c.S.tripId, veto, ["votes", "akash@demo"], "no");
-  });
-  const inp = await a.evaluate(() => { const c = window.__tripCtx; const { opts } = c.planInputs(c.S.trip); return { loved: opts.loved, vetoed: opts.vetoed, saved: opts.saved }; });
-  ok(inp.loved.includes("Colosseum") && inp.loved.includes("Villa Borghese") && !inp.loved.includes("Tourist Trap Pizza"), "planInputs.loved: " + inp.loved.join(", "));
-  ok(inp.loved[0] === "Colosseum", "loved: both-loved first");
-  ok(inp.vetoed.length === 1 && inp.vetoed[0] === "Tourist Trap Pizza", "planInputs.vetoed: " + inp.vetoed.join(", "));
-  ok(!inp.saved.includes("Tourist Trap Pizza") && inp.saved[0] === "Colosseum", "saved list skips vetoed and starts with loved");
-  const prompt = await a.evaluate(async () => { const { planPrompt } = await import("./ai.js"); const c = window.__tripCtx; const { p, opts } = c.planInputs(c.S.trip); return planPrompt(c.S.trip, c.profileText(p), opts); });
-  ok(/both marked these as loved[^\n]*Colosseum[^\n]*Villa Borghese/.test(prompt), "planPrompt names loved places");
-  ok(/voted these down[^\n]*Tourist Trap Pizza/.test(prompt), "planPrompt names vetoed places");
-
-  // finishDraft drops a vetoed name from a fake draft (geocode mocked), then accepting places loved ideas and skips the vetoed one
-  const before = await a.evaluate(() => JSON.stringify(Object.fromEntries(window.__tripCtx.S.items.map((i) => [i.id, i.dayId || ""]))));
-  const res = await a.evaluate(async () => {
-    const c = window.__tripCtx;
-    const day = (n, items) => ({ day: n, base: "Rome", theme: "x", items });
-    const it = (name, category, time) => ({ name, category, time, durationMin: 60, address: name + ", Rome", approxCost: 10, why: "nice", veg: category === "food" ? "yes" : "", vegNote: "pasta" });
-    const draft = { summary: "test", days: [day(1, [it("Pantheon", "sight", "10:00"), it("Tourist Trap Pizza", "food", "13:00"), it("Trastevere Walk", "sight", "16:00")]), day(2, [it("Trevi Fountain", "sight", "10:00")]), day(3, [it("Capitoline Museums", "sight", "10:00")])], stays: [] };
-    const pr = await c.finishDraft(c.S.tripId, draft, "Gemini");
-    await new Promise((r) => setTimeout(r, 300));
-    return { names: pr.plan.filter((x) => x.listing).map((x) => x.listing.name), notes: pr.notes };
-  });
-  ok(res.names.includes("Pantheon") && !res.names.some((n) => /Tourist Trap/i.test(n)), "finishDraft: vetoed name dropped, others kept: " + res.names.join(", "));
-  ok(res.notes.some((n) => /Tourist Trap Pizza/.test(n) && /thumbs-down/.test(n)), "finishDraft: note explains: " + res.notes.join(" / "));
-  // the plan goes straight onto the days (no proposal to open), loved ideas get placed and the vetoed one does not
-  await a.waitForTimeout(2500);
-  const where = await a.evaluate(() => Object.fromEntries(window.__tripCtx.S.items.filter((i) => ["Colosseum", "Villa Borghese", "Tourist Trap Pizza"].includes(i.title)).map((i) => [i.title, !!i.dayId])));
-  ok(!(await a.evaluate(() => window.__tripCtx.S.trip.proposal)), "a fresh plan is not stored as a proposal");
-  ok(where["Colosseum"] && where["Villa Borghese"], "the plan places your loved ideas on days");
-  ok(where["Tourist Trap Pizza"] === false, "the vetoed idea is not placed");
-  ok(await a.evaluate(() => window.__tripCtx.S.trip.undo?.source === "Gemini" && window.__tripCtx.S.trip.undo.created.length > 0), "the plan fill left an Undo record");
-  await a.evaluate(() => window.__tripCtx.undoAi());
-  await a.waitForFunction(() => !window.__tripCtx.S.trip.undo, null, { timeout: 10000 });
-  await a.waitForTimeout(1500);
-  const afterUndo = await a.evaluate(() => JSON.stringify(Object.fromEntries(window.__tripCtx.S.items.map((i) => [i.id, i.dayId || ""]))));
-  ok(afterUndo === before, "Undo brings every stop back to where it was (new stops gone, moved and replaced stops restored)");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.message);

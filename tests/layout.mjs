@@ -75,8 +75,8 @@ try {
       }));
       ok(o.sw <= o.cw && !o.tall.length, `${id}: no overflow, no giant buttons${o.tall.length ? " (" + o.tall.join(", ") + ")" : ""}`);
       if (id === "discover") {
-      const pa = await p.$$eval(".prefs-acts > button", (els) => els.map((e) => ({ w: Math.round(e.getBoundingClientRect().width), p: e.classList.contains("primary") })));
-      ok(pa.length >= 2 && new Set(pa.map((x) => x.w)).size === 1 && pa.filter((x) => x.p).length === 1, "preferences card: one full-width action per row, one primary: " + JSON.stringify(pa));
+      const pa = await p.$$eval(".prefs-acts > button", (els) => els.length);
+      ok(pa === 0 && !!(await p.$(".prefs-card [data-action=editProfile]")), "preferences card: just the Edit button, no plan-with-AI actions");
       }
     }
     await ctx.close();
@@ -100,8 +100,7 @@ try {
   d = await p.evaluate(() => { const r = document.querySelector(".tabs-desk").getBoundingClientRect(); return { vis: r.width > 150 && r.width < 260 && r.left < 200, dir: getComputedStyle(document.querySelector(".tabs-desk")).flexDirection, labels: [...document.querySelectorAll(".tabs-desk .t-l")].map((e) => e.textContent) }; });
   ok(d.vis && d.dir === "column", "sidebar nav is visible at 1440");
   ok(d.labels.join() === "Plan,Ideas,Map,Trip", "sidebar has the four tabs in order: " + d.labels.join(","));
-  const pills = await p.$$eval(".as-grid button", (e) => e.map((x) => getComputedStyle(x, "::after").content));
-  ok(pills.length === 1 && pills.join(",").includes("Photo"), "the add bar has just the photo button, labelled: " + pills.join(","));
+  ok((await p.$$(".as-grid button")).length === 0, "the add bar has no photo or screenshot button");
   await ctx.close();
 } catch (e) {
   fails++;

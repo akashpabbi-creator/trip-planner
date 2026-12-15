@@ -1,4 +1,4 @@
-// Trip notes (notes.js) in demo mode with a mocked Gemini: Kit composer, + sheet, drafts, edit/done/delete, snapshot, Plan buttons.
+// Trip notes (notes.js) in demo mode: Kit composer, + sheet, drafts, edit/done/delete, parallel writes.
 // Run: node tests/notes.mjs   (copies the repo to a temp dir in demo mode and serves it itself; SHOTS=dir saves screenshots)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -22,10 +22,9 @@ let fails = 0;
 const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + msg); };
 const openAdd = async (p) => { if (await p.isVisible(".add-plus") && !(await p.$(".add-wrap.open"))) await p.click("[data-action=addOpen]"); };
 const kit = async (p) => { await p.evaluate(() => window.__tripCtx.openTab("kit")); await p.waitForSelector("#kit-notes"); };
-const snapNotes = (p) => p.evaluate(() => window.__tripCtx.planSnapshot().tripNotes);
+const openNotes = (p) => p.evaluate(() => (window.__tripCtx.S.trip.tripNotes || []).filter((n) => !n.done));
 const b = await chromium.launch();
 const errors = [];
-let geminiPrompt = "", geminiCalls = 0, geminiReply = null;
 
 try {
   const ctxB = await b.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "light" });
@@ -34,11 +33,6 @@ try {
   p.on("dialog", (d) => d.accept());
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const u = new URL(r.request().url());
-    if (u.hostname === "generativelanguage.googleapis.com") {
-      geminiCalls++;
-      geminiPrompt = JSON.parse(r.request().postData()).contents[0].parts[0].text;
-      return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: "```json\n" + JSON.stringify(geminiReply) + "\n```" }] } }] }) });
-    }
     if (u.hostname === "nominatim.openstreetmap.org") return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([{ lat: "41.9", lon: "12.5" }]) });
     return r.fulfill({ status: 404, body: "" });
   });
@@ -58,8 +52,7 @@ try {
   ok(/No notes yet\. Jot down ideas, wishes or reminders here; both of you see them live\./.test(await p.textContent("#kit-notes")), "empty state copy");
   ok(/Trip notes/.test(await p.textContent("#kit-notes h3")), "section title");
   ok((await p.$eval(".kit", (k) => k.firstElementChild.id)) === "kit-notes", "notes come first on the Kit tab");
-  ok(!(await p.$(".nt-plan")), "no Plan buttons without notes");
-  ok((await snapNotes(p)) === undefined, "snapshot omits tripNotes when there are none");
+  ok(!(await p.$(".nt-plan")) && !(await p.$("[data-action=notePlanClaude]")), "no Plan buttons (notes are not sent to an AI from the app)");
 
   console.log("add from the Kit composer");
   await p.fill("#ntNew", "Day 2 should be slow\nbook the <b>train</b>");
@@ -89,10 +82,10 @@ try {
   await p.waitForTimeout(300);
   ok((await p.inputValue("#ntNew")) === "half typed", "draft kept after a live update");
 
-  console.log("snapshot");
-  const sn = await snapNotes(p);
-  ok(sn.length === 3 && sn[2].text === "Pack a rain jacket" && sn[0].text.startsWith("Day 2") && sn.every((n) => n.by === "Akash" && /^\d{4}-/.test(n.at) && n.id), "open notes, newest last, first names");
-  ok(!JSON.stringify(sn).includes("@"), "no emails");
+  console.log("stored notes");
+  const sn = await openNotes(p);
+  ok(sn.length === 3 && sn[2].text === "Pack a rain jacket" && sn[0].text.startsWith("Day 2") && sn.every((n) => n.by && n.id), "open notes stored, newest last");
+  ok(!(await p.evaluate(() => "snapshot" in (window.__tripCtx.S.trip || {}))), "no snapshot of notes is kept on the trip");
 
   console.log("edit, done, delete");
   const rain = ".nt-row:has-text('rain jacket')";
@@ -104,7 +97,7 @@ try {
   await p.click(".nt-row:has-text('umbrella') input[type=checkbox]");
   await p.waitForSelector("details.nt-done");
   ok(/Done \(1\)/.test(await p.textContent("details.nt-done summary")) && !(await p.isVisible(".nt-row:has-text('umbrella')")), "done note collapses under Done (1)");
-  ok((await snapNotes(p)).length === 2 && !JSON.stringify(await snapNotes(p)).includes("umbrella"), "done note leaves the snapshot");
+  ok((await openNotes(p)).length === 2 && !JSON.stringify(await openNotes(p)).includes("umbrella"), "done note is no longer open");
   await p.click("details.nt-done summary");
   await p.waitForTimeout(200);
   await p.evaluate(() => window.__tripCtx.render());
@@ -120,41 +113,13 @@ try {
   await p.evaluate(async () => { const c = window.__tripCtx; await Promise.all([1, 2, 3].map((i) => c.S.store.txTrip(c.S.tripId, (cur) => ({ tripNotes: [...(cur.tripNotes || []), { id: "x" + i, text: "n" + i, by: "a@b", byName: "Sanj Rao", at: Date.now(), done: false }] })))); });
   await p.waitForFunction(() => document.querySelectorAll(".nt-row").length === 5);
   ok(true, "five notes after parallel writes");
-  ok((await snapNotes(p)).filter((n) => n.by === "Sanj").length === 3, "byName gives a first name in the snapshot");
+  ok((await openNotes(p)).filter((n) => n.byName === "Sanj Rao").length === 3, "byName is kept on parallel notes");
   await p.evaluate(async () => { const c = window.__tripCtx; await c.S.store.txTrip(c.S.tripId, (cur) => ({ tripNotes: cur.tripNotes.filter((n) => !n.id.startsWith("x")) })); });
   await p.waitForFunction(() => document.querySelectorAll(".nt-row").length === 2);
 
-  console.log("Plan buttons");
-  ok(await p.isVisible("[data-action=notePlanClaude]") && !(await p.$("[data-action=notePlanGemini]")), "Claude button only without a Gemini key");
-  ok(/primary/.test(await p.getAttribute("[data-action=notePlanClaude]", "class")), "Claude is the primary button");
-  ok(/Nothing changes until you tap Apply/.test(await p.textContent(".nt-plan")), "muted line");
-
-  console.log("Plan with Claude (link off)");
-  await p.evaluate(() => { window.open = () => null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
-  await p.click("[data-action=notePlanClaude]");
-  await p.waitForSelector("#modalForm button[value=cancel]");
-  await p.click("#modalForm button[value=cancel]"); // "Not now" on the connect nudge
-  await p.waitForSelector("#modalForm textarea[name=answer]");
-  const copied = await p.evaluate(() => window.__copied);
-  ok(copied.includes('"tripNotes"') && copied.includes("Try Trattoria Rosa") && copied.includes("Plan from our trip notes") && /Our open trip notes are in the plan JSON/.test(copied), "copied request carries tripNotes and the rules");
-  await p.click("#modalForm button[value=cancel]");
-
-  console.log("Plan with Gemini (mocked)");
-  await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "K", model: "m" } }));
-  await p.waitForSelector("[data-action=notePlanGemini]");
-  ok(!/primary/.test(await p.getAttribute("[data-action=notePlanClaude]", "class")), "Claude is secondary once Gemini is there");
-  geminiReply = { kind: "changes", request: "Plan from our trip notes", summary: "Added the restaurant.", ops: [{ type: "add", place: { name: "Trattoria Rosa", category: "food", location: "Via Roma 1, Rome", veg: "yes", vegNote: "pasta" }, toDay: null }, { type: "check", group: "todo", text: "Book the train" }] };
-  await p.click("[data-action=notePlanGemini]");
-  await p.waitForFunction(() => window.__tripCtx.S.trip.undo?.source === "Gemini", null, { timeout: 10000 });
-  ok(geminiCalls === 1 && geminiPrompt.includes("Try Trattoria Rosa") && geminiPrompt.includes("Day 2 should be slow") && /Our open trip notes are in the plan JSON/.test(geminiPrompt), "prompt carries the notes and the rules");
-  ok(await p.evaluate(() => window.__tripCtx.S.items.some((i) => i.title === "Trattoria Rosa") && window.__tripCtx.S.trip.checklist?.some((c) => c.text === "Book the train") && !window.__tripCtx.S.trip.changes), "the notes are worked into the plan straight away, nothing waits for review");
-  ok(/Plan from our trip notes/.test(await p.evaluate(() => window.__tripCtx.S.trip.undo.request)) && await p.evaluate(() => window.__tripCtx.S.activity.some((a) => /Gemini changed the plan/.test(a.text))), "Undo record and activity entry");
-  await p.evaluate(() => window.__tripCtx.undoAi());
-  await p.waitForFunction(() => !window.__tripCtx.S.trip.undo && !window.__tripCtx.S.items.some((i) => i.title === "Trattoria Rosa") && !window.__tripCtx.S.trip.checklist?.length, null, { timeout: 10000 });
-  ok(true, "Undo takes the new place and the to-do back out");
-
-  console.log("dark mode, and the non-AI view");
   await ctxB.close();
+
+  console.log("dark mode");
   for (const scheme of ["dark", "light"]) {
     const dk = await b.newContext({ viewport: { width: 390, height: 800 }, colorScheme: scheme });
     const d = await dk.newPage();
@@ -176,12 +141,7 @@ try {
     ] })); });
     await kit(d);
     await d.waitForSelector(".nt-row");
-    if (scheme === "dark") {
-      ok(await d.isVisible(".nt-plan"), "Plan row shows for an AI user");
-      await d.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });
-      ok((await d.$$(".nt-row")).length >= 2 && !(await d.$(".nt-plan")) && !(await d.$("[data-action=notePlanClaude]")), "non-AI user sees notes but no Plan buttons");
-      await d.evaluate(() => { window.__tripCtx.S.aiUser = true; window.__tripCtx.render(); });
-    }
+    ok(!(await d.$(".nt-plan")) && !(await d.$("[data-action=notePlanClaude]")) && (await d.$$(".nt-row")).length >= 2, `${scheme}: notes show, no Plan buttons`);
     await d.evaluate(() => { document.querySelector("#kit-notes").scrollIntoView(); window.scrollBy(0, -70); });
     await d.waitForTimeout(300);
     if (SHOTS) await d.screenshot({ path: join(SHOTS, `kit-notes-${scheme}.png`) });

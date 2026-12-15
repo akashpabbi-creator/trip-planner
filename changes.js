@@ -1,8 +1,5 @@
-// Ask for a change: one line on the Plan tab. Gemini or Claude turns a request into a list of small changes ("ops"),
-// which are applied straight away with Undo and an activity entry (applyChanges). Shuffle, which is rule-based, still waits
-// on the trip as a proposal to review (proposeChanges). This module also owns the ops engine (applyOp / opText), shared
-// with the Claude link (bridge.js).
-import { call, parseJson, QuotaError, geminiWait } from "./ai.js";
+// The ops engine (applyOp / opText / applyChanges) and the review list for change proposals. Changes from Gemini or Claude come in
+// through the connector (mcp/), which records them with Undo and an Activity entry; this module keeps the Undo bar's helpers.
 import { geocode, has } from "./smart.js";
 
 let ctx;
@@ -238,7 +235,6 @@ export async function applyChanges({ source, request = "", summary = "", ops, id
     const why = clean.map((op) => problem(op)).find(Boolean);
     throw new Error(`None of those changes could be applied${why ? ": " + why : "."}`);
   }
-  if (source === "Claude" && ctx.bridgeAsk?.()) ctx.setBridgeAsk(null);
   const skipped = clean.filter((op) => problem(op)).map((op) => `Skipped “${opText(op)}”: ${problem(op)}`);
   const out = await ctx.recordAi({ source, request, summary }, async () => {
     let count = 0;
@@ -254,7 +250,7 @@ export async function applyChanges({ source, request = "", summary = "", ops, id
       if (r.ok && !r.dup) {
         const p = op.place || {};
         if ((op.type === "add" && p.category === "food" && p.veg !== "yes") || (op.type === "veg" && op.veg === "no"))
-          warnings.push(`${q(op.type === "add" ? p.name : nameFor(op.itemId))} has no vegetarian options confirmed (it's flagged in Ask).`);
+          warnings.push(`${q(op.type === "add" ? p.name : nameFor(op.itemId))} has no vegetarian options confirmed (it's flagged in Things to check).`);
         if ((op.type === "move" || op.type === "add") && op.toDay) days.add(op.toDay);
       }
       if (k < usable.length - 1) await sleep(150); // let the stop list catch up before the next change reads it
@@ -289,7 +285,6 @@ export async function proposeChanges({ source, request = "", summary = "", ops }
     changes: { at: Date.now(), by: S.me.email, byName: S.me.name, source, request: str(request, 300), summary: str(summary, 500), ops: clean, applied: [], skipped: [] },
     ...ctx.stampMe(),
   });
-  if (source === "Claude" && ctx.bridgeAsk?.()) ctx.setBridgeAsk(null);
   const n = `${usable.length} change${usable.length > 1 ? "s" : ""}`;
   await ctx.log(source === "Shuffle" ? `shuffled a day: ${n} to review${request ? " (" + str(request, 80) + ")" : ""}` : `${source === "Claude" ? "Claude suggested" : "asked " + source + " for"} ${n}${request ? ": " + str(request, 80) : ""}`);
   return { count: usable.length, replaced: had > 0 };
@@ -361,95 +356,6 @@ async function mark(field, idxs) {
     const left = c.ops.some((op, i) => !gone.has(i) && !problem(op)); // changes that can't be applied don't keep it open
     return { changes: left ? c : null, ...ctx.stampMe() };
   });
-}
-
-/* ------------------------------------------------------ Gemini + Claude ask */
-export async function changePlan(key, snapshot, request, prefs = "", extra = "") {
-  const prompt = changePrompt(snapshot, request, prefs, "Use Google Search for real places and opening hours.") + (extra ? "\n\n" + extra : "");
-  const { text } = await call(key, prompt, { search: true });
-  const out = parseJson(text);
-  return { summary: str(out.summary, 500), ops: cleanOps(out.ops) };
-}
-export function changePrompt(snapshot, request, prefs, searchLine) {
-  return `You help a couple change their shared trip plan. They asked: “${request}”
-${prefs ? `Their preferences and hard rules:\n${prefs}\n` : ""}Rules:
-- Propose the smallest set of changes that does what they asked (at most 12). The changes are applied straight away (the couple can undo them), so keep them small and safe.
-- Keep what they chose: don't remove or move their must-do stops or places they saved unless the request asks for it.
-- Restaurants need at least some vegetarian, vegan or egg options (any cuisine is fine). Set veg yes/no honestly; the app alerts the couple about "no" and unverified ones.
-- Don't fill empty days unless the request asks for it.
-- ${searchLine}
-- Use only itemIds that appear in the plan. Days are numbered from 1.
-Here is the plan as JSON:
-${JSON.stringify(snapshot)}
-
-Return ONLY a JSON object in a \`\`\`json block: {"kind":"changes","request":"${request.replace(/"/g, "'")}","summary":"one sentence on what you changed and why","ops":[...]} where each op is one of:
-${OP_TYPES.map((t) => "- " + OP_FORMATS[t]).join("\n")}`;
-}
-
-let draft = "";
-let busy = "";
-async function askGemini() {
-  const { S } = ctx, t = S.trip, request = draft.trim();
-  if (!request) return ctx.toast("Type what you'd like changed first.");
-  if (!ctx.aiKey()) return ctx.toast("Connect Gemini on the Discover tab, or ask Claude.");
-  if (busy) return;
-  busy = "Gemini is working on it…";
-  ctx.render();
-  try {
-    const r = await changePlan(ctx.aiKey(), ctx.planSnapshot(), request, ctx.profileText(ctx.profileOf(t)));
-    const res = await applyChanges({ source: "Gemini", request, summary: r.summary, ops: r.ops });
-    draft = "";
-    ctx.toastUndo(`Gemini made ${res.count} change${res.count === 1 ? "" : "s"}.${res.warnings.length ? " See the warning" + (res.warnings.length > 1 ? "s" : "") + " on the Plan tab." : ""}`);
-  } catch (e) {
-    console.warn(e);
-    ctx.toast(e instanceof QuotaError ? e.message : "Gemini couldn't do that: " + e.message, e instanceof QuotaError ? 9000 : 5000);
-  } finally {
-    busy = "";
-    ctx.render();
-  }
-}
-
-// Claude: through the Claude link when it's on (the request waits in the snapshot), otherwise copy a request to paste into Claude.
-// `text` is anything Claude should read besides the plan (pasted tips). The link carries a capped copy of it in the request.
-export const CLAUDE_TEXT_MAX = 8000;
-let lastRequest = "";
-function claudeRequest(request, { text = "", lead = "", extra = "" } = {}) {
-  return (lead || `Please change our trip plan: “${request}”`) + "\n\n" + changePrompt(ctx.planSnapshot(), request, ctx.profileText(ctx.profileOf(ctx.S.trip)), "Search the web for real places and opening hours.")
-    .split("\n").slice(1).join("\n") + (extra ? "\n\n" + extra : "") + (text ? `\n\nThe text to use:\n<<<\n${text}\n>>>` : "")
-    + "\n\nReply with the json block only, so it can be pasted straight back into our trip planner.";
-}
-// Asks Claude for a `changes` block. `request` is the short line shown in the app; `onDone` runs once the request is sent or the answer is in.
-export async function askClaudeFor(request, { text = "", lead = "", extra = "", onDone, retried = false } = {}) {
-  const { S } = ctx, t = S.trip;
-  if (ctx.bridgeToken()) {
-    ctx.setBridgeAsk({ request: str(request, 300), ...(text ? { text: str(text, CLAUDE_TEXT_MAX) } : {}), at: Date.now(), by: S.me.name });
-    ctx.bridgeSyncNow?.();
-    onDone?.();
-    ctx.render();
-    if (!ctx.openClaude) ctx.toast("Saved for Claude. In Claude, say “check my trip planner”. Claude's changes are applied here straight away, and you can undo them.", 7000);
-    else ctx.openClaude("Please handle our new request in the trip planner: " + str(request, 200));
-    return;
-  }
-  // Link off: the first time, offer to connect (then this runs again with the link on); "Not now" goes on to copy/paste.
-  if (!retried && ctx.openClaude?.(request, { fallback: () => askClaudeFor(request, { text, lead, extra, onDone, retried: true }), onConnected: () => askClaudeFor(request, { text, lead, extra, onDone }) })) return;
-  window.open("https://claude.ai/new", "_blank", "noopener");
-  lastRequest = claudeRequest(request, { text, lead, extra });
-  navigator.clipboard?.writeText(lastRequest).catch(() => {});
-  ctx.openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Ask Claude</h3>
-    <p class="small">The request is copied (with your plan${text ? " and your text" : ""}). Paste it into a new chat in the Claude app, wait for the answer, tap <b>Copy</b> under it and paste it here.</p>
-    <label>Claude's answer<textarea name="answer" rows="7" placeholder="Paste Claude's whole answer here" required></textarea></label>
-    <p class="muted small">The changes are applied straight away and you can undo them. Tip: <button type="button" class="link" data-action="bridgeOpen">connect Claude</button> to skip the copying.</p>
-    <p class="small"><button type="button" class="btn-s" data-action="chgCopyAgain">Copy the request again</button></p>`, async (fd) => {
-    if (!ctx.bridgeIngest) return ctx.toast("Couldn't read that yet."), false;
-    await ctx.bridgeIngest(fd.answer, { fromPaste: true, request });
-    onDone?.();
-  });
-  ctx.$form.querySelector("button[value=ok]").textContent = "Use this answer";
-}
-function askClaude() {
-  const request = draft.trim();
-  if (!request) return ctx.toast("Type what you'd like changed first.");
-  return askClaudeFor(request, { onDone: () => { draft = ""; } });
 }
 
 /* ----------------------------------------------------------- review modal */
@@ -537,20 +443,6 @@ const CSS = `
 .chg-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
 .chg-act { display: flex; gap: 6px; flex-shrink: 0; }
 `;
-function box() {
-  const { S, esc } = ctx, t = S.trip;
-  if (!S.aiUser) return "";
-  const gem = ctx.aiKey();
-  return `<div class="chg ${draft ? "open" : ""}">
-    <input id="changeInput" class="chg-in" type="text" autocomplete="off" placeholder="Ask for a change… e.g. make Day 2 slower" value="${esc(draft)}" ${busy ? "disabled" : ""}>
-    <div class="chg-btns">
-      ${gem ? `<button type="button" class="btn-s primary" data-action="chgGemini" ${busy || geminiWait() ? "disabled" : ""}>Ask Gemini</button>` : ""}
-      <button type="button" class="btn-s ${gem ? "" : "primary"}" data-action="chgClaude" ${busy ? "disabled" : ""}>Ask Claude</button>
-      ${ctx.bridgeAsk() ? `<span class="muted small">Waiting for Claude: “${esc(ctx.bridgeAsk().request)}”</span>` : ""}
-    </div>
-    ${busy ? `<p class="muted small chg-note">${esc(busy)}</p>` : ""}
-  </div>`;
-}
 function banner() {
   const { S, esc } = ctx, c = S.trip.changes;
   if (!c) return "";
@@ -567,21 +459,7 @@ export function init(c) {
   ctx.pendingChanges = () => pending().length;
   ctx.openChanges = openChanges;
   ctx.proposeChanges = proposeChanges; // proposals that wait for review (Shuffle makes them; tests make them too)
-  ctx.askClaudeFor = askClaudeFor;
-  // Fills the "Ask for a change" line (used by Shuffle when there is nothing to swap) and puts the cursor there.
-  ctx.setChangeDraft = (text) => {
-    if (!ctx.S.aiUser) return; // no ask box without Gemini or Claude
-    draft = text;
-    if (!ctx.S.askOpen) ctx.openAsk?.();
-    else ctx.render();
-    const el = document.getElementById("changeInput");
-    el?.focus();
-    el?.setSelectionRange?.(text.length, text.length);
-  };
   ctx.slot("planTop", banner);
-  ctx.changeBox = box; // the "Ask for a change" line lives on the Ask screen (ask.js)
-  ctx.action("chgGemini", askGemini);
-  ctx.action("chgClaude", askClaude);
   ctx.action("chgOpen", () => openChanges());
   ctx.action("chgApply", async (b, id) => { b.disabled = true; if (b.nextElementSibling) b.nextElementSibling.disabled = true; await applyOne(+id); paintChanges(); });
   ctx.action("chgSkip", async (b, id) => { await mark("skipped", [+id]); paintChanges(); });
@@ -589,21 +467,6 @@ export function init(c) {
     await ctx.S.store.updateTrip(ctx.S.tripId, { changes: null, ...ctx.stampMe() });
     ctx.$modal.close();
     ctx.toast("Changes discarded.");
-  });
-  ctx.action("chgCopyAgain", async () => {
-    await navigator.clipboard.writeText(lastRequest);
-    ctx.toast("Request copied. Paste it into Claude.");
-  });
-  document.addEventListener("input", (e) => {
-    if (e.target.id !== "changeInput") return;
-    draft = e.target.value;
-    e.target.closest(".chg")?.classList.toggle("open", !!draft);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.target.id !== "changeInput") return;
-    e.preventDefault();
-    if (!ctx.S.aiUser) return;
-    return ctx.aiKey() ? askGemini() : askClaude();
   });
   // The review list stays in step when the other phone applies or skips something.
   ctx.on("trip", () => { if (document.getElementById("chgList")) paintChanges(); });

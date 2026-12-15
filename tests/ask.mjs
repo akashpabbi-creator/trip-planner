@@ -1,4 +1,4 @@
-// The Ask screen (ask.js): one full-page layer for change requests, planning, things to check and the review.
+// The Ask screen (ask.js): the Things to check screen.
 // Run: node tests/ask.mjs   (demo mode; copies the repo to a temp dir and serves it itself)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -62,13 +62,13 @@ try {
   ok(!(await p.$(".ask-screen")) && (await p.$("#changeInput")) === null, "the Plan tab has no Ask box any more");
   await open(p);
   const secs = await p.$$eval(".ask-card", (e) => e.map((x) => x.id));
-  ok(secs.join() === "ask-change,ask-plan,ask-checks,ask-review", "sections in order: change, plan, checks, review: " + secs);
-  ok(await p.isVisible(".ask-screen #changeInput") && await p.isVisible(".ask-screen [data-action=chgClaude]"), "the change box and Ask Claude show");
-  ok(await p.isVisible(".ask-screen [data-action=buildSample]:not([disabled])") && await p.isVisible(".ask-screen [data-action=claudePlan]") && !(await p.$(".ask-screen [data-action=geminiPlan]")), "Fill empty days and Plan with Claude; no Gemini button without a key");
-  ok(!(await p.$("[data-action=analyse]")) && !(await p.$(".ask-screen [data-pref]")) && !!(await p.$(".ask-screen [data-action=aiReview], .ask-screen [data-action=aiSettings]")) && !!(await p.$(".ask-screen [data-action=copyForClaude][data-id=review]")), "no Analyse plan button or pace menus here; the review and Copy plan for Claude are");
+  ok(secs.join() === "ask-checks", "the only section is the checks: " + secs);
+  ok(!(await p.$(".ask-screen #changeInput")) && !(await p.$(".ask-screen [data-action=chgClaude]")) && !(await p.$(".ask-screen [data-action=chgGemini]")), "no change box or Ask Claude");
+  ok(!(await p.$(".ask-screen [data-action=buildSample]")) && !(await p.$(".ask-screen [data-action=claudePlan]")) && !(await p.$(".ask-screen [data-action=geminiPlan]")), "no Fill empty days or Plan with Gemini or Claude");
+  ok(!(await p.$("[data-action=analyse]")) && !(await p.$(".ask-screen [data-pref]")) && !(await p.$(".ask-screen [data-action=aiReview], .ask-screen [data-action=aiSettings], .ask-screen #ask-review, .ask-screen [data-action=copyForClaude]")), "no Analyse plan, pace menus, review or Copy plan for Claude here");
   ok(await p.isVisible(".ask-screen .sug") && !!(await p.$(".ask-screen .sug [data-action=dismissSug]")), "Things to check lists suggestions with Dismiss");
   ok(!!(await p.$(".ask-screen [data-action=tab][data-tab=changes]")), "a link to Activity");
-  ok(!(await p.$(".tabs-bar")) && (await p.textContent(".thead h1")) === "Ask", "it is a page of its own (no bottom bar)");
+  ok(!(await p.$(".tabs-bar")) && (await p.textContent(".thead h1")) === "Things to check", "it is a page of its own (no bottom bar)");
   // dismiss + bring back
   const n0 = (await p.$$(".ask-screen .sug")).length;
   await p.click(".ask-screen .sug [data-action=dismissSug]");
@@ -107,31 +107,26 @@ try {
   console.log("entry points");
   await p.click(".tabs-bar [data-tab=trip]");
   ok(!(await p.$(".thead [data-action=ask]")) && !(await p.$(".tabs [data-action=ask]")), "no Ask button in the header or the bar");
-  await p.click(".hub-ai > summary");
   await p.click(".hub-list [data-action=ask]");
   await p.waitForSelector(".ask-screen");
-  ok(true, "the Trip hub row Gemini and Claude opens Ask");
+  ok(true, "the Trip hub row Things to check opens it");
   await p.click("[data-action=askClose]");
-  await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "K", model: "m" } }));
-  await p.waitForTimeout(300);
-  await open(p);
-  ok(await p.isVisible(".ask-screen [data-action=geminiPlan]") && await p.isVisible(".ask-screen [data-action=chgGemini]"), "with a Gemini key: Plan with Gemini and Ask Gemini show");
-  await p.evaluate(() => { window.__tripCtx.setChangeDraft("Make Day 2 slower"); });
-  ok((await p.inputValue("#changeInput")) === "Make Day 2 slower", "setChangeDraft fills the box on the Ask screen");
-  await p.click("[data-action=askClose]");
-  await p.evaluate(() => { window.__tripCtx.setChangeDraft("Swap a stop"); });
-  await p.waitForSelector(".ask-screen #changeInput");
-  ok((await p.inputValue("#changeInput")) === "Swap a stop", "setChangeDraft from the Plan opens Ask with the text");
-  await p.click("[data-action=askClose]");
+  await gone(p);
+  ok(!!(await p.$(".hub-list [data-action=connectorOpen]")), "an AI user also has the Gemini and Claude row");
 
   console.log("friend (no AI)");
   const bcF = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const f = await newPage(bcF, "Fran", "?noai");
   await makeTrip(f);
   await open(f);
-  ok(!AI_WORDS.test(await text(f)), "the Ask screen has no Gemini or Claude text for a friend");
-  ok(!(await f.$("#changeInput")) && !(await f.$("#ask-review")) && !(await f.$("[data-action=claudePlan]")) && !(await f.$("[data-action=geminiPlan]")), "no change box, review or AI plan buttons");
-  ok(!!(await f.$("[data-action=buildSample]")) && !!(await f.$(".ask-screen #ask-checks")), "Fill empty days and Things to check are still there");
+  ok(!AI_WORDS.test(await text(f)), "the screen has no Gemini or Claude text for a friend");
+  ok(!(await f.$("#changeInput")) && !(await f.$("#ask-review")) && !(await f.$("[data-action=claudePlan]")) && !(await f.$("[data-action=geminiPlan]")) && !(await f.$("[data-action=buildSample]")), "no change box, review, fill or AI plan buttons");
+  ok(!!(await f.$(".ask-screen #ask-checks")), "Things to check is there");
+  await f.click("[data-action=askClose]");
+  await gone(f);
+  await f.click(".tabs-bar [data-tab=trip]");
+  ok(!(await f.$(".hub-list [data-action=connectorOpen]")), "a friend has no Gemini and Claude row");
+  await open(f);
   await f.goBack();
   await gone(f);
   ok(true, "Back closes it");
