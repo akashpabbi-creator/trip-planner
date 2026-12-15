@@ -120,7 +120,7 @@ export const dayTag = (trip, i) => (i < 0 ? "Ideas" : `day ${i + 1}${trip.days[i
 export const withWarn = (r, w) => (w.length ? { ...r, warnings: w } : r);
 
 // Trip-level list helper (bookings, extras, checklist, tripNotes): fn mutates a copy and returns what to log and undo.
-async function editList(c, trip, field, fn) {
+export async function editList(c, trip, field, fn) {
   let res;
   await c.fs.txTrip(trip.id, (cur) => {
     const list = Array.isArray(cur[field]) ? JSON.parse(JSON.stringify(cur[field])) : [];
@@ -149,6 +149,7 @@ const BOOKING_PROPS = {
   end: { type: "string", description: "Arrival or check-out, same format." },
   from: { type: "string" }, to: { type: "string" }, address: { type: "string" },
   cost: { type: "number" }, currency: { type: "string", description: "3-letter code; defaults to the trip's." }, notes: { type: "string" },
+  itemId: { type: "string", description: "Link the booking to a stop of the trip (its id from get_day, or its exact title); a stop marked To book then shows as Booked. Pass an empty string to unlink." },
 };
 function cleanBooking(b, trip, base = {}) {
   const has = (k) => b[k] !== undefined;
@@ -164,6 +165,12 @@ function cleanBooking(b, trip, base = {}) {
   if (has("currency")) out.currency = str(b.currency, 3).toUpperCase() || trip.currency || "INR";
   if (has("notes")) out.notes = str(b.notes, 200);
   return out;
+}
+
+// A booking may point at a stop (itemId). Returns { item } (null when itemId is empty = unlink).
+async function linkStop(c, trip, ref) {
+  if (ref === undefined || ref === null || ref === "") return { item: null };
+  return { item: findItem(await c.fs.items(trip.id), String(ref), trip) };
 }
 
 /* ---------------------------------------------------------------- tools */
@@ -396,6 +403,8 @@ export const CONTROL = [
       const id = newId();
       const b = { id, kind: "other", title: "", ref: "", start: "", end: "", from: "", to: "", address: "", cost: 0, currency: trip.currency || "INR", notes: "", ...cleanBooking(a, trip), by: c.email, at: Date.now() };
       if (!b.title && !b.ref) throw new Error("A booking needs a title or a reference.");
+      const link = await linkStop(c, trip, a.itemId);
+      if (link.item) b.itemId = link.item.id;
       const dup = await editList(c, trip, "bookings", (l) => {
         const d = l.find((x) => (b.ref && x.ref === b.ref && x.kind === b.kind) || (x.title === b.title && x.start === b.start));
         if (d) return { dup: d };
@@ -403,7 +412,9 @@ export const CONTROL = [
         return { ok: true };
       });
       if (dup.dup) return { trip: trip.name, saved: false, why: `Already recorded: “${dup.dup.title}”.`, id: dup.dup.id };
-      const out = await finish(c.fs.batch(), c, trip, `added booking: ${b.title || b.ref}`, [{ op: "removeListed", field: "bookings", ids: [id] }], { saved: true, id });
+      const bt = c.fs.batch(), ops = [{ op: "removeListed", field: "bookings", ids: [id] }];
+      if (link.item?.toBook) patchItem(bt, c, trip, link.item, { toBook: null }, ops);
+      const out = await finish(bt, c, trip, `added booking: ${b.title || b.ref}`, ops, { saved: true, id, ...(link.item ? { linkedTo: link.item.title } : {}) });
       const days = trip.days.length;
       return b.start && trip.startDate && (b.start.slice(0, 10) < trip.startDate || (dayDate(trip, days - 1) && b.start.slice(0, 10) > dayDate(trip, days - 1)))
         ? { ...out, warnings: ["This booking falls outside the trip's dates. Check the dates with the user."] } : out;
@@ -415,11 +426,13 @@ export const CONTROL = [
     inputSchema: { type: "object", properties: { trip: TRIP, id: { type: "string", description: "Booking id from get_trip." }, ...BOOKING_PROPS }, required: ["id"] },
     async run(a, c) {
       const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
-      const { id, trip: _t, ...fields } = a;
+      const { id, trip: _t, itemId, ...fields } = a;
+      const link = itemId === undefined ? null : await linkStop(c, trip, itemId);
       const res = await editList(c, trip, "bookings", (l) => {
         const cur = l.find((x) => x.id === id);
         if (!cur) throw new Error("No booking with that id. Use get_trip to see them.");
         const next = cleanBooking(fields, trip, cur);
+        if (link) next.itemId = link.item ? link.item.id : null;
         const before = {}, after = {};
         for (const k of Object.keys(next)) if (JSON.stringify(next[k] ?? null) !== JSON.stringify(cur[k] ?? null)) { before[k] = cur[k] ?? null; after[k] = next[k]; }
         if (!Object.keys(after).length) return { none: true };
@@ -427,7 +440,9 @@ export const CONTROL = [
         return { before, after, title: cur.title };
       });
       if (res.none) return { trip: trip.name, changed: false, why: "Nothing to change." };
-      return finish(c.fs.batch(), c, trip, `edited booking: ${res.title}`, [{ op: "patchListed", field: "bookings", id, before: res.before, after: res.after }], { changed: Object.keys(res.after) });
+      const bt = c.fs.batch(), ops = [{ op: "patchListed", field: "bookings", id, before: res.before, after: res.after }];
+      if (link?.item?.toBook) patchItem(bt, c, trip, link.item, { toBook: null }, ops);
+      return finish(bt, c, trip, `edited booking: ${res.title}`, ops, { changed: Object.keys(res.after) });
     },
   },
   {
@@ -435,25 +450,6 @@ export const CONTROL = [
     description: "Delete a recorded booking (Undo puts it back).",
     inputSchema: { type: "object", properties: { trip: TRIP, id: { type: "string" } }, required: ["id"] },
     async run(a, c) { return removeListed(a, c, "bookings", "booking", (x) => x.title || x.ref); },
-  },
-  {
-    name: "add_extra",
-    description: "Add a budget extra that isn't a place, e.g. \"Return flights\" 24000. Applies at once with Undo.",
-    inputSchema: { type: "object", properties: { trip: TRIP, label: { type: "string" }, cost: { type: "number" } }, required: ["label", "cost"] },
-    async run(a, c) {
-      const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
-      const label = str(a.label, 80);
-      if (!label) throw new Error("The extra needs a label.");
-      const id = newId();
-      const cost = num(a.cost);
-      const dup = await editList(c, trip, "extras", (l) => {
-        if (l.some((x) => nrm(x.label) === nrm(label) && Number(x.cost) === cost)) return { dup: true };
-        l.push({ id, label, cost, by: c.email });
-        return { ok: true };
-      });
-      if (dup.dup) return { trip: trip.name, saved: false, why: "The same extra is already there." };
-      return finish(c.fs.batch(), c, trip, `added budget extra: ${label} (${cost})`, [{ op: "removeListed", field: "extras", ids: [id] }], { saved: true, id });
-    },
   },
   {
     name: "remove_extra",
@@ -541,7 +537,7 @@ export const CONTROL = [
   },
 ].map((t) => ({ annotations: writes, ...t }));
 
-async function removeListed(a, c, field, what, label) {
+export async function removeListed(a, c, field, what, label) {
   const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
   const res = await editList(c, trip, field, (l) => {
     const at = l.findIndex((x) => x.id === a.id);

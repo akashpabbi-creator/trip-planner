@@ -37,5 +37,5 @@ export async function session(env, refreshToken, client = "") {
     if (!(await fs.exists(`aiUsers/${s.email}`))) { cache.delete(refreshToken); throw new NotAiUser(s.email); }
     s.aiAt = Date.now();
   }
-  return { fs, email: s.email, name: s.name, client: client || "AI connector" };
+  return { fs, email: s.email, name: s.name, client: client || "AI connector", env };
 }
