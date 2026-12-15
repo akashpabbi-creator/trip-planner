@@ -112,7 +112,7 @@ export function html(h) {
   const last = k === sch.length - 1 && di === S.trip.days.length - 1, first = k === 0 && di === 0;
   return `${back}<section class="ssheet" role="dialog" aria-modal="true" aria-label="Stop: ${h.esc(it.title || "Untitled")}" tabindex="-1">
     ${head(`Day ${di + 1}${time ? " · " + time : ""}`)}
-    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}</div>
+    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.backups ? h.backups(it) : ""}</div>
     <div class="ss-actions">
       <button data-action="schedule" data-id="${it.id}">Move to another day</button>
       <button data-action="backToIdeas" data-id="${it.id}">Back to Ideas</button>
@@ -240,11 +240,12 @@ async function stopDelete(id) {
   if (!it) return;
   const doc = JSON.parse(JSON.stringify(it));
   S.sheet = null;
+  const relink = C.detachBackups ? await C.detachBackups(id) : async () => {};
   await S.store.deleteItem(S.tripId, id);
   await C.log(`deleted “${it.title}”`);
   await C.touchTrip();
   C.render();
-  undoBar(`Deleted “${it.title}”`, restoreDeleted(doc));
+  undoBar(`Deleted “${it.title}”`, async () => { await restoreDeleted(doc)(); await relink(); });
 }
 
 export function init(ctx) {

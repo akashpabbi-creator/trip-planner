@@ -25,6 +25,7 @@ import * as stopsMod from "./stops.js";
 import * as askMod from "./ask.js";
 import * as homeMod from "./home.js";
 import * as ideasMod from "./ideas.js";
+import * as backupsMod from "./backups.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
@@ -162,11 +163,11 @@ async function touchTrip() {
 
 /* ------------------------------------------------------------ derived data */
 const dayItems = (dayId) => S.items.filter((i) => i.dayId === dayId).sort((a, b) => a.order - b.order);
-const ideas = () => S.items.filter((i) => !i.dayId || !S.trip.days.some((d) => d.id === i.dayId)).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+const ideas = () => S.items.filter((i) => (!i.dayId || !S.trip.days.some((d) => d.id === i.dayId)) && !backupsMod.isBackup(S, i)).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 
 // Works out a timeline for a day: fixed times win, otherwise previous end + travel time.
 function schedule(dayId) {
-  const day = S.trip.days.find((d) => d.id === dayId);
+  const day = S.trip.days.find((d) => d.id === dayId) || (S.trip.backupDays || []).find((d) => d.id === dayId);
   let clock = toMin(day?.startTime) ?? 9 * 60;
   return dayItems(dayId).map((it, idx) => {
     const travel = idx > 0 || it.travel?.fromPrevDay ? Number(it.travel?.minutes) || 0 : 0;
@@ -590,9 +591,9 @@ function viewTrip() {
 }
 
 // Plan: a sticky row of day chips (plan.js) picks which day shows; "All" shows a one-row-per-day overview.
-const planH = () => ({ S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather });
+const planH = () => ({ S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
 const dayStrip = () => planMod.stripHtml(planH());
-const stopsH = () => ({ S, esc, ic, card, slot, schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
+const stopsH = () => ({ S, esc, ic, card, slot, backups: (it) => backupsMod.sheetHtml({ S, esc, ic }, it), schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
 function layoutVars() {
   const r = document.documentElement.style;
   r.setProperty("--tb", (document.querySelector(".thead")?.offsetHeight || document.querySelector(".topbar")?.offsetHeight || 52) + "px");
@@ -695,7 +696,7 @@ function card(it, opts = {}) {
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
           ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
-          ${stopTags(it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}
+          ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}
         </div>
       </div>
       <span class="sr-go" aria-hidden="true">${ic("arrow-right")}</span>
@@ -1832,6 +1833,7 @@ function newItem(dayId, prefill = {}) {
 }
 const dayLabel = (id) => {
   const i = S.trip.days.findIndex((d) => d.id === id);
+  if (i < 0 && (S.trip.backupDays || []).some((d) => d.id === id)) return "a backup day";
   return i < 0 ? "ideas" : `Day ${i + 1}`;
 };
 function editItem(id) {
@@ -1861,10 +1863,11 @@ function editItem(id) {
     if (!confirm(`Delete “${it.title}”?`)) return;
     $modal.close();
     const doc = JSON.parse(JSON.stringify(it));
+    const relink = await backupsMod.detachBackups(id);
     await S.store.deleteItem(S.tripId, id);
     await log(`deleted “${it.title}”`);
     await touchTrip();
-    stopsMod.undoBar(`Deleted “${it.title}”`, stopsMod.restoreDeleted(doc));
+    stopsMod.undoBar(`Deleted “${it.title}”`, async () => { await stopsMod.restoreDeleted(doc)(); await relink(); });
   });
 }
 function editLeg(id) {
@@ -2028,8 +2031,10 @@ function pickDay(itemId) {
   const it = S.items.find((i) => i.id === itemId);
   if (!S.trip.days.length) return toast("Add a day first.");
   openModal(`<h3>Add “${esc(it.title)}” to…</h3>
-    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === 0 ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title ? " · " + esc(d.title) : ""} <span class="muted small">(${dayItems(d.id).length} stops)</span></label>`).join("")}</div>`,
+    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === 0 ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title ? " · " + esc(d.title) : ""} <span class="muted small">(${dayItems(d.id).length} stops)</span></label>`).join("")}</div>
+    ${backupsMod.backupOptions(S, esc, itemId)}`,
     async (f) => {
+      if (f.bkFor) return backupsMod.attachFromPicker(itemId, f.bkFor);
       await S.store.updateItem(S.tripId, itemId, { dayId: f.dayId, order: nextOrder(f.dayId), userEdited: true, ...stampMe() });
       focusDay(f.dayId);
       await log(`scheduled “${it.title}” on ${dayLabel(f.dayId)}`);
@@ -2693,7 +2698,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

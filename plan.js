@@ -61,7 +61,8 @@ export function overviewHtml(h) {
     <button class="ov-more" type="button" data-action="editDay" data-id="${d.id}" aria-label="Day ${i + 1} options: add or remove a day" title="Add or remove a day">${h.ic("more")}</button>
     </div>`;
   }).join("")}</div>
-  <div class="ov-add"><button type="button" class="btn-s" data-action="addDay">${h.ic("plus")} Add a day</button></div>`;
+  <div class="ov-add"><button type="button" class="btn-s" data-action="addDay">${h.ic("plus")} Add a day</button></div>
+  ${h.backupDays ? h.backupDays() : ""}`;
 }
 
 // Google Maps directions for the whole day, in order: first stop is the start, last is the end, up to 9 in between (the URL limit).
