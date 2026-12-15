@@ -262,11 +262,12 @@ export function init(ctx) {
         ${conv === null ? `<span class="bk-warn">Not in the budget (different currency)</span>` : ""}
         ${b.notes ? `<span>${esc(b.notes)}</span>` : ""}
       </div>
+      ${ctx.docsRow ? ctx.docsRow("booking", b.id) : ""}
       ${stayOffer ? `<div class="bk-acts"><button class="btn-s" data-action="bkStay" data-id="${esc(b.id)}">Set “staying in” for these nights</button></div>` : ""}
     </article>`;
   }
-  function bookingsSection() {
-    const bs = list();
+  function bookingsSection(keep) {
+    const bs = list().filter((b) => !keep || keep(b));
     const groups = {};
     bs.forEach((b) => (groups[dateOf(b)] ||= []).push(b));
     return `<section class="d-sec" id="bk-sec">
@@ -277,7 +278,8 @@ export function init(ctx) {
         : `<p class="empty">Flights, hotels and tickets in one place. Paste a confirmation email and the details fill in for you.</p>`}
     </section>`;
   }
-  ctx.slot("kit", bookingsSection);
+  ctx.bookingsSection = bookingsSection; // shown on the Bookings and documents screen (docs.js)
+  ctx.bookingKinds = KINDS;
   ctx.slot("budget", () => {
     const n = excluded().length;
     return n ? `<p class="muted small" id="bkNotCounted">${n} booking${n > 1 ? "s" : ""} in other currencies ${n > 1 ? "aren't" : "isn't"} counted yet (waiting for an exchange rate).</p>` : "";
@@ -337,6 +339,7 @@ export function init(ctx) {
       <div class="grid2"><label>Cost<input name="cost" type="number" min="0" max="1000000000" step="any" value="${b.cost || ""}"></label>
         <label>Currency<select name="currency">${[...new Set([b.currency || cur(), ...ctx.CURRENCIES])].map((c) => `<option ${c === (b.currency || cur()) ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
       <label>Notes<input name="notes" value="${k("notes")}"></label>
+      ${b.itemId ? `<input type="hidden" name="itemId" value="${k("itemId")}">` : ""}
       ${b.id ? `<button type="button" class="btn-s" data-action="bkDelete" data-id="${esc(b.id)}">Delete this booking</button>` : ""}
     </div>`;
   }
@@ -349,6 +352,7 @@ export function init(ctx) {
       toast("The end is before the start. Check the dates."); return false;
     }
     clean.title = (f.title || "").trim().slice(0, 120) || KINDS[clean.kind].label;
+    if (f.itemId) clean.itemId = String(f.itemId);
     let saved;
     await S.store.txTrip(S.tripId, (cur_) => {
       const all = cur_.bookings || [];
@@ -357,6 +361,8 @@ export function init(ctx) {
       return { bookings: [...all, saved], ...ctx.stampMe() };
     });
     await ctx.log(`${id ? "updated" : "added"} the booking “${clean.title}”`);
+    // A booking linked to a stop that was marked To book makes it Booked.
+    if (clean.itemId && S.items.some((x) => x.id === clean.itemId && x.toBook)) await S.store.updateItem(S.tripId, clean.itemId, { toBook: null, ...ctx.stampMe() }).catch(() => {});
     // A price in another currency needs a rate to count in the budget: fetch it now (same as the spending log).
     if (clean.cost && clean.currency.toUpperCase() !== cur().toUpperCase()) rateFor(clean.currency).then(() => ctx.render(), () => {});
     return saved;
@@ -398,6 +404,8 @@ export function init(ctx) {
   }
 
   /* ---- actions */
+  // Opens the booking form prefilled (To book list, stop sheet).
+  ctx.openBookingForm = (b) => { queue = []; modal(formHtml({ kind: "other", currency: cur(), ...b }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); };
   ctx.action("bkNew", () => { queue = []; modal(formHtml({ kind: "flight", currency: cur() }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); });
   ctx.action("bkEdit", (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);

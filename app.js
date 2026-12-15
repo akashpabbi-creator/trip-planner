@@ -27,6 +27,7 @@ import * as homeMod from "./home.js";
 import * as ideasMod from "./ideas.js";
 import * as backupsMod from "./backups.js";
 import * as todayMod from "./today.js";
+import * as docsMod from "./docs.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
@@ -2401,6 +2402,7 @@ function takeSharedLink() {
   else if (extractUrl(raw)) shareSet("url", extractUrl(raw));
   else if (body.trim().length >= 12) shareSet("text", body.slice(0, 20000));
   if (Number(p.get("images")) > 0) shareSet("images", p.get("images"));
+  if (Number(p.get("docs")) > 0) { try { sessionStorage.setItem("tp-shared-docs", p.get("docs")); } catch {} } // a PDF: docs.js opens its Add document sheet
   history.replaceState(null, "", location.pathname + location.hash);
 }
 // With several trips the share always asks which one, even if the last trip reopened by itself.
@@ -2713,11 +2715,12 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   smartCount: () => smartList().filter((x) => x.level === "fix").length,
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   hasKey: () => !!ctx.aiKey(),
+  docCount: () => ctx.docCount?.() || 0, toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

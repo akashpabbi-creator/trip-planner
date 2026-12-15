@@ -22,6 +22,63 @@ export function folderName(trip, now = new Date()) {
   return `${String(trip?.destination || trip?.name || "Trip").trim().slice(0, 80)} - ${when}`.replace(/[\\/]/g, "-");
 }
 
+// ---- Document filing (docs.js): subfolders, names, one file per document, Drive trash instead of delete ----
+const FILES_URL = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3/files";
+export const DOC_FOLDERS = { flight: "Flights and transport", stay: "Stays", ticket: "Tickets", paper: "Papers", other: "Receipts" };
+const qs = (s) => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+const subCache = new Map();
+// The subfolder of the trip folder with this name (made on first use).
+export async function ensureSubfolder(token, parentId, name) {
+  const key = parentId + "/" + name;
+  if (subCache.has(key)) return subCache.get(key);
+  const q = encodeURIComponent(`name='${qs(name)}' and '${parentId}' in parents and mimeType='${FOLDER}' and trashed=false`);
+  const found = await api(token, `${FILES_URL}?q=${q}&fields=files(id)&pageSize=1`);
+  const id = found.files?.[0]?.id || (await makeFolder(token, name, parentId)).id;
+  subCache.set(key, id);
+  return id;
+}
+// Filed name: "YYYY-MM-DD Name.ext" (no date for papers that always travel with us).
+export function docFileName(title, date, ext) {
+  const base = String(title || "Document").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100) || "Document";
+  return `${/^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date + " " : ""}${base}${ext ? "." + ext.replace(/^\./, "") : ""}`;
+}
+// Puts a new version of the same Drive file's content.
+export async function replaceContent(token, id, blob, mime) {
+  return api(token, `${UPLOAD_BASE}/${id}?uploadType=media&fields=id,name,webViewLink`, { method: "PATCH", headers: { "Content-Type": mime || "application/octet-stream" }, body: blob });
+}
+// Renames and/or moves a file (from one parent folder to another).
+export async function renameMove(token, id, { name, from, to }) {
+  const moves = from && to && from !== to ? `&addParents=${to}&removeParents=${from}` : !from && to ? `&addParents=${to}` : "";
+  return api(token, `${FILES_URL}/${id}?fields=id,name,parents,webViewLink${moves}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(name ? { name } : {}) });
+}
+// Drive trash (recoverable for 30 days), never a permanent delete.
+export const trashFile = (token, id) => api(token, `${FILES_URL}/${id}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
+export async function fileParents(token, id) {
+  return api(token, `${FILES_URL}/${id}?fields=id,name,parents,webViewLink,size,mimeType,trashed`);
+}
+export async function downloadFile(token, id) {
+  const r = await fetch(`${FILES_URL}/${id}?alt=media`, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) throw new Error("Google Drive said " + r.status);
+  return r.blob();
+}
+// Google's file picker for one existing file (the app then has access to it under drive.file).
+export async function pickDriveFile(token, title) {
+  await loadPicker();
+  const g = window.google.picker;
+  return new Promise((done) => {
+    const view = new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true);
+    new g.PickerBuilder()
+      .addView(view).setOAuthToken(token).setDeveloperKey(window.FIREBASE_CONFIG?.apiKey || "")
+      .setAppId(window.FIREBASE_CONFIG?.messagingSenderId || "").setTitle(title)
+      .setCallback((d) => {
+        if (d.action === g.Action.PICKED) { const f = d.docs[0]; done({ id: f.id, name: f.name, mime: f.mimeType, size: Number(f.sizeBytes) || 0, url: f.url || `https://drive.google.com/file/d/${f.id}/view` }); }
+        else if (d.action === g.Action.CANCEL) done(null);
+      })
+      .build().setVisible(true);
+  });
+}
+
 let pickerReady = null;
 function loadPicker() {
   if (window.google?.picker) return Promise.resolve();

@@ -96,7 +96,7 @@ try {
   ok(n === 1 && /too big/.test(await toasts(A)), "spend above 1e9 refused with a toast");
 
   /* ---- bookings: validation */
-  await tabClick(A, "kit");
+  await tabClick(A, "docs");
   await A.waitForSelector("#bk-sec");
   await A.click("[data-action=bkNew]");
   await A.waitForSelector(".bk-form");

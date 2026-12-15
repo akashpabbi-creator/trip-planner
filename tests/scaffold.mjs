@@ -180,7 +180,7 @@ try {
   await ph.click(".tabs-bar [data-tab=trip]");
   ok(await ph.isVisible(".hub-list"), "Trip opens the hub");
   const rows = await ph.$$eval(".hub-list .hr-t b", (e) => e.map((x) => x.textContent.trim()));
-  ok(["People", "Bookings", "Packing", "Budget", "Notes", "Gemini and Claude", "Drive folder", "Itinerary and exports", "Recent changes", "Settings"].every((r) => rows.includes(r)), "hub lists the areas: " + rows.join(", "));
+  ok(["People", "Bookings and documents", "To book and to do", "Packing", "Budget", "Notes", "Gemini and Claude", "Drive folder", "Itinerary and exports", "Recent changes", "Settings"].every((r) => rows.includes(r)), "hub lists the areas: " + rows.join(", "));
   await ph.click(".hub-list [data-tab=budget]");
   ok(await ph.isVisible(".budget"), "a hub row opens its page");
   await ph.click(".tabs-bar [data-tab=trip]");

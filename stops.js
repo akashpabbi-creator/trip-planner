@@ -112,7 +112,7 @@ export function html(h) {
   const last = k === sch.length - 1 && di === S.trip.days.length - 1, first = k === 0 && di === 0;
   return `${back}<section class="ssheet" role="dialog" aria-modal="true" aria-label="Stop: ${h.esc(it.title || "Untitled")}" tabindex="-1">
     ${head(`Day ${di + 1}${time ? " · " + time : ""}`)}
-    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.backups ? h.backups(it) : ""}</div>
+    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.backups ? h.backups(it) : ""}${h.slot ? h.slot("stopSheet", it) : ""}</div>
     <div class="ss-actions">
       <button data-action="schedule" data-id="${it.id}">Move to another day</button>
       <button data-action="backToIdeas" data-id="${it.id}">Back to Ideas</button>
