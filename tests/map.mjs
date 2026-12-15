@@ -127,8 +127,8 @@ try {
   await d.click(".mp-pin.idea");
   await d.waitForSelector(".leaflet-popup [data-action=mapAdd]");
   const pop = await d.textContent(".leaflet-popup-content");
-  ok(/Vatican Museums/.test(pop) && /Add to Day 2/.test(pop) && /Directions/.test(pop), "idea popup: title, Add to Day 2, Directions");
-  ok((await d.$eval(".leaflet-popup-content a.btn-s", (a) => a.href)).includes("destination=41.9065%2C12.4536"), "popup Directions goes to the stop");
+  ok(/Vatican Museums/.test(pop) && /Add to Day 2/.test(pop) && /Go here now/.test(pop), "idea popup: title, Add to Day 2, Go here now");
+  ok((await d.$eval(".leaflet-popup-content a.btn-s", (a) => a.href)).includes("destination=41.9065%2C12.4536"), "popup Go here now goes to the stop");
   await d.click(".leaflet-popup [data-action=mapAdd]");
   await d.waitForFunction(() => document.querySelectorAll(".mp-pin:not(.idea)").length === 2);
   ok((await stopsOf(d, 1)).join() === "Pitti Palace,Vatican Museums", "popup 'Add to Day 2' moved the idea onto Day 2");
@@ -164,6 +164,42 @@ try {
   ok(!(await d.$(".al-link, [data-action=alongOpen]")), "no Stops along the way link on the day");
 
   /* ---- phone */
+  console.log("job 4: pins, done, routes, backups");
+  const e = await newPage({ width: 1200, height: 800 });
+  // Job 4: labels, done, rest-of-day route, backups, hollow idea rings
+  await e.click(".dchip[data-i='0']"); await e.click(".day [data-action=mapDay]"); await e.waitForSelector(".mp-pin");
+  await e.waitForFunction(() => document.querySelectorAll(".mp-pin:not(.idea)").length === 3);
+  ok((await e.$$eval(".mp-lbl", (e) => e.map((x) => x.textContent))).includes("Trevi Fountain"), "pins carry a short name label");
+  await e.evaluate(() => { const m = [...document.querySelectorAll(".mp-pin:not(.idea)")]; m[1].click(); });
+  await e.waitForSelector(".leaflet-popup [data-action=mapDone]");
+  ok(/Go here now/.test(await e.textContent(".leaflet-popup-content")) && /Route the rest of today from here/.test(await e.textContent(".leaflet-popup-content")), "stop popup: Go here now, Done, Route the rest");
+  const rest = await e.$eval("[data-rest]", (a) => decodeURIComponent(a.href));
+  ok(rest.includes("destination=43.7731,11.2559") && rest.includes("waypoints=41.9009,12.4833") && !rest.includes("origin"), "rest-of-day route: from current location, this stop onward: " + rest);
+  await e.click(".leaflet-popup [data-action=mapDone]");
+  await e.waitForFunction(() => document.querySelectorAll(".mp-pin.done").length === 1);
+  ok(await e.evaluate(() => window.__tripCtx.S.items.find((i) => i.title === "Trevi Fountain").done === true), "Done saved on the stop and the pin is greyed");
+  await e.locator(".mp-pin:not(.idea):not(.bk)").first().click({ force: true });
+  await e.waitForFunction(() => /Colosseum/.test(document.querySelector(".leaflet-popup-content b")?.textContent || ""));
+  ok(!decodeURIComponent(await e.$eval("[data-rest]", (a) => a.href)).includes("41.9009"), "done stops are skipped in the rest-of-day route");
+  await e.evaluate(async () => { const c = window.__tripCtx, S = c.S; const main = S.items.find((i) => i.title === "Colosseum");
+    const [b] = await c.addPlaces([{ title: "Roman Forum", location: "Rome", category: "sight", lat: 41.8925, lng: 12.4853 }], { url: "https://example.com/y", source: "test", autoPlace: false });
+    await S.store.updateItem(S.tripId, b.id, { backupFor: main.id, dayId: null, order: 0 }); await new Promise((r) => setTimeout(r, 300)); });
+  await e.waitForFunction(() => document.querySelectorAll(".mp-pin.bk").length === 1);
+  ok((await e.$$eval(".mp-pin:not(.idea):not(.bk)", (e) => e.map((x) => x.textContent.trim()))).join() === "1,2,3", "a backup pin appears and takes no number");
+  await e.click(".mp-chips .chip:nth-child(3)");
+  await e.waitForFunction(() => document.querySelectorAll(".mp-pin.bk").length === 0);
+  ok(true, "backup pin follows its main stop's day filter");
+
+  // Weather: tilde on typical days in the strip, current weather on the Trip screen
+  await e.route("https://api.open-meteo.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ current: { temperature_2m: 17.4, weather_code: 3 } }) }));
+  await e.evaluate(async () => { const c = window.__tripCtx, S = c.S; S.trip.place = { lat: 41.9, lng: 12.5 };
+    await S.store.updateTrip(S.tripId, { place: S.trip.place, destination: "Rome", weather: { kind: "typical", for: "x", fetchedAt: Date.now(), days: S.trip.days.map((_, i) => ({ i, max: 20 + i, min: 10, icon: "sun", rain: 0, rainPct: null })) } });
+    c.S.tab = "plan"; c.render(); });
+  await e.waitForSelector(".dchip .wxs");
+  ok(/~20°/.test(await e.textContent(".dchip:not(.all) .wxs")), "day strip shows typical weather with a tilde");
+  await e.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
+  await e.waitForSelector(".hub-now");
+  ok(/17°C now/.test(await e.textContent(".hub-now")), "Trip screen shows the current weather: " + (await e.textContent(".hub-now")).trim());
   console.log("phone 390px");
   const ph = await newPage({ width: 390, height: 844 });
   await ph.click(".tabs-bar [data-tab=map]");

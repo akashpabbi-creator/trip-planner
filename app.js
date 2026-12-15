@@ -3,7 +3,7 @@ import { createStore } from "./store.js";
 import { unfurl, extractUrl, sourceOf, BLOCKED } from "./unfurl.js";
 import { analyse, locateAll, km, has, recommendMode, geocode } from "./smart.js";
 import { readLink } from "./linkinfo.js";
-import { loadDestination, fetchWeather, GUIDE_V, goodCover, isIllus, illustrationUrl } from "./discover.js";
+import { loadDestination, fetchWeather, fetchCurrent, GUIDE_V, goodCover, isIllus, illustrationUrl } from "./discover.js";
 import { topPicks, reviewPlan, testKey, extractLink, placeNotes, bookTodo, checkVeg, planTrip, planPrompt, parsePlan, QuotaError, geminiWait } from "./ai.js";
 import * as mapMod from "./map.js";
 import * as socialMod from "./social.js";
@@ -591,7 +591,7 @@ function viewTrip() {
 }
 
 // Plan: a sticky row of day chips (plan.js) picks which day shows; "All" shows a one-row-per-day overview.
-const planH = () => ({ S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
+const planH = () => ({ S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
 const dayStrip = () => planMod.stripHtml(planH());
 const stopsH = () => ({ S, esc, ic, card, slot, backups: (it) => backupsMod.sheetHtml({ S, esc, ic }, it), schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
 function layoutVars() {
@@ -926,7 +926,24 @@ function dayWeather(i) {
   const w = S.trip.weather?.days?.[i];
   if (!w || !Number.isFinite(w.max)) return "";
   const rain = w.rainPct != null ? (w.rainPct >= 40 ? ` · ${w.rainPct}% rain` : "") : w.rain >= 2 ? " · rainy" : "";
-  return ` <span class="wx" title="${S.trip.weather.kind === "forecast" ? "Forecast" : "Same date last year"}">${wxIcon(w.icon)} ${w.max}°/${w.min}°${rain}</span>`;
+  const typ = S.trip.weather.kind !== "forecast" ? "~" : "";
+  return ` <span class="wx" title="${typ ? "Typical weather: the same date last year" : "Forecast"}">${wxIcon(w.icon)} ${typ}${w.max}°/${typ}${w.min}°${rain}</span>`;
+}
+// Short weather for the day strip: icon and high, with a tilde when it is typical weather, not a forecast.
+function wxShort(i) {
+  const w = S.trip.weather?.days?.[i];
+  if (!w || !Number.isFinite(w.max)) return "";
+  return `<em class="wxs" title="${S.trip.weather.kind === "forecast" ? "Forecast" : "Typical weather (same date last year)"}">${wxIcon(w.icon)}${S.trip.weather.kind === "forecast" ? "" : "~"}${w.max}°</em>`;
+}
+// Weather right now at the destination, for the Trip screen. Fetched at most every 30 minutes, never written to the trip.
+function ensureCurrentWx() {
+  const t = S.trip, c = S.curWx;
+  if (!t?.place || t.place.lat == null || S.curWxBusy) return;
+  if (c && c.tripId === S.tripId && Date.now() - c.at < 30 * 60e3) return;
+  if (S.curWxTried === S.tripId + ":" + Math.floor(Date.now() / (5 * 60e3))) return;
+  S.curWxTried = S.tripId + ":" + Math.floor(Date.now() / (5 * 60e3));
+  S.curWxBusy = true;
+  fetchCurrent(t.place.lat, t.place.lng).then((w) => { S.curWx = { ...w, tripId: S.tripId }; render(); }).catch(() => {}).finally(() => { S.curWxBusy = false; });
 }
 async function ensureDestination(force = false) {
   const t = S.trip;
@@ -2689,12 +2706,12 @@ ctx.tab({ id: "ideas", icon: "<svg class=i aria-hidden=true><use href=icons.svg#
 ctx.tab({ id: "discover", icon: "<svg class=i aria-hidden=true><use href=icons.svg#compass /></svg>", label: "Discover", view: viewDiscover, order: 40, more: true });
 ctx.tab({ id: "budget", icon: "<svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg>", label: "Budget", view: viewBudget, order: 70, more: true });
 ctx.tab({ id: "itinerary", icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", label: "Itinerary", view: viewItinerary, order: 80, more: true });
-ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#trip /></svg>", label: "Trip", order: 100, view: () => hubMod.view({
+ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#trip /></svg>", label: "Trip", order: 100, view: () => (ensureCurrentWx(), hubMod.view({
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
   smartCount: () => smartList().filter((x) => x.level === "fix").length,
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   hasKey: () => !!ctx.aiKey(),
-}) });
+})) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
