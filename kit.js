@@ -1,10 +1,8 @@
-// kit: Exports (day route link, .kml), Packing + To-dos, simple expenses.
+// kit: Exports (day route link, .kml), Packing + To-dos. Expenses moved to budget.js; delSpend and the rate fixer stay for older Kit expenses.
 // Other modules add their sections to the Kit tab through the "kit" slot (shown first); "kitTop" sits above even those.
 let ctx, S;
 const TRANSIT = new Set(["transit", "bus", "train", "ferry"]);
 const drafts = {}; // typed-but-unsent input values, kept across re-renders
-const ui = { spendForm: false };
-let lastCur = "";
 
 const CSS = `
 .k-sec .k-list { list-style: none; margin: 0; padding: 0; }
@@ -32,17 +30,15 @@ export function init(c) {
   S = c.S;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-kit", textContent: CSS }));
 
+  ctx.tab({ id: "packing", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Packing", order: 51, view: viewPacking, more: true });
   ctx.tab({ id: "kit", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Kit", order: 50, view: viewKit });
   ctx.slot("dayHead", routeLink);
   ctx.slot("itinActions", exportButtons);
-  ctx.slot("budget", spendSection);
 
   ctx.action("kAdd", addItem);
   ctx.action("kTick", tickItem);
   ctx.action("kDel", delItem);
   ctx.action("kKml", () => download(slug() + ".kml", "application/vnd.google-earth.kml+xml", buildKml()));
-  ctx.action("kSpendForm", () => { ui.spendForm = !ui.spendForm; ctx.render(); });
-  ctx.action("kSpendAdd", addSpend);
   ctx.action("kSpendDel", delSpend);
 
   document.addEventListener("input", (e) => { if (e.target.dataset?.kd) drafts[e.target.id] = e.target.value; });
@@ -93,6 +89,7 @@ function pointOf(it) {
   return decodeURIComponent(ctx.mapsQ(it.location || it.title || ""));
 }
 function routeMode(stops) {
+  if (navigator.onLine === false) return "driving"; // offline Google Maps routes by car only
   const modes = stops.slice(1).map((s) => s.travel?.mode).filter(Boolean);
   if (modes.length && modes.every((m) => m === "walk")) return "walking";
   if (modes.some((m) => TRANSIT.has(m))) return "transit";
@@ -120,6 +117,14 @@ function viewKit() {
     ${ctx.renderSlot("kit")}
     ${checklistSection("pack", "Packing", "Nothing to pack yet. Add the things you need.", "Add something to pack")}
     ${checklistSection("todo", "To-dos", "No to-dos yet. Visas, tickets and things to book before you go can live here.", "Add a to-do")}
+  </div>`;
+}
+function viewPacking() {
+  const items = list("pack"), done = items.filter((x) => x.done).length, pct = items.length ? Math.round((done / items.length) * 100) : 0;
+  return `<div class="kit packing">
+    ${items.length ? `<div class="k-sum"><span><span class="muted small">Packed</span><br><b>${done} of ${items.length}</b></span>${done === items.length ? `<span class="good"><b>All packed</b></span>` : ""}</div>
+    <div class="bd-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
+    ${checklistSection("pack", "Packing", `Nothing to pack yet. Add the things you need${S.aiUser ? ", or ask Gemini or Claude to suggest a list for the weather" : ""}.`, "Add something to pack")}
   </div>`;
 }
 const list = (group) => (trip().checklist || []).filter((x) => x.group === group);
@@ -213,71 +218,11 @@ async function fixPending(force) {
       await S.store.txTrip(S.tripId, (cur) => ({ spends: (cur.spends || []).map((s) => (s.inTrip == null && rates[s.currency] ? { ...s, inTrip: Math.round(s.amount * rates[s.currency] * 100) / 100 } : s)) }));
   } finally { fixing = false; }
 }
-const MAX_AMOUNT = 1e9;
-let addingSpend = false;
-async function addSpend() {
-  if (addingSpend) return;
-  const t = trip(), val = (id) => document.getElementById(id)?.value || "";
-  const amount = Number(val("kSpAmt"));
-  if (!(amount > 0)) { document.getElementById("kSpAmt")?.focus(); return ctx.toast("Enter the amount first."); }
-  if (amount < 0.01) { document.getElementById("kSpAmt")?.focus(); return ctx.toast("That amount is too small. Use 0.01 or more."); }
-  if (!(amount <= MAX_AMOUNT)) { document.getElementById("kSpAmt")?.focus(); return ctx.toast("That amount is too big. Check the number."); }
-  const currency = val("kSpCur") || t.currency || "INR";
-  const category = "other";
-  const typed = val("kSpLabel"), label = typed.trim() || "Expense";
-  const date = val("kSpDate") || ymd(new Date());
-  const paidBy = S.me.email;
-  // Everything is read and the fields are cleared before any waiting, so a second tap has nothing left to save.
-  addingSpend = true;
-  lastCur = currency;
-  clearDrafts("kSpAmt", "kSpLabel");
-  try {
-    const rate = await rateFor(currency);
-    const spend = { id: ctx.uid(), label, amount, currency, inTrip: rate ? Math.round(amount * rate * 100) / 100 : null, category, paidBy, date, by: S.me.email, at: Date.now() };
-    await S.store.txTrip(S.tripId, (cur) => ({ spends: [...(cur.spends || []), spend], ...ctx.stampMe() }));
-    ctx.log(`logged an expense: ${label}, ${ctx.money(amount, currency)}`);
-    if (!rate) ctx.toast("Saved. The exchange rate will be added when you're back online.", 5000);
-  } catch (e) {
-    console.warn(e);
-    drafts.kSpAmt = String(amount); drafts.kSpLabel = typed; // give the text back so nothing is lost
-    restoreDrafts();
-    ctx.toast("Couldn't save that expense. Check your connection and try again.");
-  } finally { addingSpend = false; }
-}
 async function delSpend(btn, id) {
   const s = (trip().spends || []).find((x) => x.id === id);
   await S.store.txTrip(S.tripId, (cur) => ({ spends: (cur.spends || []).filter((x) => x.id !== id), ...ctx.stampMe() }));
   if (s) ctx.log(`removed the expense “${s.label}”`);
 }
-function spendSection() {
-  const t = trip(), E = ctx.esc, cur = t.currency || "INR";
-  const spends = [...(t.spends || [])].sort((a, b) => (a.date || "").localeCompare(b.date || "") || a.at - b.at);
-  const spent = spends.reduce((s, x) => s + (x.inTrip || 0), 0);
-  const pending = spends.filter((x) => x.inTrip == null).length;
-  const planned = ctx.costs().total, budget = Number(t.budget) || 0;
-  const dayOf = (d) => { const k = t.days.findIndex((_, i) => ctx.dayDate(i) && ymd(ctx.dayDate(i)) === d); return k >= 0 ? `Day ${k + 1} · ${ctx.fmtDay(ctx.dayDate(k))}` : d ? ctx.fmtDay(new Date(d + "T00:00:00")) : "No date"; };
-  let last = null;
-  const rows = spends.map((s) => {
-    const head = s.date !== last ? `<div class="k-day-h">${E(dayOf(s.date))}</div>` : "";
-    last = s.date;
-    return `${head}<div class="k-row"><span class="k-t">${E(s.label)}</span>
-      <span class="k-amt">${ctx.money(s.amount, s.currency)}${s.currency !== cur ? `<div class="muted small">${s.inTrip == null ? "rate pending" : "≈ " + ctx.money(s.inTrip, cur)}</div>` : ""}</span>
-      <button class="k-x" data-action="kSpendDel" data-id="${s.id}" title="Delete" aria-label="Delete ${E(s.label)}"><svg class=i aria-hidden=true><use href=icons.svg#x /></svg></button></div>`;
-  }).join("");
-  const today = ctx.today(), defDate = ymd(today >= 0 ? ctx.dayDate(today) : new Date());
-  const form = ui.spendForm ? `<div class="k-spend-form">
-      <input id="kSpAmt" data-kd="1" type="number" inputmode="decimal" min="0" max="1000000000" step="any" placeholder="Amount">
-      <select id="kSpCur" data-kd="1" aria-label="Currency">${[...new Set([lastCur || cur, cur, ...ctx.CURRENCIES])].map((c) => `<option ${c === (drafts.kSpCur || lastCur || cur) ? "selected" : ""}>${c}</option>`).join("")}</select>
-      <input id="kSpDate" class="wide" data-kd="1" type="date" value="${E(drafts.kSpDate || defDate)}" aria-label="Date">
-      <input id="kSpLabel" data-kd="1" class="wide" placeholder="What was it? (optional)">
-      <button class="primary wide" data-action="kSpendAdd">Add expense</button></div>` : "";
-  return `<section class="d-sec k-sec" id="kit-spend">
-    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#card /></svg> Expenses</h3><button class="btn-s" data-action="kSpendForm">${ui.spendForm ? "Close" : "+ Add an expense"}</button></div>
-    ${spends.length ? `<div class="k-sum"><span><span class="muted small">Spent</span><br><b>${ctx.money(spent, cur)}</b></span><span><span class="muted small">Planned</span><br><b>${ctx.money(planned, cur)}</b></span>${budget ? `<span><span class="muted small">${spent > budget ? "Over budget by" : "Left of budget"}</span><br><b class="${spent > budget ? "bad" : "good"}">${ctx.money(Math.abs(budget - spent), cur)}</b></span>` : ""}</div>${pending ? `<p class="muted small">${pending} expense${pending > 1 ? "s" : ""} waiting for an exchange rate, not in the total yet.</p>` : ""}` : `<p class="empty small">Nothing logged yet. Add what you pay as you go, with an amount and a day.</p>`}
-    ${form}${rows}
-  </section>`;
-}
-
 /* ----------------------------------------------------------------- Exports */
 function exportButtons() {
   return `<button data-action="kKml"><svg class=i aria-hidden=true><use href=icons.svg#map /></svg> Google My Maps file</button>

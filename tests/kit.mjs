@@ -173,67 +173,56 @@ try {
 
   ok(!(await A.$("[data-action=kSuggest]")), "no Suggest items button");
 
-  /* ------------------------------------------------------------- Spending */
+  /* ------------------------------------------------------------- Spending (Budget screen, budget.js) */
   console.log("spending");
   await tabClick(A, "budget");
-  await A.waitForSelector("#kit-spend");
-  ok(/Nothing logged yet/.test(await A.textContent("#kit-spend")), "empty state explains");
-  await A.click("[data-action=kSpendForm]");
-  await A.fill("#kSpAmt", "50");
-  await A.selectOption("#kSpCur", "EUR");
-  await A.fill("#kSpLabel", "Dinner");
-  await A.click("[data-action=kSpendAdd]");
-  await A.waitForFunction(() => /Dinner/.test(document.querySelector("#kit-spend")?.textContent || ""));
+  await A.waitForSelector(".budget .bd-add");
+  ok(/Nothing logged yet/.test(await A.textContent(".budget")), "empty state explains");
+  const add = async (page, amount, cur, label) => {
+    await page.click("[data-action=bdAdd]");
+    await page.waitForSelector("[name=amount]");
+    await page.fill("[name=amount]", String(amount));
+    await page.selectOption("[name=currency]", cur);
+    await page.fill("[name=label]", label);
+    await page.click("#modalForm button[value=ok]");
+    await page.waitForFunction((l) => new RegExp(l).test(document.querySelector(".budget")?.textContent || ""), label);
+  };
+  await add(A, 50, "EUR", "Dinner");
   ok(calls.some((u) => /frankfurter\.app\/latest\?from=EUR&to=INR/.test(u)), "frankfurter used for EUR->INR");
-  let sp = await A.textContent("#kit-spend");
-  ok(/4,500/.test(sp), "50 EUR at 90 shows ≈ 4,500 in trip currency: " + sp.replace(/\s+/g, " ").slice(0, 200));
+  let sp = await A.textContent(".budget");
+  ok(/4,500/.test(sp), "50 EUR at 90 shows 4,500 in INR: " + sp.replace(/\s+/g, " ").slice(0, 200));
   mode.frank = "fail";
-  await A.fill("#kSpAmt", "20");
-  await A.selectOption("#kSpCur", "GBP");
-  await A.fill("#kSpLabel", "Museum tickets");
-  await A.click("[data-action=kSpendAdd]");
-  await A.waitForFunction(() => /Museum tickets/.test(document.querySelector("#kit-spend")?.textContent || ""));
+  await add(A, 20, "GBP", "Museum tickets");
   ok(calls.some((u) => /open\.er-api\.com\/v6\/latest\/GBP/.test(u)), "falls back to open.er-api.com when frankfurter fails");
-  sp = await A.textContent("#kit-spend");
+  sp = await A.textContent(".budget");
   ok(/2,080/.test(sp), "20 GBP at 104 -> 2,080");
-  const before = calls.length;
   mode.frank = "ok";
-  await A.fill("#kSpAmt", "10");
-  await A.selectOption("#kSpCur", "EUR");
-  await A.fill("#kSpLabel", "Coffee");
-  await A.click("[data-action=kSpendAdd]");
-  await A.waitForFunction(() => /Coffee/.test(document.querySelector("#kit-spend")?.textContent || ""));
-  ok(calls.length === before, "rates are cached on the trip (no new lookup for EUR within 12 h)");
-  const rates = await A.evaluate(() => window.__tripCtx.S.trip.rates);
-  ok(rates.base === "INR" && rates.map.EUR === 90 && rates.map.GBP === 104 && rates.at > 0, "trip.rates = { base, at, map }: " + JSON.stringify(rates));
-  sp = await A.textContent("#kit-spend");
-  ok(/Spent[\s\S]*7,\d{3}/.test(sp) && /Planned/.test(sp), "totals row shows Spent and Planned");
-  ok(/Day 1 · /.test(sp), "list grouped by trip day");
+  const ex = await A.evaluate(() => window.__tripCtx.S.trip.extras);
+  ok(ex.length === 2 && ex[0].rate === 90 && ex[0].cost === 4500 && ex[0].currency === "EUR" && ex[1].rate === 104, "each entry keeps its own rate and INR value: " + JSON.stringify(ex.map((e) => [e.currency, e.rate, e.cost])));
+  sp = await A.textContent(".budget");
+  ok(/₹6,580/.test(sp), "the total is in INR (4,500 + 2,080)");
   // Priya pays in INR
   await Bp.evaluate(() => window.__tripCtx.openTab("budget"));
-  await Bp.waitForSelector("#kit-spend .k-row");
-  await Bp.click("[data-action=kSpendForm]");
-  await Bp.fill("#kSpAmt", "1000");
-  await Bp.selectOption("#kSpCur", "INR");
-  await Bp.fill("#kSpLabel", "Gelato");
-  await Bp.click("[data-action=kSpendAdd]");
-  await A.waitForFunction(() => /Gelato/.test(document.querySelector("#kit-spend")?.textContent || ""));
+  await Bp.waitForSelector(".budget .bd-row");
+  await add(Bp, 1000, "INR", "Gelato");
+  await A.waitForFunction(() => /Gelato/.test(document.querySelector(".budget")?.textContent || ""));
   ok(!(await A.$(".k-owes")) && !(await A.$("[data-action=kSplit]")), "no who-owes-whom");
   // offline: both rate services fail -> saved as pending, then filled when back online
   mode.frank = "fail"; mode.er = "fail";
-  await A.fill("#kSpAmt", "1000");
-  await A.selectOption("#kSpCur", "JPY");
-  await A.fill("#kSpLabel", "Ramen");
-  await A.click("[data-action=kSpendAdd]");
-  await A.waitForFunction(() => /rate pending/.test(document.querySelector("#kit-spend")?.textContent || ""));
-  ok(true, "spend saved with 'rate pending' when no rate can be fetched");
+  await add(A, 1000, "JPY", "Ramen");
+  await A.waitForFunction(() => /rate pending/.test(document.querySelector(".budget")?.textContent || ""));
+  ok(true, "expense saved with 'rate pending' when no rate can be fetched");
   await A.waitForTimeout(600);
   mode.frank = "ok"; mode.er = "ok";
   await A.evaluate(() => window.dispatchEvent(new Event("online")));
-  await A.waitForFunction(() => !/rate pending/.test(document.querySelector("#kit-spend")?.textContent || ""), null, { timeout: 5000 });
-    ok(/600/.test(await A.textContent("#kit-spend")), "pending spend converted once back online (1000 JPY at 0.6 = 600)");
-  // delete own spend only
-  ok((await Bp.$$("#kit-spend .k-x")).length === (await Bp.$$("#kit-spend .k-row")).length, "every expense has a remove button, for either of us");
+  await A.waitForFunction(() => !/rate pending/.test(document.querySelector(".budget")?.textContent || ""), null, { timeout: 5000 });
+  ok(/₹600/.test(await A.textContent(".budget")), "pending expense converted once back online (1000 JPY at 0.6 = 600)");
+  // either of us can open and change an expense
+  await Bp.waitForFunction(() => /Ramen/.test(document.querySelector(".budget")?.textContent || ""));
+  await Bp.click(".bd-row:has-text('Ramen')");
+  await Bp.waitForSelector("#modalForm button[value=del]");
+  ok(true, "either of us can open an expense to change or remove it");
+  await Bp.click("#modalForm button[data-close]");
 
   /* -------------------------------------------------------------- exports */
   console.log("exports");
@@ -279,13 +268,13 @@ try {
   await P.evaluate(() => window.scrollTo(0, 0));
   await P.screenshot({ path: join(SHOTS, "today-phone.png") });
   await P.click(".tabs-bar [data-tab=trip]");
-  await P.click(".hub-list [data-tab=kit]");
+  await P.click(".hub-list [data-tab=packing]");
   await P.waitForSelector("#kit-pack");
   await P.screenshot({ path: join(SHOTS, "kit-phone.png"), fullPage: true });
   await P.click(".tabs-bar [data-tab=trip]");
   await P.click(".hub-list [data-tab=budget]");
-  await P.waitForSelector("#kit-spend");
-  await P.locator("#kit-spend").scrollIntoViewIfNeeded();
+  await P.waitForSelector(".budget .bd-add");
+  await P.locator(".budget .bd-add").scrollIntoViewIfNeeded();
   await P.screenshot({ path: join(SHOTS, "budget-phone.png"), fullPage: true });
   const noScroll = await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   ok(noScroll, "no horizontal scroll on a 390px phone (Budget)");

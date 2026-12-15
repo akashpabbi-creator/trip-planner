@@ -133,12 +133,14 @@ export function init(ctx) {
       if (!(await caches.has("share-inbox"))) return;
       const n = (await (await caches.open("share-inbox")).keys()).length;
       if (!n) return;
-      if (!S.aiUser) { await caches.delete("share-inbox"); return toast("Reading screenshots is only set up for accounts with Gemini or Claude, so this one wasn't added.", 6000); }
-      if (!canRead()) { await caches.delete("share-inbox"); return noGemini(); }
-      sheet(`<h3><svg class=i aria-hidden=true><use href=icons.svg#camera /></svg> You shared ${n > 1 ? n + " screenshots" : "a screenshot"}</h3>
-        <p>Read ${n > 1 ? "them" : "it"} and add the places to “${esc(S.trip.name)}”?</p>
-        <p class="muted small">The picture goes to Gemini once${S.trip.driveFolder ? " and a copy is saved in the trip’s Drive folder" : " and is not saved"}.</p>
-        <div class="cap-actions"><button type="button" class="primary" data-action="captureShared" data-id="read">Read ${n > 1 ? "them" : "it"}</button><button type="button" data-action="captureShared" data-id="skip">Not now</button></div>`);
+      const reads = S.aiUser && canRead();
+      const what = n > 1 ? n + " pictures" : "a picture";
+      sheet(`<h3><svg class=i aria-hidden=true><use href=icons.svg#camera /></svg> You shared ${what}</h3>
+        <p>What should it be for “${esc(S.trip.name)}”?</p>
+        ${reads ? `<p class="muted small">Reading it sends the picture to Gemini once${S.trip.driveFolder ? " and a copy is saved in the trip’s Drive folder" : " and is not saved"}.</p>` : ""}
+        <div class="cap-actions">${reads ? `<button type="button" class="primary" data-action="captureShared" data-id="read">Read ${n > 1 ? "them" : "it"} for places</button>` : ""}
+          <button type="button" ${reads ? "" : 'class="primary" '}data-action="captureShared" data-id="doc">Add as a document</button>
+          <button type="button" data-action="captureShared" data-id="skip">Not now</button></div>`);
     } catch (e) { console.warn("shared pictures", e); }
   }
 
@@ -149,6 +151,7 @@ export function init(ctx) {
     const tk = id === "read" ? ctx.drive?.warm() : null; // Google's sign-in popup has to start from this tap
     const files = await sharedFiles();
     if (id === "read") await readFiles(files, tk);
+    if (id === "doc") ctx.docAddFiles?.(files); // a ticket, voucher or paper: docs.js opens its Add document sheet
   });
   ctx.on("open", () => { checked = false; });
   ctx.on("render", checkShared);

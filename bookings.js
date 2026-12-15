@@ -247,6 +247,7 @@ export function init(ctx) {
     const t1 = timeOf(b.start), t2 = timeOf(b.end);
     const sameDay = (b.end || "").slice(0, 10) === dateOf(b);
     const when = [t1 && (t2 && sameDay ? `${t1} → ${t2}` : t1), !sameDay && b.end ? `until ${niceDate(b.end.slice(0, 10))}${t2 ? " " + t2 : ""}` : ""].filter(Boolean).join(" ");
+    const local = ctx.local?.bookingWhen(b); // local.js: each time in the zone of its place, flights with their length
     const route = b.from || b.to ? [b.from, b.to].filter(Boolean).join(" → ") : "";
     const conv = inTrip(b);
     const stayOffer = b.kind === "hotel" && nightsOf(b).length && nightsOf(b).some((i) => !S.trip.days[i].base);
@@ -255,7 +256,7 @@ export function init(ctx) {
       <div class="bk-title">${esc(b.title || k.label)}</div>
       <button class="btn-s" data-action="bkEdit" data-id="${esc(b.id)}" aria-label="Edit booking"><svg class=i aria-hidden=true><use href=icons.svg#more /></svg></button>
       <div class="bk-meta">
-        ${when ? `<span>${esc(when)}</span>` : ""}${route ? `<span>${esc(route)}</span>` : ""}
+        ${local || when ? `<span>${local || esc(when)}</span>` : ""}${route ? `<span>${esc(route)}</span>` : ""}
         ${b.ref ? `<button class="bk-ref" data-action="bkCopy" data-id="${esc(b.id)}" title="Tap to copy">${esc(b.ref)}</button>` : ""}
         ${b.address ? `<a href="${esc(mapLink(b.address))}" target="_blank" rel="noopener"><svg class=i aria-hidden=true><use href=icons.svg#pin /></svg> ${esc(b.address)}</a>` : ""}
         ${Number(b.cost) ? `<span>${esc(b.currency || cur())} ${Number(b.cost).toLocaleString()}</span>` : ""}

@@ -70,30 +70,32 @@ try {
   /* ---- 1. spend double tap */
   console.log("spend double tap");
   await tabClick(A, "budget");
-  await A.waitForSelector("#kit-spend");
-  await A.click("[data-action=kSpendForm]");
-  await A.fill("#kSpAmt", "50");
-  await A.fill("#kSpLabel", "Dinner");
+  await A.waitForSelector(".budget .bd-add");
+  await A.click("[data-action=bdAdd]");
+  await A.fill("[name=amount]", "50");
+  await A.fill("[name=label]", "Dinner");
   rate.delay = 700;
-  await A.evaluate(() => { const b = document.querySelector("[data-action=kSpendAdd]"); b.click(); b.click(); });
+  await A.evaluate(() => { const b = document.querySelector("#modalForm button[value=ok]"); b.click(); b.click(); });
   await A.waitForTimeout(1800);
   rate.delay = 0;
-  let n = await A.evaluate(() => window.__tripCtx.S.trip.spends.length);
-  ok(n === 1, "double tap saves one spend (got " + n + ")");
-  ok((await A.inputValue("#kSpAmt")) === "", "amount field cleared");
+  let n = await A.evaluate(() => window.__tripCtx.S.trip.extras.length);
+  ok(n === 1, "double tap saves one expense (got " + n + ")");
 
-  /* ---- 3. sanity: spends */
+  /* ---- 3. sanity: expenses */
   console.log("sanity checks");
-  await A.fill("#kSpAmt", "0.001");
-  await A.click("[data-action=kSpendAdd]");
+  await A.click("[data-action=bdAdd]");
+  await A.evaluate(() => document.querySelector("[name=amount]").removeAttribute("max"));
+  await A.fill("[name=amount]", "0.001");
+  await A.click("#modalForm button[value=ok]");
   await A.waitForTimeout(200);
-  n = await A.evaluate(() => window.__tripCtx.S.trip.spends.length);
-  ok(n === 1 && /too small/.test(await toasts(A)), "spend below 0.01 refused with a toast");
-  await A.fill("#kSpAmt", "2000000000");
-  await A.click("[data-action=kSpendAdd]");
+  n = await A.evaluate(() => window.__tripCtx.S.trip.extras.length);
+  ok(n === 1 && /too small/.test(await toasts(A)), "expense below 0.01 refused with a toast");
+  await A.fill("[name=amount]", "2000000000");
+  await A.click("#modalForm button[value=ok]");
   await A.waitForTimeout(200);
-  n = await A.evaluate(() => window.__tripCtx.S.trip.spends.length);
-  ok(n === 1 && /too big/.test(await toasts(A)), "spend above 1e9 refused with a toast");
+  n = await A.evaluate(() => window.__tripCtx.S.trip.extras.length);
+  ok(n === 1 && /too big/.test(await toasts(A)), "expense above 1e9 refused with a toast");
+  await A.click("#modalForm button[data-close]");
 
   /* ---- bookings: validation */
   await tabClick(A, "docs");
@@ -129,7 +131,7 @@ try {
   await A.evaluate(() => window.dispatchEvent(new Event("online")));
   await A.waitForFunction(() => !document.querySelector("#bkNotCounted"), null, { timeout: 6000 });
   const tot = await A.evaluate(() => window.__tripCtx.costs().total);
-  ok(tot === 10500, "once the rate arrives the booking counts: 100 GBP x 105 = 10,500 (got " + tot + ")");
+  ok(tot === 10550, "once the rate arrives the booking counts: 100 GBP x 105 = 10,500, plus the 50 expense (got " + tot + ")");
 
   /* ---- 5. Smart does not count rest blocks */
   console.log("smart rest blocks");

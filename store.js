@@ -68,6 +68,7 @@ async function firebaseStore(config) {
   let driveTok = {};
   const store = {
     mode: "firebase",
+    pendingCount: () => pending, // writes made here that the server has not confirmed yet (offline edits wait here)
     onSync(cb) {
       syncCbs.add(cb);
       cb(syncState());
@@ -297,6 +298,7 @@ function demoStore() {
 
   return {
     mode: "demo",
+    pendingCount: () => 0,
     onSync(cb) {
       cb("saved");
       return () => {};

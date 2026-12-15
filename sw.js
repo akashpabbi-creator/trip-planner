@@ -1,7 +1,7 @@
 // Minimal service worker: makes the app installable (needed for "Share to Trips" on Android)
 // and keeps the app shell available offline. Data sync is handled by Firestore itself.
 // Bump CACHE on every release: a changed sw.js is what makes open apps show the "New version" refresh notice.
-const CACHE = "trips-shell-v60";
+const CACHE = "trips-shell-v61";
 // Firebase SDK and fonts live on other origins; versioned URLs, so cache-first is safe. Kept across shell bumps.
 const CDN = "trips-cdn-v1";
 const FBJS = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/10.12.2/" + f);
@@ -17,11 +17,12 @@ async function cdnFetch(request) {
   if (hit) { if (request.url.startsWith("https://fonts.googleapis.com/")) net.catch(() => {}); return hit; }
   return net;
 }
-const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "ai.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "bridge.js", "bookings.js", "paste.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js", "docs.js"];
+const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "ai.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "bridge.js", "bookings.js", "paste.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js", "docs.js", "local.js", "budget.js", "offline.js"];
 // Android "Share" to the installed app arrives as a POST (multipart: images + title/text/url). Images wait in
 // Cache "share-inbox" until the app reads them (capture.js); text and links ride along in the redirect URL.
 const INBOX = "share-inbox";
 const DOC_INBOX = "share-docs"; // shared PDFs wait here until docs.js asks which booking they belong to
+const PICS = "trips-pics-v1"; // cover and idea pictures kept for offline (offline.js fills it; served back when there is no signal)
 const DOCS = "trips-docs-v1"; // documents kept on this phone (docs.js): never cleared by a shell update
 async function takeShare(form, cache) {
   const images = form.getAll("images").filter((f) => f && typeof f === "object" && String(f.type).startsWith("image/")).slice(0, 8);
@@ -59,12 +60,15 @@ self.addEventListener("install", (e) =>
   )
 );
 self.addEventListener("activate", (e) =>
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== PICS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method === "POST" && url.href === new URL("./", self.registration.scope).href) return e.respondWith(handleShare(e.request));
   if (e.request.method === "GET" && CDN_HOSTS.some((h) => url.href.startsWith(h))) return e.respondWith(cdnFetch(e.request));
+  // Pictures from other sites (covers, ideas, map tiles): network first, and the saved copy when offline.
+  if (e.request.method === "GET" && url.origin !== location.origin && e.request.destination === "image")
+    return e.respondWith(fetch(e.request).catch(() => caches.open(PICS).then((c) => c.match(e.request.url)).then((r) => r || Response.error())));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   // Network first so updates show up straight away; fall back to the cached shell when offline.
   e.respondWith(
