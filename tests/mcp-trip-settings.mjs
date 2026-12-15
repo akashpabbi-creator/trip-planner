@@ -19,7 +19,7 @@ if (!process.env.MCP_CHILD) {
   process.exit(r.status ?? 1);
 }
 
-const PORT = 8799, MOCK_PORT = 8798, W = `http://127.0.0.1:${PORT}`, ORIGIN = "http://localhost:9999";
+const PORT = 8793, MOCK_PORT = 8792, W = `http://127.0.0.1:${PORT}`, ORIGIN = "http://localhost:9999";
 const FS = "http://127.0.0.1:8080/v1/projects/demo-trips/databases/(default)/documents";
 let fails = 0;
 const ok = (c, m) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + m); };
@@ -185,7 +185,6 @@ ok(urls[0] === "https://upload.wikimedia.org/a.jpg" && urls[1] === "https://uplo
 ok(urls.some((u) => u.endsWith("/img/1.jpg")) && urls.some((u) => u.endsWith("/img/4.jpg")) && !urls.some((u) => u.endsWith("/img/2.jpg")) && !urls.some((u) => u.endsWith("/img/3.jpg")), "Commons photos are filtered like the app (flag and portrait photos are dropped)");
 const co = sc.v.choices.find((x) => x.url.endsWith("/img/1.jpg"));
 ok(co?.credit === "Diego Delso" && co.licence === "CC BY-SA 4.0" && co.source === "Wikimedia Commons" && sc.v.choices.some((x) => x.source === "Openverse" && x.licence === "CC BY 2.0"), "each has credit and licence (Commons and Openverse)");
-if (!urls.some((u) => u.endsWith("/img/1.jpg"))) console.log("    debug choices:", JSON.stringify(sc.v).slice(0, 500), hits.slice(-6));
 const base = `http://127.0.0.1:${MOCK_PORT}`;
 const bad1 = await tool(T, "set_cover", { trip: "Rome", url: base + "/img/page.html" });
 if (!/isn't an image/.test(String(bad1.v))) console.log("    debug bad1:", JSON.stringify(bad1.v).slice(0, 300));
