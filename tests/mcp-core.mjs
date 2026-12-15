@@ -261,7 +261,7 @@ const pd = await tool(T, "plan_day", { trip: H, day: 1, stops: [
 ] });
 ok(!pd.isError && pd.v.onDay.length === 6, "plan_day puts six stops on day 1 directly: " + (pd.isError ? pd.v : ""));
 const w = (pd.v.warnings || []).join(" | ");
-ok(/Mango Tree” isn't checked for vegetarian/.test(w) && /no rest block/.test(w) && /5 sights is too many/.test(w), "warnings: unchecked veg, no rest block, too many sights");
+ok(!/Mango Tree/.test(w) && /no rest block/.test(w) && /5 sights is too many/.test(w), "warnings: no rest block, too many sights; an unchecked restaurant is NOT a warning any more");
 const d1h = await tool(T, "get_day", { trip: H, day: 1 });
 ok(d1h.v.schedule.map((s) => s.title).join() === "Virupaksha Temple,Mango Tree,Vittala Temple,Hampi Bazaar,Lotus Mahal,Elephant Stables" && d1h.v.schedule[0].fixedTime === "08:00" && d1h.v.schedule[0].addedBy === "Alice", "stops are on the day in order, with the fixed time");
 const rawv = (await fsReq("GET", "/trips/T4/items/" + pd.v.onDay.length)).s; // (no such id; just exercising rules)

@@ -1,7 +1,7 @@
 // Job 3: full control of a trip. Every tool applies directly, writes one activity entry named after the client
 // (Claude / Gemini) with an undo recipe (see undo.js), and answers with `warnings` for the days it touched so the
 // assistant can tell the user about vegetarian, rest and pace problems instead of hiding them.
-import { matchTrip, dayDate, onDay, stop, memberNameOf } from "./view.js";
+import { matchTrip, dayDate, onDay, stop, memberNameOf, ideasOf, isBackup, backupsOf } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
 
@@ -47,8 +47,8 @@ export function dayWarnings(trip, items, i) {
   const label = `Day ${i + 1}`;
   for (const it of list) {
     if (it.category !== "food" || it.rest) continue;
+    // Only a confirmed "no" is flagged (strip-back): an unchecked place stays quiet, like in the app.
     if (it.veg === "no") out.push(`${label}: “${it.title}” has no vegetarian, vegan or egg options. Tell Akash and offer a swap.`);
-    else if (!it.veg || it.veg === "unknown") out.push(`${label}: “${it.title}” isn't checked for vegetarian, vegan or egg options yet. Check it, or flag it to Akash.`);
   }
   if (list.length >= 3 && !list.some((it) => it.rest)) out.push(`${label}: no rest block. They want one every day (about 14:00 on hot days, before dinner when sunset is early, otherwise mid-afternoon).`);
   const sights = list.filter((it) => !it.rest && SIGHTY.has(it.category)).length;
@@ -71,12 +71,26 @@ export function setOrder(b, c, trip, items, dayId, ids, ops) {
     const it = items.find((x) => x.id === id);
     const order = dayId ? k : 0;
     if ((it.dayId || null) === dayId && (it.order || 0) === order) return;
+    if (!dayId && it.dayId) detachBackups(b, c, trip, items, it.id, ops); // a main stop leaving the plan releases its backups to Ideas
     const before = { dayId: it.dayId || null, order: it.order || 0 };
     const after = { dayId, order };
     b.patch(`trips/${trip.id}/items/${id}`, { ...after, ...stamp(c) });
     ops.push({ op: "patchItem", id, before, after });
     Object.assign(it, after);
   });
+}
+// Same as the app's backups.js detachBackups: the backups of a stop that leaves the plan go to Ideas (backupFor cleared). Undo relinks them.
+export function detachBackups(b, c, trip, items, mainId, ops) {
+  let n = 0;
+  for (const x of backupsOf(items, mainId)) if (patchItem(b, c, trip, x, { backupFor: null }, ops)) n++;
+  return n;
+}
+// A backup stop or a stop of a backup day is never an Idea: tools that move places around refuse it and say which tool to use.
+export function refuseBackup(trip, items, it) {
+  if (!isBackup(trip, items, it)) return;
+  throw new Error(it.backupFor
+    ? `“${it.title}” is saved as a backup. Use swap_backup to make it the plan, or remove_backup to send it back to Ideas first.`
+    : `“${it.title}” is a stop of a backup day. Use swap_day to bring that day in, or remove_backup_day to send its stops back to Ideas.`);
 }
 export function patchItem(b, c, trip, it, changes, ops) {
   const before = {}, after = {};
@@ -103,7 +117,7 @@ const load = async (a, c) => {
   return { trip, items: await c.fs.items(trip.id) };
 };
 export const dayTag = (trip, i) => (i < 0 ? "Ideas" : `day ${i + 1}${trip.days[i].title ? ` (${trip.days[i].title})` : ""}`);
-const withWarn = (r, w) => (w.length ? { ...r, warnings: w } : r);
+export const withWarn = (r, w) => (w.length ? { ...r, warnings: w } : r);
 
 // Trip-level list helper (bookings, extras, checklist, tripNotes): fn mutates a copy and returns what to log and undo.
 async function editList(c, trip, field, fn) {
@@ -115,7 +129,7 @@ async function editList(c, trip, field, fn) {
   });
   return res;
 }
-async function editFields(c, trip, patchFn) {
+export async function editFields(c, trip, patchFn) {
   let res;
   await c.fs.txTrip(trip.id, (cur) => {
     res = patchFn(cur);
@@ -164,7 +178,7 @@ const STOP_PROPS = {
 export const CONTROL = [
   {
     name: "plan_day",
-    description: "Put stops on a day. Each stop is either a place already saved (Ideas or another day; it is moved) or a new place (created). Use it to fill a day, add one stop, or rebuild a day with replace true (the old stops go back to Ideas, nothing is deleted). It applies at once and is logged with Undo. Follow the rules: every restaurant needs vegetarian, vegan or egg options (set veg yes/some/no, or unknown if unchecked), 3 sights a day (4 on cool days), one rest block (rest true) at 14:00 on hot days, before dinner when sunset is early, else mid-afternoon. The answer lists `warnings` for the day; tell the user about every one. Only fill days the user asked you to fill.",
+    description: "Put stops on a day. Each stop is either a place already saved (Ideas or another day; it is moved) or a new place (created). Use it to fill a day, add one stop, or rebuild a day with replace true (the old stops go back to Ideas, nothing is deleted). It applies at once and is logged with Undo. Follow the rules: every restaurant should have vegetarian, vegan or egg options (set veg yes/some, or no when it has none; unchecked is fine and not a warning, but a confirmed no is), 3 sights a day (4 on cool days), one rest block (rest true) at 14:00 on hot days, before dinner when sunset is early, else mid-afternoon. The answer lists `warnings` for the day; tell the user about every one. Only fill days the user asked you to fill.",
     inputSchema: { type: "object", properties: { trip: TRIP, day: { type: ["integer", "string"], description: "Day number from 1." }, replace: { type: "boolean" },
       stops: { type: "array", minItems: 1, maxItems: MAX_STOPS, items: { type: "object", properties: STOP_PROPS } } }, required: ["day", "stops"] },
     async run(a, c) {
@@ -183,7 +197,9 @@ export const CONTROL = [
       for (const s of stops) {
         let it;
         const ref = s.item || (s.rest ? "" : s.title);
-        const pool = items.filter((x) => !ref ? false : x.id === String(ref) || sameTitle(x.title, ref));
+        const pool0 = items.filter((x) => !ref ? false : x.id === String(ref) || sameTitle(x.title, ref));
+        const pool = pool0.filter((x) => !isBackup(trip, items, x));
+        if (!pool.length && pool0.length) refuseBackup(trip, items, pool0[0]);
         if (s.item && !pool.length) throw new Error(`No place matches "${s.item}" to move. Use search_items, or leave item out to create it.`);
         if (pool.length) {
           it = pool[0];
@@ -224,6 +240,7 @@ export const CONTROL = [
     async run(a, c) {
       const { trip, items } = await load(a, c);
       const it = findItem(items, a.item, trip);
+      refuseBackup(trip, items, it);
       const from = onDay(trip, it), to = dayIndex(trip, a.day, true);
       const b = c.fs.batch(), ops = [];
       const dayId = to >= 0 ? trip.days[to].id : null;
@@ -279,6 +296,7 @@ export const CONTROL = [
       const { id, ...data } = it;
       const day = onDay(trip, it);
       const b = c.fs.batch(), ops = [{ op: "restoreItem", id, data }];
+      detachBackups(b, c, trip, items, id, ops); // its backups go to Ideas
       b.remove(`trips/${trip.id}/items/${id}`);
       const rest = dayItemsOf(items, it.dayId || "∅").filter((x) => x.id !== id);
       items.splice(items.indexOf(it), 1);
@@ -511,14 +529,14 @@ export const CONTROL = [
   },
   {
     name: "check_plan",
-    description: "Check the whole trip against their rules without changing anything: vegetarian, vegan or egg options for every restaurant, a rest block each day, no more than 3 to 4 sights a day, a market visit, empty days. Run it after you change a plan and tell the user about each warning.",
+    description: "Check the whole trip against their rules without changing anything: restaurants confirmed to have no vegetarian, vegan or egg options (unchecked ones are not a warning), a rest block each day, no more than 3 to 4 sights a day, a market visit, empty days. Run it after you change a plan and tell the user about each warning.",
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     inputSchema: { type: "object", properties: { trip: TRIP } },
     async run(a, c) {
       const { trip, items } = await load(a, c);
       const empty = trip.days.map((d, i) => (items.some((x) => x.dayId === d.id) ? 0 : i + 1)).filter(Boolean);
       const warnings = tripWarnings(trip, items);
-      return { trip: trip.name, days: trip.days.length, emptyDays: empty, ideas: items.filter((i) => onDay(trip, i) < 0).length, warnings, ok: !warnings.length };
+      return { trip: trip.name, days: trip.days.length, emptyDays: empty, ideas: ideasOf(trip, items).length, warnings, ok: !warnings.length };
     },
   },
 ].map((t) => ({ annotations: writes, ...t }));

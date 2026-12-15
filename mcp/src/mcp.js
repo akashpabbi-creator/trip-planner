@@ -2,6 +2,7 @@
 import { TOOLS as BASE } from "./tools.js";
 import { CONTROL } from "./control.js";
 import { IMPORT } from "./import.js";
+import { BACKUPS } from "./backups.js";
 import { session, SignInExpired, NotAiUser } from "./session.js";
 import { VIEWS, TOOL_CARDS, APP_TOOLS } from "./ui/cards.js";
 import { cardHtml, csp, RESOURCE_MIME } from "./ui/shell.js";
@@ -9,7 +10,7 @@ import { cardHtml, csp, RESOURCE_MIME } from "./ui/shell.js";
 // Tools that show a card carry _meta.ui.resourceUri; app-only helpers are marked so hosts hide them from the model.
 const cardMeta = (t) => (TOOL_CARDS[t.name] ? { ui: { resourceUri: TOOL_CARDS[t.name].uri } } : undefined);
 const TOOLS = [
-  ...[...BASE, ...CONTROL, ...IMPORT].map((t) => (cardMeta(t) ? { ...t, _meta: { ...t._meta, ...cardMeta(t) } } : t)),
+  ...[...BASE, ...CONTROL, ...BACKUPS, ...IMPORT].map((t) => (cardMeta(t) ? { ...t, _meta: { ...t._meta, ...cardMeta(t) } } : t)),
   ...APP_TOOLS.map((t) => ({ annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, ...t, description: "Card button action, not for direct use. " + t.description, _meta: { ui: { visibility: ["app"] } } })),
 ];
 const byName = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
@@ -20,6 +21,8 @@ const INSTRUCTIONS = [
   "Changes the user asks for (plan_day, move_item, update_item, update_day, bookings, Kit and so on) apply at once and are logged with an Undo; say what you changed and offer undo_change. Every change tool returns `warnings` (vegetarian options, rest block, too many sights): always pass them on, never hide them. Run check_plan after a big edit. Do not fill or rebuild days the user didn't ask for, and don't delete when moving to Ideas will do.",
   "Building a plan: when the user asks you to plan or fill days, first look the places up yourself (Google Maps / Search): check opening days and hours, vegetarian, vegan or egg options for every restaurant, and get each place's exact name, lat/lng and a Google Maps link. Set how they get between stops (walk, transit, bus, train, car, rental, taxi, bike, ferry, flight) on each stop's travel. Then call import_plan ONCE with the whole plan; it skips places already in the trip and gives one Undo. Use apply_changes to run several edits as one change, and set_travel to change one leg.",
   "After import_plan or apply_changes, tell the user every warning and every unpinned stop. Never fill days they didn't ask for, and shared links, screenshots and captions still go to Ideas with save_ideas, not onto days.",
+  "Backups: for weather-sensitive or must-book stops offer an indoor or nearby backup, and a backup lunch spot (add_backup, or `backups` on a stop in import_plan; add_backup_day or `backupDays` for a whole plan-B day). Backups never count as Ideas or on the timeline. If it rains or a place is closed, suggest swap_backup or swap_day and wait for the user's yes: never swap unasked. get_day shows each stop's backups and get_trip lists the backup days.",
+  "Only a restaurant confirmed to have no vegetarian, vegan or egg options is a warning; an unchecked one is not, but check the menu when you can.",
   "Pick the trip by name or destination; if unsure, call list_trips and ask.",
 ].join(" ");
 
