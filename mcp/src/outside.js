@@ -68,7 +68,7 @@ async function commons(env, q) {
 async function openverse(env, q) {
   const j = await getJson(`${env?.OPENVERSE_URL || "https://api.openverse.org/v1/images/"}?aspect_ratio=wide&size=large&mature=false&page_size=20&q=${encodeURIComponent(q)}`);
   return (j.results || [])
-    .map((x) => { const ok = (u) => /^https:/i.test(u || "") || (env?.ALLOW_INSECURE_URLS === "1" && /^http:/i.test(u || "")); return { x, url: ok(x.url) ? x.url : ok(x.thumbnail) ? x.thumbnail : "" }; })
+    .map((x) => { const ok = (u) => /^https:/i.test(u || "") || (String(env?.ALLOW_INSECURE_URLS) === "1" && /^http:/i.test(u || "")); return { x, url: ok(x.url) ? x.url : ok(x.thumbnail) ? x.thumbnail : "" }; })
     .filter(({ x, url }) => url && !(x.width > 0 && x.height > 0 && (x.height > x.width * 1.05 || x.width < 1000)) && goodCover(url, x.width, x.height) && goodCover(x.title || "x"))
     .map(({ x, url }) => ({ url, source: "Openverse", page: x.foreign_landing_url || undefined, caption: String(x.title || "").replace(/\s+/g, " ").trim().slice(0, 80), credit: x.creator || undefined,
       licence: x.license ? `CC ${String(x.license).toUpperCase()}${x.license_version ? " " + x.license_version : ""}` : undefined }));
@@ -79,7 +79,7 @@ export async function coverChoices(env, trip) {
   const p = trip.place || {};
   const seen = new Set();
   const out = [];
-  const add = (c) => { if (c.url && (/^https:\/\//i.test(c.url) || env?.ALLOW_INSECURE_URLS === "1") && goodCover(c.url) && !seen.has(c.url)) { seen.add(c.url); out.push(c); } };
+  const add = (c) => { if (c.url && (/^https:\/\//i.test(c.url) || String(env?.ALLOW_INSECURE_URLS) === "1") && goodCover(c.url) && !seen.has(c.url)) { seen.add(c.url); out.push(c); } };
   (p.covers || []).forEach((u, i) => add({ url: u, source: "the app's own pick", caption: p.coverCaptions?.[i] || undefined, credit: p.coverCredits?.[i] || undefined }));
   const own = out.length;
   const q = String(trip.destination || trip.name || "").split(",")[0].trim();
@@ -94,7 +94,7 @@ export async function coverChoices(env, trip) {
 export async function checkImage(env, url) {
   const u = new URL(url);
   const local = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0|\[)/.test(u.hostname) || u.hostname.endsWith(".local") || u.hostname.endsWith(".internal");
-  if (!(env?.ALLOW_INSECURE_URLS === "1") && (u.protocol !== "https:" || local)) throw new Error("Use a public https:// image link.");
+  if (!(String(env?.ALLOW_INSECURE_URLS) === "1") && (u.protocol !== "https:" || local)) throw new Error("Use a public https:// image link.");
   const tryIt = async (method, headers) => {
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), 7000);

@@ -127,7 +127,7 @@ const setCover = {
     else {
       const url = str(a.url, 2000);
       if (!url) throw new Error("Give the image url (or clear true).");
-      if (!/^https:\/\//i.test(url) && c.env?.ALLOW_INSECURE_URLS !== "1") throw new Error("Use an https:// image link.");
+      if (!/^https:\/\//i.test(url) && String(c.env?.ALLOW_INSECURE_URLS) !== "1") throw new Error("Use an https:// image link.");
       const own = (trip.place?.covers || []).indexOf(url);
       if (own >= 0) want = { coverPick: url, coverIdx: own, coverUrl: "" }; // one of the app's own picks: written the way the app writes its picker
       else { await checkImage(c.env, url); want = { coverUrl: url }; }

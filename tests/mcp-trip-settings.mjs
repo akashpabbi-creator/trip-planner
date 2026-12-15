@@ -185,8 +185,10 @@ ok(urls[0] === "https://upload.wikimedia.org/a.jpg" && urls[1] === "https://uplo
 ok(urls.some((u) => u.endsWith("/img/1.jpg")) && urls.some((u) => u.endsWith("/img/4.jpg")) && !urls.some((u) => u.endsWith("/img/2.jpg")) && !urls.some((u) => u.endsWith("/img/3.jpg")), "Commons photos are filtered like the app (flag and portrait photos are dropped)");
 const co = sc.v.choices.find((x) => x.url.endsWith("/img/1.jpg"));
 ok(co?.credit === "Diego Delso" && co.licence === "CC BY-SA 4.0" && co.source === "Wikimedia Commons" && sc.v.choices.some((x) => x.source === "Openverse" && x.licence === "CC BY 2.0"), "each has credit and licence (Commons and Openverse)");
+if (!urls.some((u) => u.endsWith("/img/1.jpg"))) console.log("    debug choices:", JSON.stringify(sc.v).slice(0, 500), hits.slice(-6));
 const base = `http://127.0.0.1:${MOCK_PORT}`;
 const bad1 = await tool(T, "set_cover", { trip: "Rome", url: base + "/img/page.html" });
+if (!/isn't an image/.test(String(bad1.v))) console.log("    debug bad1:", JSON.stringify(bad1.v).slice(0, 300));
 ok(bad1.isError && /isn't an image/.test(String(bad1.v)) && (await docOf("/trips/R1")).coverUrl == null, "a link that is a web page is rejected and nothing is written");
 ok((await tool(T, "set_cover", { trip: "Rome", url: base + "/img/logo.svg" })).isError, "an SVG is rejected");
 ok((await tool(T, "set_cover", { trip: "Rome", url: base + "/nothing" })).isError, "a link that 404s is rejected");
@@ -194,7 +196,7 @@ const good = await tool(T, "set_cover", { trip: "Rome", url: base + "/img/1.jpg"
 ok(!good.isError && (await docOf("/trips/R1")).coverUrl === base + "/img/1.jpg" && !good.v.warnings, "a real image is set as trip.coverUrl");
 ok((await tool(T, "set_cover", { trip: "Rome", url: base + "/img/nohead.jpg" })).isError === false, "a host that refuses HEAD is checked with a ranged GET");
 await tool(T, "undo_change", { trip: "Rome" });
-await tool(T, "undo_change", { trip: "Rome", entry: good.v.undoWith.entry });
+await tool(T, "undo_change", { trip: "Rome", entry: good.v.undoWith?.entry });
 const own = await tool(T, "set_cover", { trip: "Rome", url: "https://upload.wikimedia.org/b.jpg", credit: "app pick" });
 const d1 = await docOf("/trips/R1");
 ok(d1.coverPick === "https://upload.wikimedia.org/b.jpg" && d1.coverIdx === 1 && d1.coverUrl === "", "one of the app's own picks is written the way the app's picker writes it (coverPick, coverIdx, coverUrl empty)");
