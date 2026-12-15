@@ -26,6 +26,7 @@ import * as askMod from "./ask.js";
 import * as homeMod from "./home.js";
 import * as ideasMod from "./ideas.js";
 import * as backupsMod from "./backups.js";
+import * as todayMod from "./today.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
@@ -684,7 +685,7 @@ function card(it, opts = {}) {
   const src = sourceOf(it.url || "");
   const badge = { instagram: "Instagram", facebook: "Facebook", maps: "Maps", youtube: "YouTube", tiktok: "TikTok" }[src] || "";
   if (opts.inDay && !opts.full) { // on the Plan: a quiet row; the stop sheet (stops.js) holds every action
-    return `<article class="card stop-row ${S.flash.has(it.id) ? "flash" : ""} ${it.mustDo ? "must" : ""} ${it.rest ? "rest" : ""}" data-id="${it.id}" data-action="openStop" role="button" tabindex="0" aria-label="Open ${esc(it.title || "stop")}">
+    return `<article class="card stop-row ${S.flash.has(it.id) ? "flash" : ""} ${it.mustDo ? "must" : ""} ${it.rest ? "rest" : ""} ${it.done ? "done" : ""}" data-id="${it.id}" data-action="openStop" role="button" tabindex="0" aria-label="Open ${esc(it.title || "stop")}">
       <div class="c-body">
         <div class="c-top">
           <span class="c-title">${esc(it.title || "Untitled")}</span>
@@ -699,6 +700,7 @@ function card(it, opts = {}) {
           ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}
         </div>
       </div>
+      ${opts.today ? `<button type="button" class="sr-tick" data-action="todayTick" data-id="${it.id}" role="checkbox" aria-checked="${!!it.done}" aria-label="${it.done ? "Done: " : "Tick off "}${esc(it.title || "stop")}"><span class="ring">${ic("check")}</span></button>` : ""}
       <span class="sr-go" aria-hidden="true">${ic("arrow-right")}</span>
     </article>`;
   }
@@ -794,7 +796,7 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
-        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash })}</div>`).join("")}</div>` : `${emptyDayHtml(d, canFill, fillBtns)}`}
+        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d, canFill, fillBtns)}`}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
         <div class="day-add"><button class="btn-s" data-action="addStop" data-id="${d.id}">${ic("plus")} Add a stop</button></div>
         <div class="day-foot">${slot("dayFoot", d, i)}</div>
@@ -2715,7 +2717,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

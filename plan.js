@@ -35,7 +35,7 @@ export function stripHtml(h) {
     const dt = h.dayDate(i);
     const st = dayStatus(h, i);
     const on = !S.planAll && i === act;
-    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(d.base || "")}</span>${h.wxShort ? h.wxShort(i) : ""}<i class="sdot" aria-hidden="true"></i></button>`;
+    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${i === ti ? "Today" : dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(d.base || "")}</span>${h.wxShort ? h.wxShort(i) : ""}<i class="sdot" aria-hidden="true"></i></button>`;
   }).join("")}</nav>`;
 }
 
@@ -67,7 +67,7 @@ export function overviewHtml(h) {
 
 // Google Maps directions for the whole day, in order: first stop is the start, last is the end, up to 9 in between (the URL limit).
 export function dayMapsUrl(h, dayId) {
-  const pts = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest).map((it) => {
+  const pts = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest && !it.done).map((it) => {
     if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) return `${it.lat},${it.lng}`;
     const q = [it.location || it.title, h.S.trip.destination].filter(Boolean).join(", ");
     return q;

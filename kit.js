@@ -1,20 +1,12 @@
-import { wxIcon } from "./icons.js";
-// kit: Exports (day route link, .kml), Today card, Packing + To-dos, simple expenses.
+// kit: Exports (day route link, .kml), Packing + To-dos, simple expenses.
 // Other modules add their sections to the Kit tab through the "kit" slot (shown first); "kitTop" sits above even those.
 let ctx, S;
-const q = new URLSearchParams(typeof location !== "undefined" ? location.search : ""); // guarded so tests can import this file in Node
-const NOW_OVERRIDE = (q.get("now") || "").match(/^\d{1,2}:\d{2}$/)?.[0] || ""; // test override: ?now=HH:MM
 const TRANSIT = new Set(["transit", "bus", "train", "ferry"]);
 const drafts = {}; // typed-but-unsent input values, kept across re-renders
 const ui = { spendForm: false };
 let lastCur = "";
 
 const CSS = `
-.today-card { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 14px; }
-.today-card .tc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.today-card .tc-next { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.today-card .tc-t { font-size: 18px; font-weight: 600; }
-.today-card .tc-line { margin-top: 4px; font-size: 14px; }
 .k-sec .k-list { list-style: none; margin: 0; padding: 0; }
 .k-row { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
 .k-row label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
@@ -41,7 +33,6 @@ export function init(c) {
   document.head.append(Object.assign(document.createElement("style"), { id: "css-kit", textContent: CSS }));
 
   ctx.tab({ id: "kit", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Kit", order: 50, view: viewKit });
-  ctx.slot("planToday", todayCard);
   ctx.slot("dayHead", routeLink);
   ctx.slot("itinActions", exportButtons);
   ctx.slot("budget", spendSection);
@@ -68,11 +59,6 @@ export function init(c) {
 /* ------------------------------------------------------------------ helpers */
 const trip = () => S.trip;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const nowMin = () => {
-  if (NOW_OVERRIDE) return ctx.toMin(NOW_OVERRIDE);
-  const d = new Date();
-  return d.getHours() * 60 + d.getMinutes();
-};
 const slug = () => (trip().name || "trip").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "trip";
 const members = () => trip().members || [];
 function restoreDrafts() {
@@ -122,41 +108,9 @@ export function routeUrl(stops) {
   return u + `&travelmode=${routeMode(stops)}`;
 }
 function routeLink(day) {
-  const stops = ctx.schedule(day.id).map((s) => s.it);
+  const stops = ctx.schedule(day.id).map((s) => s.it).filter((it) => !it.done);
   if (stops.length < 2) return "";
   return `<a class="btn-s k-route" href="${ctx.esc(routeUrl(stops))}" target="_blank" rel="noopener" title="The whole day as one route in Google Maps">Route</a>`;
-}
-
-/* ---------------------------------------------------------------- Today card */
-function todayCard() {
-  const i = ctx.today();
-  if (i < 0) return "";
-  const t = trip(), day = t.days[i], date = ctx.dayDate(i);
-  const sch = ctx.schedule(day.id);
-  const now = nowMin();
-  const E = ctx.esc;
-  const nextK = sch.findIndex((s) => s.start > now);
-  const cur = sch.find((s) => s.start <= now && s.end > now);
-  const next = nextK >= 0 ? sch[nextK] : null;
-  const then = nextK >= 0 ? sch[nextK + 1] : null;
-  const w = t.weather?.days?.[i];
-  const wx = w && Number.isFinite(w.max) ? `<span class="small">${wxIcon(w.icon)} ${w.max}°/${w.min}°${w.rainPct >= 40 ? ` · ${w.rainPct}% rain` : ""}</span>` : "";
-  const day8 = date ? ymd(date) : "";
-  const books = (t.bookings || []).filter((b) => day8 && String(b.start || "").slice(0, 10) === day8);
-  let leg = 0;
-  if (next) leg = nextK > 0 || next.it.travel?.fromPrevDay ? Number(next.it.travel?.minutes) || 0 : 0;
-  const m = next && ctx.MODES[next.it.travel?.mode];
-  return `<section class="today-card" id="todayCard">
-    <div class="tc-head"><b>Today · Day ${i + 1}</b><span class="muted small">${E(ctx.fmtDay(date))}</span>${wx}</div>
-    ${cur ? `<div class="tc-line">Now: <b>${E(cur.it.title)}</b> <span class="muted">until ${ctx.fromMin(cur.end)}</span></div>` : ""}
-    ${next
-      ? `<div class="tc-next"><div><div class="tc-t">${ctx.fromMin(next.start)} · ${E(next.it.title)}</div>
-          ${leg ? `<div class="tc-line">Leave by <b>${ctx.fromMin(next.start - leg)}</b> <span class="muted">· ${m ? m.icon + " " : ""}${ctx.dur(leg)}</span></div>` : ""}</div>
-          <a class="btn-s dir-link" href="${ctx.directionsUrl(next.it)}" target="_blank" rel="noopener">Directions</a></div>`
-      : `<div class="tc-line">${sch.length ? "That's everything planned for today." : "Nothing is planned for today yet."}</div>`}
-    ${then ? `<div class="tc-line muted">Then: ${ctx.fromMin(then.start)} · ${E(then.it.title)}</div>` : ""}
-    ${books.map((b) => `<div class="tc-line"><svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg> ${E(b.title)}${b.start.length > 10 ? ` · ${E(b.start.slice(11, 16))}` : ""}${b.ref ? ` · <b>${E(b.ref)}</b>` : ""}</div>`).join("")}
-  </section>`;
 }
 
 /* ----------------------------------------------------------------- Kit tab */
