@@ -1,5 +1,5 @@
 // Connector C3 render check: a trip made by create_trip, and settings, cover and Drive folder written the way tests/mcp-trip-settings.mjs asserts,
-// show up in the app's own screens. Run: node tests/connector-settings.mjs   (demo mode in a temp copy)
+// show up in the app's own screens. Run: node tests/zz-connector-settings.mjs   (demo mode in a temp copy)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
 import { mkdtempSync, writeFileSync } from "fs";

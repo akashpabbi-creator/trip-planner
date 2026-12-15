@@ -187,7 +187,6 @@ const co = sc.v.choices.find((x) => x.url.endsWith("/img/1.jpg"));
 ok(co?.credit === "Diego Delso" && co.licence === "CC BY-SA 4.0" && co.source === "Wikimedia Commons" && sc.v.choices.some((x) => x.source === "Openverse" && x.licence === "CC BY 2.0"), "each has credit and licence (Commons and Openverse)");
 const base = `http://127.0.0.1:${MOCK_PORT}`;
 const bad1 = await tool(T, "set_cover", { trip: "Rome", url: base + "/img/page.html" });
-if (!/isn't an image/.test(String(bad1.v))) console.log("    debug bad1:", JSON.stringify(bad1.v).slice(0, 300));
 ok(bad1.isError && /isn't an image/.test(String(bad1.v)) && (await docOf("/trips/R1")).coverUrl == null, "a link that is a web page is rejected and nothing is written");
 ok((await tool(T, "set_cover", { trip: "Rome", url: base + "/img/logo.svg" })).isError, "an SVG is rejected");
 ok((await tool(T, "set_cover", { trip: "Rome", url: base + "/nothing" })).isError, "a link that 404s is rejected");
