@@ -28,6 +28,9 @@ import * as ideasMod from "./ideas.js";
 import * as backupsMod from "./backups.js";
 import * as todayMod from "./today.js";
 import * as docsMod from "./docs.js";
+import * as localMod from "./local.js";
+import * as budgetMod from "./budget.js";
+import * as offlineMod from "./offline.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
@@ -671,7 +674,8 @@ const fmtShort = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(
 // One-tap Google Maps directions to a stop: its coordinates when known, else its place name near the destination.
 function directionsUrl(it) {
   const dest = Number.isFinite(it.lat) && Number.isFinite(it.lng) ? `${it.lat},${it.lng}` : decodeURIComponent(mapsQ(it.location || it.title || ""));
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+  // Offline, Google Maps can only route by car from its saved maps, so ask for that.
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}${navigator.onLine === false ? "&travelmode=driving" : ""}`;
 }
 // Who suggested a stop that came from a helper, not typed or shared by one of us.
 function suggestedFrom(it) {
@@ -835,28 +839,6 @@ function viewIdeas() {
     dest: S.trip.destination,
     topPicks: topPicksBody,
   });
-}
-
-function viewBudget() {
-  const c = costs();
-  const t = S.trip;
-  const budget = Number(t.budget) || 0;
-  const perPerson = t.members.length ? c.total / t.members.length : c.total;
-  return `<div class="budget">
-    <div class="b-summary">
-      <div><div class="muted small">Budget</div><div class="big-n">${budget ? money(budget) : "—"}</div></div>
-      <div><div class="muted small">Planned</div><div class="big-n">${money(c.total)}</div></div>
-      <div><div class="muted small">${budget && c.total > budget ? "Over by" : "Left"}</div><div class="big-n ${budget && c.total > budget ? "bad" : "good"}">${budget ? money(Math.abs(budget - c.total)) : "—"}</div></div>
-      <div><div class="muted small">Per person</div><div class="big-n">${money(perPerson)}</div></div>
-    </div>
-    <h3>Planned, by day</h3>
-    <table class="b-table">${t.days.map((d, i) => `<tr><td>Day ${i + 1}${d.title ? " · " + esc(d.title) : ""}</td><td>${money(dayCost(d.id))}</td><td></td></tr>`).join("")}</table>
-    ${c.extraRows.length ? `<h3>Bookings</h3><table class="b-table">${c.extraRows.map((r) => `<tr><td>${esc(r.label)}</td><td>${money(Number(r.amount))}</td><td></td></tr>`).join("")}</table>` : ""}
-    <h3>Other costs <span class="muted small">(flights home, visas, insurance…)</span></h3>
-    <table class="b-table">${(t.extras || []).map((e) => `<tr><td>${esc(e.label)} <span class="muted small">· ${esc(who(e.by))}</span></td><td>${money(e.cost)}</td><td><button class="btn-s" data-action="delExtra" data-id="${e.id}"><svg class=i aria-hidden=true><use href=icons.svg#x /></svg></button></td></tr>`).join("")}</table>
-    <div class="row"><input id="extraLabel" placeholder="e.g. Return flights"><input id="extraCost" type="number" inputmode="decimal" placeholder="Cost" min="0" max="1000000000"><button data-action="addExtra">Add</button></div>
-    ${slot("budget")}
-  </div>`;
 }
 
 // Friends (no AI) never see Gemini or Claude, so activity lines that name them are reworded.
@@ -2557,20 +2539,6 @@ document.addEventListener("click", async (e) => {
       case "down": return move(id, 1);
       case "addDay": return addDayAt(S.trip.days.length);
       case "addStop": return addStopSheet(b.dataset.id);
-      case "addExtra": {
-        const label = document.getElementById("extraLabel").value.trim();
-        const cost = +document.getElementById("extraCost").value || 0;
-        if (!label || !cost) return toast("Add a description and a cost.");
-        if (cost > 1e9) return toast("That cost is too big. Keep it under 1,000,000,000.");
-        await S.store.txTrip(S.tripId, (cur) => ({ extras: [...(cur.extras || []), { id: uid(), label, cost, by: S.me.email }], ...stampMe() }));
-        document.getElementById("extraLabel").value = document.getElementById("extraCost").value = "";
-        return log(`added a cost: ${label}, ${money(cost)}`);
-      }
-      case "delExtra": {
-        const ex = S.trip.extras.find((x) => x.id === id);
-        await S.store.txTrip(S.tripId, (cur) => ({ extras: (cur.extras || []).filter((x) => x.id !== id), ...stampMe() }));
-        return log(`removed a cost: ${ex?.label}`);
-      }
       case "print": return window.print();
       case "home": return goHome();
       case "discFilter":
@@ -2708,19 +2676,18 @@ const ctx = {
 ctx.tab({ id: "plan", icon: "<svg class=i aria-hidden=true><use href=icons.svg#plan /></svg>", label: "Plan", view: viewPlan, order: 10 });
 ctx.tab({ id: "ideas", icon: "<svg class=i aria-hidden=true><use href=icons.svg#ideas /></svg>", label: "Ideas", view: viewIdeas, count: () => ideas().length, order: 30 });
 ctx.tab({ id: "discover", icon: "<svg class=i aria-hidden=true><use href=icons.svg#compass /></svg>", label: "Discover", view: viewDiscover, order: 40, more: true });
-ctx.tab({ id: "budget", icon: "<svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg>", label: "Budget", view: viewBudget, order: 70, more: true });
 ctx.tab({ id: "itinerary", icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", label: "Itinerary", view: viewItinerary, order: 80, more: true });
 ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#trip /></svg>", label: "Trip", order: 100, view: () => (ensureCurrentWx(), hubMod.view({
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
   smartCount: () => smartList().filter((x) => x.level === "fix").length,
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   hasKey: () => !!ctx.aiKey(),
-  docCount: () => ctx.docCount?.() || 0, toBookCount: () => ctx.toBookCount?.() || 0,
+  docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

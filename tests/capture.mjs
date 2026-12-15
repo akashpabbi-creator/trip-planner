@@ -331,7 +331,7 @@ try {
   ok(shared.type === "opaqueredirect" && shared.n === 2, "POST to the app answers with a redirect and parks 2 images in 'share-inbox'");
   gem.length = 0;
   await d.goto(URL0 + "?shared=1");
-  await d.waitForFunction(() => /You shared 2 screenshots/.test(document.getElementById("modalForm").textContent), null, { timeout: 8000 });
+  await d.waitForFunction(() => /You shared 2 pictures/.test(document.getElementById("modalForm").textContent), null, { timeout: 8000 });
   ok(gem.length === 0, "nothing is sent to Gemini until you tap 'Read them'");
   PLACES.places = [{ name: "Pantheon", category: "sight", address: "Piazza della Rotonda, Rome", durationMin: 45, vegetarian: "", why: "" }];
   await d.click("[data-action=captureShared][data-id=read]");

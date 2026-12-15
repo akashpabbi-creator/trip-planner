@@ -3,7 +3,7 @@
 // view(h) gets a bag of app helpers: { S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, who, wxIcon, pendingChanges, smartCount }.
 
 // Tabs that live under the hub (they keep their own tab ids, deep links and tab memory).
-export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes", "settings", "docs", "tobook"];
+export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes", "settings", "docs", "tobook", "packing", "offline"];
 export const isChild = (id) => CHILDREN.includes(id);
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
@@ -18,6 +18,14 @@ function row(h, { icon, label, status, tab, scroll, attrs: own, warn, count }) {
   </button>`;
 }
 
+const rs = (n) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Math.round(n));
+function spentLine(h, budget, c) {
+  const spent = h.budgetSpent?.() || 0;
+  if (budget) return `${rs(spent)} spent of ${rs(budget)}`;
+  if (spent) return `${rs(spent)} spent, no budget set`;
+  return c.total ? `${h.money(c.total)} planned, no budget set` : "No budget set";
+}
+
 export function statusLines(h) {
   const t = h.S.trip;
   const c = h.costs();
@@ -25,7 +33,7 @@ export function statusLines(h) {
   const bks = Array.isArray(t.bookings) ? t.bookings : [];
   const list = (g) => (t.checklist || []).filter((x) => x.group === g);
   const pack = list("pack"), todo = list("todo");
-  const all = [...pack, ...todo];
+  const all = pack;
   const notes = (Array.isArray(t.tripNotes) ? t.tripNotes : []).filter((n) => !n.done);
   const w = t.weather?.days || [];
   return {
@@ -33,7 +41,7 @@ export function statusLines(h) {
     tobook: h.toBookCount?.() ? `${h.toBookCount()} to book` : "Nothing waiting to be booked",
     packing: all.length ? `${all.filter((x) => x.done).length} of ${all.length} done` : "Nothing on the list yet",
     notes: notes.length ? plural(notes.length, "open note") : "No open notes",
-    budget: budget ? `${h.money(c.total)} of ${h.money(budget)}` : c.total ? `${h.money(c.total)} planned, no budget set` : "No budget set",
+    budget: spentLine(h, budget, c),
     about: w.length ? `${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C` : "Forecast appears closer to the trip",
     activity: t.updatedAt ? `Last change ${h.ago(t.updatedAt)}` : "Every change, with Undo",
   };
@@ -86,7 +94,7 @@ export function view(h) {
       ${row(h, { icon: "people", label: "People", status: people, attrs: 'data-action="invite"' })}
       ${row(h, { icon: "ticket", label: "Bookings and documents", status: st.bookings, tab: "docs" })}
       ${row(h, { icon: "check-circle", label: "To book and to do", status: st.tobook, tab: "tobook", warn: (h.toBookCount?.() || 0) > 0 })}
-      ${row(h, { icon: "backpack", label: "Packing", status: st.packing, tab: "kit", scroll: "kit-pack" })}
+      ${row(h, { icon: "backpack", label: "Packing", status: st.packing, tab: "packing" })}
       ${row(h, { icon: "wallet", label: "Budget", status: st.budget, tab: "budget" })}
       ${row(h, { icon: "note", label: "Notes", status: st.notes, tab: "kit", scroll: "kit-notes" })}
       ${S.aiUser ? `<details class="hub-about hub-ai"><summary class="hub-row ${smartN ? "warn" : ""}"><span class="hr-ic">${h.ic("sparkle")}</span><span class="hr-t"><b>Gemini and Claude</b><small>${h.hasKey() ? "Connected · ask them in their own apps" : "Ask, plan and check the trip"}</small></span>${smartN ? `<span class="count warnc">${smartN}</span>` : ""}<span class="hr-go">${h.ic("arrow-down")}</span></summary>
@@ -95,6 +103,7 @@ export function view(h) {
           ${ai("Connect Claude", "Link this trip to your Claude project", 'data-action="bridgeOpen"', "sparkle")}${ai("Connector", "Use Trips from Claude or Gemini", 'data-action="connectorOpen"', "plug")}${ai("Gemini key", h.hasKey() ? "Connected" : "Free, optional", 'data-action="aiSettings"', "robot")}
         </div>
       </details>` : row(h, { icon: "alert", label: "Things to check", status: smartN ? plural(smartN, "thing") + " to check" : "Ask for changes, plan, check", attrs: 'data-action="ask"', warn: smartN > 0, count: smartN || 0 })}
+      ${row(h, { icon: "download", label: "Use offline", status: h.offlineStatus?.() || "Everything opens without a signal", tab: "offline" })}
       ${row(h, { icon: "folder", label: "Drive folder", status: "Where the final plan is saved", tab: "kit", scroll: "drive-folder" })}
       ${row(h, { icon: "printer", label: "Itinerary and exports", status: "Print, copy as text, My Maps file", tab: "itinerary" })}
       ${row(h, { icon: "clock", label: "Recent changes", status: chgN ? plural(chgN, "change") + " waiting" : st.activity, tab: "changes", count: chgN || 0, warn: chgN > 0 })}

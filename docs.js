@@ -465,6 +465,9 @@ export function init(ctx) {
     const list = docsOf(kind, pid);
     return `<div class="dc-row">${list.map(chip).join("")}<button type="button" class="btn-s doc-add" data-action="docAdd" data-parent="${kind}:${esc(pid)}">${ic("plus")} ${list.length || opts.label === false ? "Add" : "Add document"}</button></div>`;
   };
+  // For Use offline: how many documents are fully on this phone, and how big they are.
+  ctx.docOffline = () => { const seen = new Map(); for (const e of all()) seen.set(e.d.id, e.d); const ds = [...seen.values()]; const have = ds.filter((d) => complete(d)); return { total: ds.length, have: have.length, bytes: have.reduce((s, d) => s + (Number(d.size) || 0), 0) }; };
+  ctx.docWarm = () => warmCache();
   ctx.docCount = () => new Set(all().map((e) => e.d.id)).size;
   const catOfDoc = (d) => CAT_OF_KIND[d.kind] || "tickets";
   function view() {
@@ -577,6 +580,15 @@ export function init(ctx) {
     detailsStep();
     if (files.length > 1) toast("Only the first PDF was added. Share the others one at a time.", 5000);
   }
+  // Pictures (or PDFs) handed over by another screen, such as a shared picture that is a ticket: the same Add document sheet.
+  ctx.docAddFiles = (files) => {
+    const list = (files || []).filter(Boolean);
+    if (!list.length) return;
+    pickStep("");
+    pending.file = list[0];
+    detailsStep();
+    if (list.length > 1) toast("Only the first one was added. Share the others one at a time.", 5000);
+  };
   ctx.on("trip", () => takeSharedDoc().catch((e) => console.warn("shared doc", e)));
   ctx.seedDocs = (list) => { chunks = new Map(list); }; // tests
 }

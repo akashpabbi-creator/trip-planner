@@ -493,12 +493,16 @@ try {
   /* ---- extras: budget sanity */
   console.log("budget sanity");
   await a.evaluate(() => window.__tripCtx.openTab("budget"));
-  await a.fill("#extraLabel", "Yacht");
-  await a.fill("#extraCost", "5000000000");
-  await a.click("[data-action=addExtra]");
+  await a.click("[data-action=bdAdd]");
+  await a.waitForSelector("[name=amount]");
+  ok((await a.getAttribute("[name=amount]", "max")) === "1000000000", "expense amount input has max");
+  await a.evaluate(() => document.querySelector("[name=amount]").removeAttribute("max"));
+  await a.fill("[name=amount]", "5000000000");
+  await a.fill("[name=label]", "Yacht");
+  await a.click("#modalForm button[value=ok]");
   await a.waitForTimeout(200);
-  ok(/too big/.test(await toastText(a)) && (await trip(a)).extras.length === 0, "an extra cost over 1e9 is refused");
-  ok((await a.getAttribute("#extraCost", "max")) === "1000000000", "extra cost input has max");
+  ok(/too big/.test(await toastText(a)) && (await trip(a)).extras.length === 0, "an expense over 1e9 is refused");
+  await a.click("#modalForm button[data-close]");
   const neg = await a.evaluate(async () => { const c = window.__tripCtx, S = c.S; const before = c.costs().total; await S.store.addItem(S.tripId, { title: "Refund?", category: "sight", dayId: S.trip.days[0].id, order: 99, cost: -500, time: "", addedBy: S.me.email, addedAt: Date.now() }); await new Promise((r) => setTimeout(r, 300)); return [before, c.costs().total, c.dayCost(S.trip.days[0].id)]; });
   ok(neg[0] === neg[1], "a negative stop cost counts as 0 in the total");
 
