@@ -29,7 +29,7 @@ const ANSWER = { places: [
   place("Quiet Pizza", { tips: "no need to book", vegetarian: "" }),
 ], tips: ["Carry small cash for village stalls", "Buses stop at 9pm", "a".repeat(400), "", "t4", "t5", "t6"] };
 const ANSWER2 = { places: [place("Trattoria Verde", { tips: "Reserve by WhatsApp", bookAheadDays: 3 })], tips: ["Carry small cash for village stalls"] };
-const openLinkField = async (pg) => { if (!(await pg.isVisible("#linkInput"))) await pg.click(".bar-plus"); }; // phones: the link field is in the + sheet
+const openLinkField = async (pg) => { if (!(await pg.isVisible("#linkInput"))) await pg.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); }); }; // phones: the link field is in the + sheet
 let answer = ANSWER;
 const gem = [];
 const b = await chromium.launch();

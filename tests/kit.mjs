@@ -85,7 +85,7 @@ async function seed(p) {
     await new Promise((r) => setTimeout(r, 100));
   });
 }
-const tabClick = (p, id) => p.click(`.tabs-desk [data-tab=${id}]`);
+const tabClick = (p, id) => (["plan", "ideas", "map", "trip"].includes(id) ? p.click(`.tabs-desk [data-tab=${id}]`) : p.evaluate((id) => window.__tripCtx.openTab(id), id));
 const readDownload = async (dl) => readFileSync(await dl.path(), "utf8");
 
 try {
@@ -213,7 +213,7 @@ try {
   ok(/Spent[\s\S]*7,\d{3}/.test(sp) && /Planned/.test(sp), "totals row shows Spent and Planned");
   ok(/Day 1 · /.test(sp), "list grouped by trip day");
   // Priya pays in INR
-  await Bp.click(".tabs-desk [data-tab=budget]");
+  await Bp.evaluate(() => window.__tripCtx.openTab("budget"));
   await Bp.waitForSelector("#kit-spend .k-row");
   await Bp.click("[data-action=kSpendForm]");
   await Bp.fill("#kSpAmt", "1000");

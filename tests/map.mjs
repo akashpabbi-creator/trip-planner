@@ -88,7 +88,7 @@ try {
   console.log("desktop");
   const d = await newPage({ width: 1200, height: 800 });
   const tabs = await d.$$eval(".tabs-desk .t-l", (e) => e.map((x) => x.textContent.trim()));
-  ok(tabs.slice(0, 3).join() === "Plan,Map,Ideas", "Map tab registered between Plan and Ideas: " + tabs.join());
+  ok(tabs.join() === "Plan,Ideas,Map,Trip", "side menu: Plan, Ideas, Map, Trip: " + tabs.join());
   ok(calls.leaflet === 0, "Leaflet not loaded before the Map tab opens");
   ok((await d.$$(".day-head [data-action=mapDay]")).length === 1, "a Map button in the shown day's header");
 

@@ -148,14 +148,14 @@ try {
   await p.click("[data-action=picksToggle]");
 
   console.log("+ sheet");
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForSelector(".add-wrap.open .add-sheet");
   ok(await p.isVisible("#linkInput"), "the link field is in the sheet");
   ok(await p.waitForFunction(() => document.activeElement?.id === "linkInput", null, { timeout: 3000 }).then(() => true, () => false), "with nothing on the clipboard the field is focused, ready to type");
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "add-sheet-empty-phone-light.png") });
   await p.keyboard.press("Escape");
   await p.evaluate(() => navigator.clipboard.writeText("https://www.example.com/rome-eats"));
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForFunction(() => document.getElementById("linkInput")?.value.includes("example.com"));
   ok(await p.isVisible(".as-clip.on") && /example\.com/.test(await p.textContent(".as-clip")), "a link on the clipboard fills the field and says so");
   ok(!(await p.evaluate(() => (window.__tripCtx.S.items || []).some((i) => /rome-eats/.test(i.url || "")))), "nothing is saved until you tap Save");
@@ -167,14 +167,14 @@ try {
   if (await p.evaluate(() => document.getElementById("modal").open)) await p.keyboard.press("Escape"); // an unreadable page opens the Edit place form
   await p.waitForTimeout(200);
   await p.evaluate(() => navigator.clipboard.writeText("just some words"));
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForTimeout(300);
   ok(!(await p.isVisible(".as-clip.on")), "words that are not a link do not fill the field");
   await p.keyboard.press("Escape");
 
   console.log("Your trips: New mark");
   const tid = await p.evaluate(() => window.__tripCtx.S.tripId);
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForSelector(".trip-card");
   ok(!(await p.$(".tc-new")), "no mark right after you leave the trip");
   // Sanj changes the trip while it is closed on this device
@@ -184,7 +184,7 @@ try {
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "home-new-phone-light.png") });
   await p.click(".trip-card");
   await p.waitForSelector(".tab-body");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForSelector(".trip-card");
   ok(!(await p.$(".tc-new")), "after you open the trip the mark is gone");
   await c.close();

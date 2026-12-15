@@ -58,7 +58,7 @@ async function makeTrip(p, dest = "Rome") {
   await p.click("#modalForm button[value=ok]");
   await p.waitForSelector(".tab-body");
 }
-const tabClick = (p, id) => p.click(`.tabs-desk [data-tab=${id}]`);
+const tabClick = (p, id) => (["plan", "ideas", "map", "trip"].includes(id) ? p.click(`.tabs-desk [data-tab=${id}]`) : p.evaluate((id) => window.__tripCtx.openTab(id), id));
 const toasts = (p) => p.evaluate(() => document.querySelector("#toast")?.textContent || "");
 
 try {
@@ -139,7 +139,7 @@ try {
     await S.store.addItem(S.tripId, { ...base, title: "Rest & recharge", rest: true, order: 1, time: "15:00" });
     await S.store.addItem(S.tripId, { ...base, title: "Mystery cafe", category: "food", order: 2, time: "", geoFailed: true });
   });
-  await A.click(".thead [data-action=ask]");
+  await A.evaluate(() => window.__tripCtx.openAsk());
   await A.waitForFunction(() => /not on the map yet/.test(document.body.textContent));
   const smart = await A.evaluate(() => document.body.textContent.match(/(\d+) places? not on the map yet/)?.[0]);
   ok(smart === "1 place not on the map yet", "Smart counts only the real place, not Rest & recharge: " + smart);

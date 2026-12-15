@@ -21,7 +21,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let fails = 0;
 const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + msg); };
 const openAdd = async (p) => { if (await p.isVisible(".add-plus") && !(await p.$(".add-wrap.open"))) await p.click("[data-action=addOpen]"); };
-const kit = async (p) => { await p.evaluate(() => document.querySelector("[data-action=tab][data-tab=kit]").click()); await p.waitForSelector("#kit-notes"); };
+const kit = async (p) => { await p.evaluate(() => window.__tripCtx.openTab("kit")); await p.waitForSelector("#kit-notes"); };
 const snapNotes = (p) => p.evaluate(() => window.__tripCtx.planSnapshot().tripNotes);
 const b = await chromium.launch();
 const errors = [];

@@ -8,7 +8,7 @@
 
 const CSS = `
 .stop-row { display: flex; gap: 10px; align-items: center; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .15s, transform .15s; }
-.stop-row:focus-visible { outline: 2px solid var(--accent, #f2b27a); outline-offset: 2px; }
+.stop-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stop-row .c-body { flex: 1; min-width: 0; }
 .stop-row .c-top { flex-wrap: wrap; }
 .stop-row .c-meta { margin-top: 3px; }
@@ -41,7 +41,7 @@ body.stop-dragging { cursor: grabbing; }
 .ss-leg dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 6px 0; font-size: 14px; }
 .ss-leg dt { color: var(--muted); }
 .ss-leg dd { margin: 0; }
-.ss-dir { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent, #f2b27a); color: #fff; font-weight: 600; text-decoration: none; }
+.ss-dir { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
 .stop-undo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 440px); background: var(--ink); color: var(--bg); padding: 8px 8px 8px 16px; border-radius: 99px; box-shadow: 0 8px 28px rgba(0,0,0,.3); font-size: 14px; }
 .stop-undo[hidden] { display: none; }
 .stop-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

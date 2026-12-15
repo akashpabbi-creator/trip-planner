@@ -217,7 +217,7 @@ try {
 
   /* ---- bookings with Gemini */
   console.log("bookings from an email (Gemini)");
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   ok(/Paste a confirmation email/.test(await d.textContent("#bk-sec")), "empty state explains what to do");
   await d.click("[data-action=bkEmail]");
   ok(/Read with Gemini/.test(await d.textContent("#modalForm button.primary")), "email box offers 'Read with Gemini' when a key is set");
@@ -256,13 +256,13 @@ try {
   for (let i = 0, n = await d.$$eval(".dchip[data-i]", (e) => e.length); i < n; i++) { await d.click(`.dchip[data-i='${i}']`); pills.push(...(await d.$$eval(".day-head .bk-pill", (e) => e.map((x) => x.textContent.trim())))); }
   ok(pills.some((t) => /06:40/.test(t)) && pills.some((t) => /14:00/.test(t)), "Plan day 1 header shows the flight and hotel: " + pills.join(" | "));
   ok(pills.some((t) => /check-out 11:00/.test(t)), "check-out shows on day 4: " + pills.join(" | "));
-  await d.click('.tabs-desk [data-tab=budget]');
+  await d.evaluate(() => window.__tripCtx.openTab("budget"));
   const budget = await d.textContent(".budget");
   ok(/IndiGo 6E 2145/.test(budget) && /Hotel Roma Centro/.test(budget), "bookings are rows in Budget");
   ok((await d.evaluate(() => window.__tripCtx.costs().extraRows.reduce((s, r) => s + r.amount, 0))) === 72000 && (await d.evaluate(() => window.__tripCtx.costs().total)) >= 72000, "Budget total includes 72,000 of bookings");
 
   // other currency is flagged, not counted
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   await d.click("[data-action=bkNew]");
   await d.selectOption("#modalForm [name=kind]", "tickets");
   await d.fill("#modalForm [name=title]", "Vatican Museums");
@@ -282,14 +282,14 @@ try {
 
   /* ---- Check prices is gone (cut in the strip-back) */
   console.log("no price links");
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   ok(!(await d.$("#chk-sec")) && !(await d.$("#homeCity")), "no Check prices section on the Kit tab");
 
   /* ---- regex fallback in the UI */
   console.log("bookings from an email (no Gemini)");
   await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
   await d.waitForFunction(() => !window.__tripCtx.aiKey());
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   await d.click("[data-action=bkEmail]");
   ok(/Read email/.test(await d.textContent("#modalForm button.primary")), "no key: button says 'Read email'");
   const geminiCalls = gem.length;

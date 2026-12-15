@@ -47,7 +47,7 @@ async function run(label, { banner, wikiImage, nearby = {}, commons = {}, ov = (
   await p.fill("[name=numDays]", "3");
   await p.click("#modalForm button[value=ok]");
   await p.waitForSelector(".tab-body");
-  await p.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); }); // the cover lives on the Trip hub
+  await p.evaluate(() => { window.__tripCtx.S.tab = "settings"; window.__tripCtx.render(); }); // the cover lives under Trip, Settings
   await p.waitForFunction(() => window.__tripCtx.S.trip.place?.for === "Italy", null, { timeout: 15000 });
   return { p, ctx };
 }
@@ -62,8 +62,8 @@ try {
   ok(/Special:FilePath\/Italy_banner\.jpg\?width=1600/.test(pl.covers[0]) && pl.image === pl.covers[0], "the Wikivoyage banner wins and is place.image");
   ok(pl.covers[1] === PHOTO, "the Wikipedia photo follows");
   ok((await heroCover(p)).includes("Italy_banner.jpg"), "hero shows the banner");
-  ok(await p.isVisible(".cover-btn"), "cover button is shown");
-  await p.click(".cover-btn");
+  ok(await p.isVisible("#trip-details [data-action=coverPick]"), "cover row is shown in Settings");
+  await p.click("#trip-details [data-action=coverPick]");
   await p.waitForSelector("#modal[open] .cover-grid");
   ok((await p.textContent("#modal h3")) === "Choose a cover", "picker is titled Choose a cover");
   ok((await p.$$(".cover-opt")).length === 3 && await p.$eval(".cover-opt", (e) => e.classList.contains("on")), "grid shows all covers, current one outlined");
@@ -71,7 +71,7 @@ try {
   await p.waitForFunction(() => window.__tripCtx.S.trip.coverIdx === 1);
   ok((await heroCover(p)).includes("Colosseum_in_Rome.jpg"), "picking a thumbnail changes the hero");
   ok((await p.evaluate(() => window.__tripCtx.S.trip.coverPick)) === PHOTO, "the pick is stored by URL (coverPick)");
-  await p.click(".cover-btn");
+  await p.click("#trip-details [data-action=coverPick]");
   ok(await p.$eval(".cover-opt:nth-child(2)", (e) => e.classList.contains("on")), "the new pick is outlined");
   await p.fill("[name=coverUrl]", "https://example.org/mine.jpg");
   await p.click("#modalForm button[value=ok]");
@@ -80,8 +80,10 @@ try {
   await p.click("[data-action=home]");
   ok((await p.$eval(".tc-img", (e) => e.style.backgroundImage)).includes("example.org/mine.jpg"), "home trip card uses the photo link");
   await p.click(".tc-img");
+  await p.waitForSelector(".tab-body");
+  await p.evaluate(() => window.__tripCtx.openTab("settings"));
   await p.waitForSelector(".tcover");
-  await p.click(".cover-btn");
+  await p.click("#trip-details [data-action=coverPick]");
   await p.click("[data-action=coverClear]");
   await p.waitForFunction(() => !window.__tripCtx.S.trip.coverUrl);
   ok((await heroCover(p)).includes("Colosseum_in_Rome.jpg"), "Remove clears the link and the picked cover shows again");
@@ -93,8 +95,8 @@ try {
   pl = await p.evaluate(() => window.__tripCtx.S.trip.place);
   ok(pl.covers.length === 1 && pl.covers[0] === "illus:generic", "flag rejected and the default banner skipped: only the illustration is left");
   ok((await heroCover(p)).startsWith("url('data:image/svg+xml"), "hero shows the generated illustration");
-  ok(!!(await p.$(".cover-btn")), "cover button stays so a link can be pasted");
-  await p.click(".cover-btn");
+  ok(!!(await p.$("#trip-details [data-action=coverPick]")), "cover row stays so a link can be pasted");
+  await p.click("#trip-details [data-action=coverPick]");
   ok((await p.$$(".cover-opt")).length === 1 && !!(await p.$("[name=coverUrl]")), "picker offers the illustration and the photo link");
   await p.fill("[name=coverUrl]", "http://insecure.example/x.jpg");
   await p.click("#modalForm button[value=ok]");
@@ -133,7 +135,7 @@ try {
   ok(!pl.covers.some((u) => /taluk|district|Census|portrait|Tiny|\.png/i.test(u)), "map, taluk, census, portrait, narrow and non-JPEG images are rejected");
   ok(JSON.stringify(pl.coverCaptions) === JSON.stringify(["Coffee estate Sakleshpur", "Manjarabad Fort", "Mapusa", "Illustration"]), "captions: " + JSON.stringify(pl.coverCaptions));
   ok((await heroCover(p)).includes("Coffee_estate_Sakleshpur.jpg"), "hero shows the first photo");
-  await p.click(".cover-btn");
+  await p.click("#trip-details [data-action=coverPick]");
   await p.waitForSelector(".cover-opt");
   ok((await p.$$(".cover-opt")).length === 4 && (await p.textContent(".cover-opt")).includes("Coffee estate Sakleshpur"), "picker shows thumbnails with captions");
   await p.screenshot({ path: process.env.SHOT || join(dir, "picker.png") });
@@ -158,7 +160,7 @@ try {
   ok(pl.covers.at(-1) === "illus:coffee", "illustration uses the main theme");
   ok(pl.coverCredits[0] === "Jane · CC BY 2.0", "credit kept: " + pl.coverCredits[0]);
   ok((await heroCover(p)).includes("Italy_coast.jpg"), "hero shows the first ranked photo");
-  await p.click(".cover-btn");
+  await p.click("#trip-details [data-action=coverPick]");
   await p.waitForSelector(".cover-opt");
   ok((await p.textContent(".cover-opt")).includes("Jane · CC BY 2.0"), "picker shows the credit line");
   await p.click(".cover-opt:nth-child(3)");

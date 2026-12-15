@@ -165,7 +165,7 @@ try {
   console.log("late answers");
   geminiDelay = 1200;
   geminiReply = { kind: "changes", summary: "x", ops: [{ type: "day", day: 1, notes: "Slow start." }] };
-  await p.click(".thead [data-action=ask]");
+  await p.evaluate(() => window.__tripCtx.openAsk());
   await p.fill("#changeInput", "make Day 1 slower");
   await p.click("[data-action=chgGemini]");
   await p.evaluate(() => {

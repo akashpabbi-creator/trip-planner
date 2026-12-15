@@ -43,7 +43,7 @@ async function makeTrip(p) {
   await p.waitForSelector(".tab-body");
 }
 const text = (p) => p.evaluate(() => document.body.innerText);
-const open = (p) => p.click(".thead [data-action=ask]").then(() => p.waitForSelector(".ask-screen")).then(() => p.waitForFunction(() => history.state?.tp === "layer"));
+const open = (p) => p.evaluate(() => window.__tripCtx.openAsk()).then(() => p.waitForSelector(".ask-screen")).then(() => p.waitForFunction(() => history.state?.tp === "layer"));
 const gone = (p) => p.waitForFunction(() => !document.querySelector(".ask-screen") && document.querySelector(".tab-body"), null, { timeout: 4000 });
 
 try {
@@ -106,9 +106,11 @@ try {
 
   console.log("entry points");
   await p.click(".tabs-bar [data-tab=trip]");
+  ok(!(await p.$(".thead [data-action=ask]")) && !(await p.$(".tabs [data-action=ask]")), "no Ask button in the header or the bar");
+  await p.click(".hub-ai > summary");
   await p.click(".hub-list [data-action=ask]");
   await p.waitForSelector(".ask-screen");
-  ok(true, "the Trip hub row opens Ask");
+  ok(true, "the Trip hub row Gemini and Claude opens Ask");
   await p.click("[data-action=askClose]");
   await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: { key: "K", model: "m" } }));
   await p.waitForTimeout(300);

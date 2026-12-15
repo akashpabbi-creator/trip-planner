@@ -82,7 +82,7 @@ try {
   console.log("long text in the link box opens the sheet");
   await p.click("[data-close]").catch(() => {});
   await leaveAsk(p);
-  if (!(await p.isVisible("#linkInput"))) await p.click(".bar-plus"); // phones: the link field is in the + sheet
+  if (!(await p.isVisible("#linkInput"))) await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); }); // phones: the link field is in the + sheet
   await p.fill("#linkInput", TIPS);
   await p.click("[data-action=addLink]");
   await p.waitForSelector("#pasteText");
@@ -142,7 +142,7 @@ try {
   await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
   await leaveAsk(p);
   await p.click(".tabs-bar [data-tab=trip]");
-  await p.click(".hub-list [data-action=bridgeOpen]");
+  await p.click(".hub-ai > summary"); await p.click(".hub-list [data-action=bridgeOpen]");
   await p.click("#modalForm button[value=ok]");
   await p.waitForFunction(() => /connected/.test(document.querySelector("#modalForm h3")?.textContent || ""));
   const tok = await p.evaluate(() => window.__tripCtx.bridgeToken());

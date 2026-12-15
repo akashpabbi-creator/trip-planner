@@ -81,9 +81,10 @@ try {
   await f.waitForSelector(".smart-banner[data-action=openProposal]");
   ok(await f.evaluate(() => window.__tripCtx.aiKey() === "" && window.__tripCtx.bridgeToken() === ""), "aiKey() and bridgeToken() are empty for a non-AI user, even with a private doc");
   const tabs = await f.$$eval(".tabs-desk button[data-tab]", (els) => els.map((e) => e.dataset.tab));
-  for (const t of tabs) {
+  ok(tabs.join(",") === "plan,ideas,map,trip", "the side menu has the same four tabs: " + tabs);
+  for (const t of [...tabs, "discover", "kit", "budget", "itinerary", "changes", "settings"]) {
     if (t === "map") continue; // needs map tiles from the network
-    await f.click(`.tabs-desk [data-tab=${t}]`);
+    await f.evaluate((t) => window.__tripCtx.openTab(t), t);
     await f.waitForTimeout(150);
     const txt = await text(f);
     ok(!AI_WORDS.test(txt), `${t} tab: no Gemini or Claude text${AI_WORDS.test(txt) ? " (" + (txt.match(/.{0,40}(Gemini|Claude).{0,40}/i) || [""])[0].replace(/\n/g, " ") + ")" : ""}`);
@@ -110,14 +111,14 @@ try {
   await fp.waitForSelector(".tab-body");
   await fp.click(".tabs-bar [data-tab=trip]");
   const more = await fp.textContent(".hub-list");
-  ok(!AI_WORDS.test(more) && /Top picks/.test(more), "More sheet: no Connect Claude, no Gemini or Claude text");
+  ok(!AI_WORDS.test(more) && /Things to check/.test(more), "Trip hub: no Connect Claude, no Gemini or Claude text");
   await fp.keyboard.press("Escape");
   await fp.click(".tabs-bar [data-tab=plan]");
   const addSheet = await fp.textContent(".add-sheet");
   ok(!AI_WORDS.test(addSheet) && !/screenshot/i.test(addSheet), "add sheet: no screenshot or paste-tips tiles, no Gemini or Claude text: " + addSheet.trim().replace(/\s+/g, " ").slice(0, 120));
   ok((await fp.$$(".add-sheet .icon")).length === 0 && !!(await fp.$(".add-sheet #linkInput")), "add sheet is just the one field for a friend (no photo button)");
   // Rule-based link saving still works (offline here, so it falls back to the local parser).
-  if (!(await fp.isVisible("#linkInput"))) await fp.click(".bar-plus"); // phones: the link field is in the + sheet
+  if (!(await fp.isVisible("#linkInput"))) await fp.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); }); // phones: the link field is in the + sheet
   await fp.fill("#linkInput", "https://example.com/some-place-in-goa");
   await fp.click("[data-action=addLink]");
   await fp.waitForFunction(() => window.__tripCtx.S.items.some((i) => i.url === "https://example.com/some-place-in-goa"), null, { timeout: 15000 });
@@ -129,7 +130,9 @@ try {
   const a = await newPage(bcA, "Akash");
   ok(await a.evaluate(() => window.__tripCtx.S.aiUser === true), "demo: everyone is an AI user by default");
   const aid = await makeTrip(a, "Rome", "Rome");
-  ok(await a.isVisible(".tabs-desk [data-action=bridgeOpen]"), "Connect Claude is there");
+  await a.click(".tabs-desk [data-tab=trip]");
+  await a.click(".hub-ai > summary");
+  ok(await a.isVisible(".hub-list [data-action=bridgeOpen]"), "Connect Claude is there (Trip, Gemini and Claude)");
   await a.click(".tabs-desk [data-tab=ideas]"); // Top picks live in Ideas now
   await a.click("[data-action=picksToggle]");
   ok(/Gemini/.test(await text(a)) && (await a.isVisible("[data-action=aiSettings]")), "Discover offers Connect Gemini");
@@ -295,7 +298,7 @@ console.log(fails ? `\n${fails} failure(s)` : "\nAll friends checks passed");
 process.exit(fails ? 1 : 0);
 
 async function makeTripFromHome(p) {
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForSelector("[data-action=newTrip]");
   return makeTrip(p, "Paris", "Paris");
 }

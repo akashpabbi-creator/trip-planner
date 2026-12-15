@@ -307,7 +307,7 @@ function openTrip(id, opts = {}) {
       }
     }),
     S.store.watchActivity(id, (a) => { S.activity = a; render(); }),
-    S.store.watchPresence(id, (p) => { S.presence = p; renderPresence(); })
+    S.store.watchPresence(id, (p) => { S.presence = p; })
   );
   const beat = () => S.store.heartbeat(id, S.me).catch(() => {});
   beat();
@@ -407,8 +407,8 @@ function render() {
   window.scrollTo(0, scroll);
   if (sheetScroll) { const sb = $app.querySelector(".ss-body"); if (sb) sb.scrollTop = sheetScroll; }
   document.body.classList.toggle("in-trip", !!(S.me && S.tripId && S.trip));
+  document.body.classList.toggle("at-home", !!(S.me && !(S.tripId)));
   renderUser();
-  renderPresence();
   renderSync();
   initStrip();
   scrollToToday();
@@ -445,15 +445,14 @@ function openTab(tab) {
   render();
   window.scrollTo(0, 0);
 }
+// Sync state shows in the trip header only when it is not "saved" (saving, or offline).
 function renderSync() {
-  const el = document.getElementById("sync");
-  if (!el) return;
+  const t = document.getElementById("tsync");
+  if (!t) return;
   const st = S.sync || "saved";
-  el.hidden = !S.me;
-  el.className = "sync " + st;
-  el.innerHTML = `<span class="sync-dot"></span><span class="sync-l">${{ saved: "Saved", saving: "Saving…", offline: "Offline · changes will sync" }[st] || "Saved"}</span>`;
-  const t = document.getElementById("tsync"); // the trip header shows the state only when it is not Saved
-  if (t) { t.hidden = st === "saved"; t.className = "thead-sync " + st; t.querySelector(".sync-l").textContent = { saving: "Saving…", offline: "Offline" }[st] || ""; }
+  t.hidden = st === "saved";
+  t.className = "thead-sync " + st;
+  t.querySelector(".sync-l").textContent = { saving: "Saving…", offline: "Offline" }[st] || "";
 }
 function renderUser() {
   const box = document.getElementById("userBox");
@@ -516,15 +515,6 @@ function coverPicker() {
       await S.store.updateTrip(S.tripId, { coverUrl: u, ...stampMe() });
     });
 }
-function renderPresence() {
-  const el = document.getElementById("presence");
-  if (!S.trip) return (el.innerHTML = "");
-  const online = S.presence.filter((p) => Date.now() - p.at < 60000);
-  el.innerHTML = online
-    .map((p) => `<span class="dot-user ${p.email === S.me.email ? "self" : ""}" title="${esc(p.name)} is here">${esc(firstName(p.name).slice(0, 1).toUpperCase())}</span>`)
-    .join("") + (online.length > 1 ? `<span class="live">Live together</span>` : "");
-}
-
 function viewSignIn() {
   const demo = S.store.mode === "demo";
   return `<section class="welcome">
@@ -543,10 +533,9 @@ function viewSignIn() {
 function viewHome() {
   const trips = homeMod.list(S.trips);
   return `<section class="home">
-    <div class="home-head"><h2>Your trips</h2></div>
-    <button class="home-fab" data-action="newTrip"><svg class=i aria-hidden=true><use href=icons.svg#plus /></svg>New trip</button>
-    ${trips.length ? "" : `<p class="empty">No trips yet. Create one, then invite your partner by email.</p>`}
     ${homeMod.view(S.trips)}
+    <button class="home-new" data-action="newTrip"><svg class=i aria-hidden=true><use href=icons.svg#plus /></svg>New trip</button>
+    ${trips.length ? "" : `<p class="empty">No trips yet. Create one, then invite your partner by email.</p>`}
   </section>`;
 }
 
@@ -572,34 +561,19 @@ const askH = () => ({
 function viewTrip() {
   if (S.askOpen) return askMod.html(askH());
   const t = S.trip;
-  const c = costs();
-  const budget = Number(t.budget) || 0;
-  const pct = budget ? Math.min(100, (c.total / budget) * 100) : 0;
   const tabs = [...REG.tabs].sort((x, y) => x.order - y.order);
   const cur = tabs.find((x) => x.id === S.tab) || tabs.find((x) => x.id === "plan");
   const counts = new Map(tabs.map((x) => [x.id, (x.count && x.count()) || 0]));
-  const end = dayDate(t.days.length - 1);
-  const cover = coverOf(t);
-  const w = t.weather?.days || [];
-  const temps = w.length ? `${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C` : "";
-  const bases = [...new Set(t.days.map((d) => (d.base || "").trim()).filter(Boolean))];
-  const eyebrow = [t.destination || "Somewhere wonderful", ...bases.filter((b) => b.toLowerCase() !== String(t.destination || "").toLowerCase())].join(" · ");
-  const avatars = t.members.map((m) => {
-    const on = S.presence.some((p) => p.email === m && Date.now() - p.at < 60000);
-    return `<span class="av ${on ? "on" : ""}" title="${esc(nameOf(m))}${on ? " · here now" : ""}">${esc(firstName(nameOf(m)).slice(0, 1).toUpperCase())}</span>`;
-  }).join("");
   const body = runView(cur);
   const aside = cur?.id === "plan" && isWide() ? sidePanel(S.asstHtml || "") : "";
   const hubChild = hubMod.isChild(cur?.id);
-  const dates = t.startDate ? `${shortDay(dayDate(0))} – ${shortDay(end)}` : "Set dates";
   const st = S.sync || "saved";
   return `<section class="trip ${aside ? "has-side" : ""} tab-${cur?.id || "plan"}">
     <header class="thead">
-      <button class="tb-btn tb-back" data-action="home" aria-label="Back to Your trips" title="Your trips"><svg class=i aria-hidden=true><use href=icons.svg#arrow-left /></svg></button>
-      <div class="tb-title"><h1>${esc(t.name)}</h1><small>${t.startDate ? `<span ${t.weather?.tz ? `title="${esc(t.weather.tz.replace(/_/g, " "))} time"` : ""}>${dates}</span>` : `<button class="link" data-action="editTrip">Set dates</button>`} · ${t.days.length} day${t.days.length === 1 ? "" : "s"}</small></div>
+      <button class="tb-btn tb-back" data-action="home" aria-label="Back to Trips" title="Trips"><svg class=i aria-hidden=true><use href=icons.svg#arrow-left /></svg></button>
+      <div class="tb-title"><h1>${esc(t.name)}</h1></div>
       <span class="thead-sync ${st}" id="tsync" ${st === "saved" ? "hidden" : ""}><span class="sync-dot"></span><span class="sync-l">${{ saving: "Saving…", offline: "Offline" }[st] || ""}</span></span>
       ${slot("heroActs")}
-      <button class="tb-ask" data-action="ask" aria-label="Ask for help planning"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg><span>Ask</span></button>
     </header>
 
     ${cur?.id === "plan" ? dayStrip() : ""}
@@ -640,28 +614,21 @@ function focusDay(dayId) {
 }
 window.addEventListener("resize", () => layoutVars());
 
-const NAV_SVG = { plan: ic("plan"), map: ic("map"), ideas: ic("ideas"), kit: ic("backpack"), trip: ic("trip") };
-// Desktop: every tab in a side menu (the Trip hub last). Phones: a bottom bar of Plan, Ideas, +, Map and Trip;
-// Kit, Budget, Discover, Smart, Itinerary and Activity open from the Trip hub.
+const NAV_SVG = { plan: ic("plan"), map: ic("map"), ideas: ic("ideas"), trip: ic("trip") };
+const MAIN_TABS = ["plan", "ideas", "map", "trip"];
+// Four tabs everywhere: Plan, Ideas, Map, Trip (a bottom bar on phones and tablets, a side menu on a computer).
+// Kit, Budget, Discover, Itinerary, Activity and Settings open from the Trip hub rows.
 function viewNav(tabs, cur, counts) {
-  const warnN = (id) => (id === "trip" ? smartList().filter((x) => x.level === "fix").length + (ctx.pendingChanges?.() || 0) : counts.get(id));
-  const btn = (x) => {
-    const fresh = x.id === "ideas" ? ideasMod.newOnes({ S }, ideas()).length : 0;
-    const n = x.id === "trip" ? 0 : fresh || counts.get(x.id);
-    return `<button class="${cur?.id === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><span class="t-ic">${NAV_SVG[x.id] || x.icon}</span><span class="t-l">${esc(x.label)}</span>${n ? `<span class="count ${x.warn ? "warnc" : fresh ? "newc" : ""}" ${fresh ? `aria-label="${fresh} new"` : ""}>${n}</span>` : ""}</button>`;
-  };
-  const byId = (id) => tabs.find((x) => x.id === id);
-  const bar = ["plan", "ideas", "+", "map", "trip"].map((id) => {
-    if (id === "+") return `<button class="add-plus bar-plus" data-action="addOpen" aria-label="Add to the trip" aria-expanded="${!!S.addOpen}">${ic("plus")}</button>`;
-    const x = byId(id);
+  const items = MAIN_TABS.map((id) => {
+    const x = tabs.find((t) => t.id === id);
     if (!x) return "";
     const on = id === "trip" ? cur?.id === "trip" || hubMod.isChild(cur?.id) : cur?.id === id;
     const fresh = id === "ideas" ? ideasMod.newOnes({ S }, ideas()).length : 0; // what the other person added since you last looked
-    const n = id === "trip" ? warnN("trip") : id === "ideas" ? fresh || counts.get("ideas") : 0;
+    const n = id === "trip" ? smartList().filter((y) => y.level === "fix").length + (ctx.pendingChanges?.() || 0) : id === "ideas" ? fresh || counts.get("ideas") : 0;
     return `<button class="${on ? "on" : ""}" data-action="tab" data-tab="${id}"><span class="t-ic">${NAV_SVG[id] || x.icon}</span><span class="t-l">${esc(x.label)}</span>${n ? `<span class="count ${id === "trip" ? "warnc" : fresh ? "newc" : ""}" ${fresh ? `aria-label="${fresh} new"` : ""}>${n}</span>` : ""}</button>`;
   }).join("");
-  return `<nav class="tabs tabs-desk">${tabs.map(btn).join("")}${S.aiUser ? `<button class="tab-connect" data-action="bridgeOpen"><span class="t-ic"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg></span><span class="t-l">Connect Claude</span></button><button class="tab-connect" data-action="connectorOpen"><span class="t-ic"><svg class=i aria-hidden=true><use href=icons.svg#plug /></svg></span><span class="t-l">Connector</span></button>` : ""}</nav>
-    <nav class="tabs tabs-bar" aria-label="Trip">${bar}</nav>`;
+  return `<nav class="tabs tabs-desk" aria-label="Trip">${items}</nav>
+    <nav class="tabs tabs-bar" aria-label="Trip">${items}</nav>`;
 }
 function runView(tab) {
   try { return tab.view(); } catch (e) { console.error("view " + tab.id, e); return `<p class="empty">Couldn't show this tab. ${esc(e.message)}</p>`; }
@@ -818,7 +785,7 @@ function viewPlan() {
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
         ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true })}</div>`).join("")}</div>` : `<div class="empty small day-empty"><p>Nothing planned yet. Add something from Ideas, or let the app suggest a plan.</p>${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`}
-        <div class="day-foot"><button class="link" data-action="pickForDay" data-id="${d.id}">+ Add from ideas</button><button class="link" data-action="newItem" data-day="${d.id}">+ New stop</button>${slot("dayFoot", d, i)}</div>
+        <div class="day-foot"><button class="link" data-action="pickForDay" data-id="${d.id}">+ Add from ideas</button><button class="link" data-action="newItem" data-day="${d.id}">+ New stop</button><button class="link" data-action="addOpen">+ Link or place</button>${slot("dayFoot", d, i)}</div>
       </section>`;
     })())).join("")}
     </div>
@@ -2466,12 +2433,6 @@ document.addEventListener("click", async (e) => {
         S.askOpen = false;
         S.scrollBack = S.askScroll || 0;
         return render();
-      case "moreToggle":
-        S.moreOpen = !S.moreOpen;
-        return render();
-      case "moreClose":
-        S.moreOpen = false;
-        return render();
       case "addLink": return addLink(document.getElementById("linkInput").value);
       case "newItem": return newItem(b.dataset.day);
       case "editItem": return editItem(id);
@@ -2605,7 +2566,6 @@ document.addEventListener("paste", (e) => {
     addLink(txt);
   }
 });
-document.getElementById("homeBtn").onclick = () => S.me && goHome();
 // Keep "x min ago" labels and the online dots fresh.
 setInterval(() => { if (S.tripId && !$modal.open && !S.addOpen) render(); }, 60000);
 
@@ -2650,7 +2610,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   hasKey: () => !!ctx.aiKey(),
 }) });
-ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic }), order: 95, more: true });
+ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
 for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod]) {

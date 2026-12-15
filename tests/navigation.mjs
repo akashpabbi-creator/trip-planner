@@ -91,7 +91,7 @@ try {
   await p.click(".trip-card, [data-action=openTrip]");
   await p.waitForSelector(".tab-body");
   await p.click("[data-action=addOpen]");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForTimeout(300);
   ok(!(await inTrip()), "the logo goes to Your trips from inside a trip with a sheet open");
   ok(!/trip=/.test(p.url()), "link has no #trip= after the logo");
@@ -105,7 +105,7 @@ try {
   await makeTrip("Trip B");
   await p.click("[data-action=tab][data-tab=ideas] >> visible=true");
   ok((await tab()) === "ideas", "trip B on Ideas");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForTimeout(250);
   const cards = await p.$$(".trip-card");
   ok(cards.length >= 2, "two trips listed: " + cards.length);
@@ -117,11 +117,11 @@ try {
   };
   await open("Trip A");
   await p.click("[data-action=tab][data-tab=plan] >> visible=true");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForTimeout(250);
   await open("Trip B");
   ok((await tab()) === "ideas", "trip B reopens on Ideas");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForTimeout(250);
   await open("Trip A");
   ok((await tab()) === "plan", "trip A reopens on Plan");

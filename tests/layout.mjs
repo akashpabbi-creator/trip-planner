@@ -39,7 +39,7 @@ async function open(width, height, mobile) {
 }
 const goTab = async (p, id, mobile) => {
   if (id === "discover") return p.evaluate(() => window.__tripCtx.openTab("discover")); // no hub row any more: its picks moved to Ideas
-  if (!mobile) return p.click(`.tabs-desk [data-tab=${id}]`);
+  if (!mobile) return (["plan", "ideas", "map", "trip"].includes(id) ? p.click(`.tabs-desk [data-tab=${id}]`) : p.evaluate((id) => window.__tripCtx.openTab(id), id));
   if (["plan", "map", "ideas", "trip"].includes(id)) return p.click(`.tabs-bar [data-tab=${id}]`);
   await p.click(".tabs-bar [data-tab=trip]");
   await p.click(`.hub-list [data-tab=${id}]`);
@@ -63,7 +63,7 @@ try {
     ok(m.title === "none", "itinerary title card is hidden on screen (the hero has it)");
     const hh = await p.$eval(".thead", (e) => Math.round(e.getBoundingClientRect().height));
     ok(hh <= 72, "header is slim on every tab: " + hh + "px");
-    ok(await p.evaluate(() => ["home", "ask", "search"].every((a) => !!document.querySelector(`.thead [data-action=${a}]`))), "back, search and Ask are in the header");
+    ok(await p.evaluate(() => ["home", "search"].every((a) => !!document.querySelector(`.thead [data-action=${a}]`)) && !document.querySelector(".thead [data-action=ask]")), "back and search are in the header, no Ask");
     ok(await p.evaluate(() => getComputedStyle(document.querySelector(".topbar")).display === "none"), "the old top bar is hidden inside a trip");
     // other tabs: no giant buttons, no overflow
     for (const id of ["trip", "budget", "changes", "kit", "discover", "ideas", "map"]) {
@@ -99,7 +99,7 @@ try {
   ({ p, ctx } = await open(1440, 900, false));
   d = await p.evaluate(() => { const r = document.querySelector(".tabs-desk").getBoundingClientRect(); return { vis: r.width > 150 && r.width < 260 && r.left < 200, dir: getComputedStyle(document.querySelector(".tabs-desk")).flexDirection, labels: [...document.querySelectorAll(".tabs-desk .t-l")].map((e) => e.textContent) }; });
   ok(d.vis && d.dir === "column", "sidebar nav is visible at 1440");
-  ok(d.labels[0] === "Plan" && d.labels.at(-1) === "Connector", "sidebar keeps the tab order: " + d.labels.join(","));
+  ok(d.labels.join() === "Plan,Ideas,Map,Trip", "sidebar has the four tabs in order: " + d.labels.join(","));
   const pills = await p.$$eval(".as-grid button", (e) => e.map((x) => getComputedStyle(x, "::after").content));
   ok(pills.length === 1 && pills.join(",").includes("Photo"), "the add bar has just the photo button, labelled: " + pills.join(","));
   await ctx.close();

@@ -53,6 +53,7 @@ try {
   ok(await p.locator("[data-action=connectorOpen]").count() === 0, "no Connector entry for non-AI users");
   await p.evaluate(() => { const c = window.__tripCtx; c.S.aiUser = true; c.S.store.idToken = async () => "tok123"; c.S.tab = "trip"; c.render?.(); });
   await p.evaluate(() => window.__tripCtx.render());
+  await p.click(".hub-ai > summary");
   await p.locator(".hub-list [data-action=connectorOpen]").click();
   await p.waitForSelector(".cn-row");
   ok(await p.inputValue(".cn-url input") === W + "/mcp", "shows the connector address");
