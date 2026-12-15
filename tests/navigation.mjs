@@ -70,8 +70,7 @@ try {
   ok((await tab()) === "trip", "the back link returns to the Trip hub");
   await p.click(".tabs-bar [data-tab=plan]");
 
-  await p.click("[data-action=addOpen]");
-  await p.click(".add-sheet .icon[data-action=addIdea], .add-sheet .icon:not([data-action=pasteLink])");
+  await p.click("section.day [data-action=newItem]");
   await p.waitForTimeout(300);
   const modalOpen = await p.$eval("#modal", (e) => e.open);
   if (modalOpen) {

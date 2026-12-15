@@ -20,8 +20,14 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 let fails = 0;
 const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + msg); };
-// On phones the add bar's extra buttons live in the "Add to the trip" sheet behind the + button.
-const openAdd = async (p) => { if (await p.isVisible(".add-plus") && !(await p.$(".add-wrap.open"))) await p.click("[data-action=addOpen]"); };
+// "Paste tips or text" sits on the Ask screen (the add sheet is just the one field and a photo button now).
+const leaveAsk = async (p) => { if (await p.$(".ask-screen")) { await p.click("[data-action=askClose]"); await p.waitForFunction(() => !document.querySelector(".ask-screen")); } };
+const openPaste = async (p) => {
+  await leaveAsk(p);
+  await p.evaluate(() => window.__tripCtx.openAsk());
+  await p.waitForSelector(".ask-screen [data-action=pasteOpen]");
+  await p.click(".ask-screen [data-action=pasteOpen]");
+};
 const b = await chromium.launch();
 const errors = [];
 let geminiPrompt = "", geminiCalls = 0, geminiReply = null;
@@ -57,10 +63,8 @@ try {
   });
 
   console.log("the sheet");
-  await openAdd(p);
-  ok(await p.isVisible("[data-action=pasteOpen]") && (await p.getAttribute("[data-action=pasteOpen]", "title")) === "Paste tips or a transcript", "📝 button in the add bar");
-  await openAdd(p);
-  await p.click("[data-action=pasteOpen]");
+  ok(!(await p.$(".add-sheet [data-action=pasteOpen]")), "no paste tile in the add sheet");
+  await openPaste(p);
   await p.waitForSelector("#pasteText");
   const sheet = await p.textContent("#modalForm");
   ok(/Find places in text/.test(sheet) && /The text goes to Gemini \(or Claude\) once and isn't saved/.test(sheet), "heading and privacy line");
@@ -76,6 +80,8 @@ try {
   await p.waitForTimeout(300);
 
   console.log("long text in the link box opens the sheet");
+  await p.click("[data-close]").catch(() => {});
+  await leaveAsk(p);
   if (!(await p.isVisible("#linkInput"))) await p.click(".bar-plus"); // phones: the link field is in the + sheet
   await p.fill("#linkInput", TIPS);
   await p.click("[data-action=addLink]");
@@ -108,8 +114,7 @@ try {
 
   console.log("Gemini finds nothing");
   geminiReply = { kind: "changes", summary: "none", ops: [] };
-  await openAdd(p);
-  await p.click("[data-action=pasteOpen]");
+  await openPaste(p);
   await p.fill("#pasteText", "Just say hi to everyone from me!");
   await p.click("[data-action=pasteGemini]");
   await p.waitForFunction(() => /couldn't find any new places/.test(document.getElementById("toast").textContent), null, { timeout: 5000 });
@@ -118,8 +123,7 @@ try {
 
   console.log("Ask Claude without the link: copy, paste back");
   await p.evaluate(() => { window.open = () => null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
-  await openAdd(p);
-  await p.click("[data-action=pasteOpen]");
+  await openPaste(p);
   await p.fill("#pasteText", TIPS);
   await p.click("[data-action=pasteClaude]");
   await p.waitForSelector("#modalForm button[value=cancel]");
@@ -136,6 +140,7 @@ try {
 
   console.log("Ask Claude with the Claude link on");
   await p.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
+  await leaveAsk(p);
   await p.click(".tabs-bar [data-tab=trip]");
   await p.click(".hub-list [data-action=bridgeOpen]");
   await p.click("#modalForm button[value=ok]");
@@ -143,8 +148,7 @@ try {
   const tok = await p.evaluate(() => window.__tripCtx.bridgeToken());
   await p.click("[data-close]");
   const LONG = "Tips: " + "x".repeat(9000) + " END";
-  await openAdd(p);
-  await p.click("[data-action=pasteOpen]");
+  await openPaste(p);
   await p.fill("#pasteText", LONG);
   await p.click("[data-action=pasteClaude]");
   await p.waitForFunction(() => window.__tripCtx.bridgeAsk(), null, { timeout: 5000 });

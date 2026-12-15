@@ -249,6 +249,7 @@ try {
   await a.evaluate(() => document.querySelector("[data-action=newItem]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "Dolphin trip");
+  await a.selectOption("#modalForm [name=dayId]", ""); // the day's "+ New stop" opens the form on that day; this test wants an idea
   await a.evaluate(() => { const f = document.getElementById("modalForm"); f.requestSubmit(f.querySelector("button[value=ok]")); f.requestSubmit(f.querySelector("button[value=ok]")); });
   ok(await a.evaluate(() => document.querySelector("#modalForm button[value=ok]").disabled), "the Save button is disabled while saving");
   await a.waitForTimeout(1200);

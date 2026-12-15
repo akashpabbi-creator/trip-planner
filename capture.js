@@ -142,7 +142,7 @@ export function init(ctx) {
     } catch (e) { console.warn("shared pictures", e); }
   }
 
-  ctx.slot("addBar", () => !S.aiUser ? "" : `<button class="icon" data-action="capturePick" title="Add places from a screenshot" data-label="From a screenshot" data-sub="Read places off a photo"><svg class=i aria-hidden=true><use href=icons.svg#camera /></svg></button>`);
+  ctx.slot("addBar", () => !S.aiUser ? "" : `<button class="icon" data-action="capturePick" title="Add places from a photo or screenshot" aria-label="Add places from a photo or screenshot" data-label="Photo or screenshot" data-short="Photo" data-sub="Read places off a picture"><svg class=i aria-hidden=true><use href=icons.svg#camera /></svg></button>`);
   ctx.action("capturePick", () => !S.aiUser ? null : (canRead() ? pick(ctx.drive?.warm()) : noGemini()));
   ctx.action("captureShared", async (btn, id) => {
     ctx.$modal.close();

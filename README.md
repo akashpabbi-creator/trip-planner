@@ -10,7 +10,7 @@ A free, private web app for planning a trip together. Both of you edit the same 
 - **Ideas → days.** Saved links land in *Ideas*. Drop them onto days, reorder with ↑/↓ (moving past the end of a day hops to the next day), set fixed times or let the app estimate them.
 - **Grow or shrink the trip.** Go from 2 to 5 days (or back). Removing a day sends its stops back to Ideas, so nothing is lost.
 - **Getting around.** Between every two stops you can record how you'll travel (walk, metro/bus/train, own car, rental car, taxi, ferry, flight), how long it takes and what it costs, with a one-tap Google Maps directions link.
-- **Budget.** Expected budget vs. planned spend, split by category, by day and per person, plus extra costs like flights home or visas.
+- **Budget.** Expected budget vs. planned spend, planned cost by day, plus extra costs like flights home or visas. Expenses are added and removed by hand (amount, day, optional detail). No category breakdown and no who-owes-whom.
 - **Live together.** Shows who's online, flashes cards the other person just changed, and every card says who added or edited it and when.
 - **Changes log.** A timeline of every change with the time and who made it.
 - **Plan check.** Warns about must-dos that aren't scheduled yet, days that run too late, impossible timings and going over budget.
@@ -22,18 +22,15 @@ A free, private web app for planning a trip together. Both of you edit the same 
 - **Gemini review.** On the Ask screen, Gemini reads the whole plan and suggests changes (timing, opening hours, what to add, how to get around). Most come with an Apply button. "Copy plan for Claude" copies the plan so you can ask Claude for a review instead.
 - **Itinerary.** A clean day-by-day itinerary you can print, save as PDF or copy as text.
 - **Map.** A Map tab shows every day's stops as numbered pins in that day's colour, joined by a line, with your Ideas as grey pins. Pick a day with the chips along the top, tap a pin to add it to a day or get directions, or switch to the list. Each day has a small Map button that opens the map on that day. Places without coordinates are listed so you can find them.
-- **Stops along the way.** On a long drive (more than 25 km between two stops) a "Stops along the way" link lists viewpoints, sights, castles, waterfalls and restaurants with vegetarian food close to the road, ranked by how well known they are and how small the detour is. One tap adds a stop between the two.
-- **Reactions and comments.** Every card has a quiet row: ❤️ 👍 👎 (one choice each, tap again to clear) and 💬 for a short thread. Cards you both love get a "Both love it" badge. Ideas can be filtered by kind and sorted with both-loved first; anything either of you votes 👎 is left out when a plan is drafted.
+- **One heart.** Every card has a single heart (tap again to clear). Cards you both love get a "Both love it" badge, and Ideas can be filtered by kind or by both-loved. Older thumbs and comments stay in the data but have no buttons.
 - **Screenshots.** The 📷 button reads places from screenshots (an Instagram reel, a map list, a magazine page) with Gemini and adds them like a shared link. The picture is never saved. On Android you can also share images straight to the app.
 - **Bookings.** Kit → Bookings keeps flights, hotels, trains and tickets in one place with times, confirmation codes (tap to copy), addresses and cost. Paste a confirmation email and the details fill in (Gemini if you have a key, otherwise a built-in reader), then you confirm. Bookings show as a small strip on the right day, count in the budget, and a hotel can set "staying in" for its nights.
-- **Price checks.** Kit → Check prices opens Google Flights, Google Hotels and Booking.com searches for your dates and each place you stay. Nothing is booked from the app. Add your home city to start the flight search from there; it's optional.
 - **Today.** While the trip is on, the Plan tab opens at today's day and starts with a Today card: the stop you're on, the next one, when to leave, one-tap Directions, today's weather and bookings with their codes. It works offline from what the phone already has.
 - **Kit checklist.** Shared packing and to-do lists with live tick boxes that show who ticked what. "Suggest items" adds rule-based ideas once (rain gear for wet days, sunscreen for hot ones, passport and insurance abroad, "download tickets" for bookings), and you can add your own.
-- **Spending log.** Budget → Spent so far logs what you actually pay, in any currency, converted to the trip currency with free exchange rates. See planned against spent against budget, a list by day, and, if you turn it on, who owes whom.
-- **Calendar and My Maps export.** The Itinerary tab gives you an `.ics` calendar file (every stop and booking with its time) and a `.kml` file for Google My Maps (a folder per day plus Ideas). Each day also has a Route link that opens the whole day as one Google Maps route.
+- **Expenses.** Budget → Expenses logs what you actually pay (amount, currency, day, optional detail), converted to the trip currency with free exchange rates, with spent against planned against budget.
+- **My Maps export.** The Itinerary tab gives you a `.kml` file for Google My Maps (a folder per day plus Ideas), next to Print and Copy as text. Each day also has a Route button that opens the whole day in Google Maps.
 - **Ask for a change.** One line on the Plan tab: type "make Day 2 slower" and ask Gemini or Claude. The answer arrives as a short list of changes in plain words (move, add, remove to Ideas, new time, how to get there, a note, a booking, a packing item). They are applied straight away, with an Undo bar on the Plan tab, an entry in Activity, and warnings (no vegetarian options, a crowded day, a place the map couldn't find) instead of blocks.
 - **Paste anything.** The 📝 button next to the link box (or pasting a long text into the link box) turns a friend's WhatsApp tips, a video transcript, a blog post or someone's itinerary into places. Gemini or Claude reads it once, the text isn't saved, and the places land in Ideas straight away (Undo is one tap).
-- **Shuffle a day.** 🔀 Shuffle under a day swaps a few stops for places already in Ideas (same kind of place, near your other stops, loved ones first). It never touches must-dos, fixed times or places you both love, and you review it before anything changes (Shuffle isn't AI, so it still waits for you).
 - **Connect Claude.** More → Connect Claude links the trip to a Claude chat so Claude can plan, answer change requests, find top places, check restaurants for vegetarian food and read links, screenshots and booking emails, all free with your Claude account. See "Claude link" below. Once connected, every Claude button (and the quick buttons in the Connect Claude sheet) opens Claude with your trip link and the request already filled in: one tap, then send.
 - **Easy on the phone.** A bottom bar (Plan, Map, Ideas, Kit, More), a small "Saved / Saving / Offline" indicator at the top, one-tap Directions on every stop and big enough buttons to hit with a thumb.
 
@@ -154,14 +151,13 @@ Leave `config.js` as is and open `index.html` through any local web server (`pyt
 - `store.js`: Firebase and demo data layers
 - `unfurl.js`: link previews
 - `smart.js`: the Smart plan engine
-- `map.js`, `along.js`: the Map tab and Stops along the way
-- `social.js`: reactions, votes and comments
+- `map.js`: the Map tab
+- `social.js`: the one heart, and the Ideas filter and sort
 - `undo.js`: records what an AI change touched and powers the Undo bar
-- `proposal-social.js`: thumbs up/down votes and a comment thread on proposed changes and drafted plans (advisory only)
 - `capture.js`: screenshots and shared images
 - `bookings.js`, `kit.js`: bookings, price checks, Today, checklist, spending log and exports
 - `changes.js`, `bridge.js`: Ask for a change and the Claude link
-- `paste.js`, `shuffle.js`: places from pasted text, and Shuffle a day
+- `paste.js`: places from pasted text
 - `docs/claude-skill.md`: the skill file for Claude
 - `discover.js`: destination photo, weather and travel guide picks
 - `ai.js`: Gemini top picks and plan review

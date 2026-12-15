@@ -6,7 +6,6 @@ import { readLink } from "./linkinfo.js";
 import { loadDestination, fetchWeather, GUIDE_V, goodCover, isIllus, illustrationUrl } from "./discover.js";
 import { topPicks, reviewPlan, testKey, extractLink, placeNotes, bookTodo, checkVeg, planTrip, planPrompt, parsePlan, QuotaError, geminiWait } from "./ai.js";
 import * as mapMod from "./map.js";
-import * as alongMod from "./along.js";
 import * as socialMod from "./social.js";
 import * as searchMod from "./search.js";
 import * as captureMod from "./capture.js";
@@ -17,9 +16,7 @@ import * as connectorMod from "./connector.js";
 import * as bookingsMod from "./bookings.js";
 import * as pasteMod from "./paste.js";
 import * as notesMod from "./notes.js";
-import * as shuffleMod from "./shuffle.js";
 import * as undoMod from "./undo.js";
-import * as psocialMod from "./proposal-social.js";
 import * as shareMod from "./share.js";
 import * as driveMod from "./drive.js";
 import * as hubMod from "./trip-hub.js";
@@ -28,7 +25,7 @@ import * as stopsMod from "./stops.js";
 import * as askMod from "./ask.js";
 import * as homeMod from "./home.js";
 import * as ideasMod from "./ideas.js";
-import { findDup, mergePatch, dupGroups, foldPatch, seenNote } from "./dedupe.js";
+import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, buildSample, checkDraft, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
 /* ---------------------------------------------------------------- constants */
@@ -554,10 +551,6 @@ function viewHome() {
 }
 
 const shortDay = (d) => (d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
-function aboutBlock() {
-  const t = S.trip;
-  return t.place?.extract ? `<details class="about"><summary>About ${esc(t.place.title)}</summary><p>${esc(t.place.extract)}</p>${t.place.url ? `<a href="${esc(t.place.url)}" target="_blank" rel="noopener">Read more on Wikipedia ↗</a>` : ""}</details>` : "";
-}
 function openAsk() {
   if (S.askOpen) return;
   S.askScroll = window.scrollY;
@@ -675,30 +668,24 @@ function runView(tab) {
 }
 
 function viewAddLink() {
-  // Phones: the + opens a bottom sheet with the link field first (it reads the clipboard), then tiles for the other ways to add.
-  // Desktop: the same field and buttons sit inline above the tab.
-  const SHORT = { "From a screenshot": "Screenshot", "Paste tips or text": "Paste text", "Add a trip note": "Note" };
-  const extra = slot("addBar").replace(/<button class="icon"(?![^>]*data-label)([^>]*?)title="([^"]*)"/g, '<button class="icon"$1title="$2" data-label="$2"')
-    .replace(/data-label="([^"]*)"/g, (m, l) => `data-label="${l}" data-short="${SHORT[l] || l}"`);
+  // Phones: the + opens a bottom sheet with one field (paste a link or type a place; it reads the clipboard) and a photo button.
+  // Desktop: the same field and button sit inline above the tab. Everything lands in Ideas first.
+  const photo = slot("addBar"); // capture.js: the photo / screenshot button (Gemini or Claude users)
   return `<div class="add-wrap ${S.addOpen ? "open" : ""}">
     <div class="sheet-back" data-action="addClose"></div>
     <div class="add-sheet" role="dialog" aria-label="Add to the trip">
       <div class="grab"></div>
       <h3>Add to the trip</h3>
-      <p class="muted small">${S.aiUser ? "Links, screenshots and tips" : "Links and places"} all land in Ideas. Move them to a day when you are ready.</p>
+      <p class="muted small">Links and places land in Ideas. Move them to a day when you are ready.</p>
       <div class="as-link">
         <div class="add-link">
           <span class="al-ic"><svg class=i aria-hidden=true><use href=icons.svg#link /></svg></span>
-          <input id="linkInput" type="url" inputmode="url" placeholder="Paste a link, or add a place" aria-label="Paste a link" ${S.busy ? "disabled" : ""}>
+          <input id="linkInput" type="url" inputmode="url" placeholder="Paste a link or type a place" aria-label="Paste a link or type a place" ${S.busy ? "disabled" : ""}>
           <button class="primary" data-action="addLink" ${S.busy ? "disabled" : ""}>${S.busy ? "Working…" : "Save"}</button>
         </div>
         <div class="as-clip" role="status"><svg class=i aria-hidden=true><use href=icons.svg#clipboard /></svg><span></span></div>
       </div>
-      <div class="as-grid">
-        <button class="icon" data-action="pasteLink" title="Paste from clipboard" data-label="Paste from clipboard" data-short="Clipboard" data-sub="Use the copied link"><svg class=i aria-hidden=true><use href=icons.svg#clipboard /></svg></button>
-        <button class="icon" data-action="newItem" title="Add a place without a link" data-label="New stop" data-short="New stop" data-sub="Add a place by name"><svg class=i aria-hidden=true><use href=icons.svg#pin /></svg></button>
-        ${extra}
-      </div>
+      ${photo ? `<div class="as-grid">${photo}</div>` : ""}
     </div>
   </div>${typeof S.busy === "string" ? `<p class="muted small busy-line">${esc(S.busy)}</p>` : ""}`;
 }
@@ -721,7 +708,6 @@ function card(it, opts = {}) {
   const src = sourceOf(it.url || "");
   const badge = { instagram: "Instagram", facebook: "Facebook", maps: "Maps", youtube: "YouTube", tiktok: "TikTok" }[src] || "";
   if (opts.inDay && !opts.full) { // on the Plan: a quiet row; the stop sheet (stops.js) holds every action
-    const nCmt = (it.comments || []).length;
     return `<article class="card stop-row ${S.flash.has(it.id) ? "flash" : ""} ${it.mustDo ? "must" : ""} ${it.rest ? "rest" : ""}" data-id="${it.id}" data-action="openStop" role="button" tabindex="0" aria-label="Open ${esc(it.title || "stop")}">
       <div class="c-body">
         <div class="c-top">
@@ -734,7 +720,6 @@ function card(it, opts = {}) {
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
           ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
-          ${nCmt ? `<span class="sr-mark"><svg class=i aria-hidden=true><use href=icons.svg#comment /></svg>${nCmt}</span>` : ""}
         </div>
       </div>
       <span class="sr-go" aria-hidden="true">${ic("arrow-right")}</span>
@@ -789,12 +774,8 @@ function legView(prev, it, dayIdx) {
 function viewPlan() {
   const t = S.trip;
   const ch = checks().filter((c) => c.level !== "info").slice(0, 4);
-  const nSmart = smartList().filter((x) => x.changes.length).length;
   const todayI = today();
-  // A calm stack: Today first, then at most one prominent banner, the ask box, and quiet extras last.
-  const chgN = ctx.pendingChanges?.() || 0;
-  const lead = t.proposal ? "plan" : chgN ? "changes" : nSmart ? "smart" : "";
-  const smart = nSmart ? `<button class="smart-banner ${lead === "smart" ? "" : "quiet"}" data-action="ask"><span class="ar-ic"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg></span><span class="ar-t">${nSmart} smart suggestion${nSmart > 1 ? "s" : ""} to improve this plan</span><b>Review</b></button>` : "";
+  // A calm stack: Today first, then the drafted-plan banner, and quiet extras last.
   const checkBox = !ch.length ? "" : ch.length === 1
     ? `<div class="check ${ch[0].level}">${esc(ch[0].text)}</div>`
     : `<details class="checks"><summary class="${ch.some((c) => c.level === "bad") ? "bad" : "warn"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${ch.length} things to check</span><b>See</b></summary>${ch.map((c) => `<div class="check ${c.level}">${esc(c.text)}</div>`).join("")}</details>`;
@@ -807,12 +788,10 @@ function viewPlan() {
       ${ctx.aiKey() ? `<button class="btn-s" data-action="geminiPlan" ${geminiWait() ? "disabled" : ""}><svg class=i aria-hidden=true><use href=icons.svg#robot /></svg> Plan with Gemini</button>` : ""}
       ${S.aiUser ? `<button class="btn-s" data-action="claudePlan"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Plan with Claude</button>` : ""}`;
   const asstInner = `
-    ${t.proposal ? `<button class="smart-banner" data-action="openProposal">${ico("<svg class=i aria-hidden=true><use href=icons.svg#robot /></svg>")}<span class="ar-t">${S.aiUser ? esc(t.proposal.source || "Gemini") + " drafted a plan" : "A plan was drafted"} for your days${psocialMod.summary(t.proposal, t.members) ? `<span class="ps-sum">${esc(psocialMod.summary(t.proposal, t.members))}</span>` : ""}</span><b>Review</b></button>` : ""}
-    ${lead === "smart" ? smart : ""}
+    ${t.proposal ? `<button class="smart-banner" data-action="openProposal">${ico("<svg class=i aria-hidden=true><use href=icons.svg#robot /></svg>")}<span class="ar-t">${S.aiUser ? esc(t.proposal.source || "Gemini") + " drafted a plan" : "A plan was drafted"} for your days</span><b>Review</b></button>` : ""}
     ${slot("planTop")}
     ${S.planning && !t.proposal ? `<p class="muted small busy-line">${esc(S.planning)}</p>` : ""}
     ${checkBox}
-    ${lead !== "smart" ? smart : ""}
 `;
   const asstHtml = asstInner.replace(/\s+/g, "") ? `<div class="asst">${asstInner}</div>` : "";
   S.asstHtml = asstHtml;
@@ -838,7 +817,7 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
-        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : slot("leg", s.it) ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">${ic("compass")} Getting here</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true })}</div>`).join("")}</div>` : `<div class="empty small day-empty"><p>Nothing planned yet. Add something from Ideas, or let the app suggest a plan.</p>${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`}
+        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true })}</div>`).join("")}</div>` : `<div class="empty small day-empty"><p>Nothing planned yet. Add something from Ideas, or let the app suggest a plan.</p>${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`}
         <div class="day-foot"><button class="link" data-action="pickForDay" data-id="${d.id}">+ Add from ideas</button><button class="link" data-action="newItem" data-day="${d.id}">+ New stop</button>${slot("dayFoot", d, i)}</div>
       </section>`;
     })())).join("")}
@@ -858,12 +837,9 @@ function viewIdeas() {
     const sched = all.filter((i) => S.trip.days.some((d) => d.id === i.dayId));
     return `<span class="stat"><b>${esc(who(m))}</b>: ${sched.length} of ${all.length} picks planned</span>`;
   }).join("");
-  const dups = dupGroups(S.items, (i) => S.trip.days.some((d) => d.id === i.dayId));
-  const nDup = dups.reduce((n, g) => n + g.drop.length, 0);
-  const dupBar = dups.length ? `<div class="dup-bar"><span>${nDup} spot${nDup === 1 ? " is" : "s are"} saved more than once.</span><button type="button" class="btn-s" data-action="mergeDups">Merge duplicates</button></div>` : "";
   return ideasMod.html({
     S, esc, ic, who, firstName, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, now: nowDate,
-    list, stats, dupBar,
+    list, stats,
     bar: socialMod.ideasBar(list, members, CATEGORIES),
     shown: socialMod.arrangeIdeas(list, members, CATEGORIES),
     dest: S.trip.destination,
@@ -875,10 +851,6 @@ function viewBudget() {
   const c = costs();
   const t = S.trip;
   const budget = Number(t.budget) || 0;
-  const rows = Object.entries(CATEGORIES)
-    .map(([k, v]) => [v.icon + " " + v.label, c.byCat[k] || 0])
-    .concat([["<svg class=i aria-hidden=true><use href=icons.svg#car /></svg> Getting around (legs between stops)", c.transport], ["<svg class=i aria-hidden=true><use href=icons.svg#plus /></svg> Other costs", c.extras]], c.extraRows.map((r) => [esc(r.label), Number(r.amount)]))
-    .filter(([, v]) => v);
   const perPerson = t.members.length ? c.total / t.members.length : c.total;
   return `<div class="budget">
     <div class="b-summary">
@@ -887,10 +859,9 @@ function viewBudget() {
       <div><div class="muted small">${budget && c.total > budget ? "Over by" : "Left"}</div><div class="big-n ${budget && c.total > budget ? "bad" : "good"}">${budget ? money(Math.abs(budget - c.total)) : "—"}</div></div>
       <div><div class="muted small">Per person</div><div class="big-n">${money(perPerson)}</div></div>
     </div>
-    <h3>By category</h3>
-    ${rows.length ? `<table class="b-table">${rows.map(([l, v]) => `<tr><td>${l}</td><td>${money(v)}</td><td class="pct">${c.total ? Math.round((v / c.total) * 100) : 0}%</td></tr>`).join("")}</table>` : `<p class="empty small">Add costs to stops and transport to see them here.</p>`}
-    <h3>By day</h3>
+    <h3>Planned, by day</h3>
     <table class="b-table">${t.days.map((d, i) => `<tr><td>Day ${i + 1}${d.title ? " · " + esc(d.title) : ""}</td><td>${money(dayCost(d.id))}</td><td></td></tr>`).join("")}</table>
+    ${c.extraRows.length ? `<h3>Bookings</h3><table class="b-table">${c.extraRows.map((r) => `<tr><td>${esc(r.label)}</td><td>${money(Number(r.amount))}</td><td></td></tr>`).join("")}</table>` : ""}
     <h3>Other costs <span class="muted small">(flights home, visas, insurance…)</span></h3>
     <table class="b-table">${(t.extras || []).map((e) => `<tr><td>${esc(e.label)} <span class="muted small">· ${esc(who(e.by))}</span></td><td>${money(e.cost)}</td><td><button class="btn-s" data-action="delExtra" data-id="${e.id}"><svg class=i aria-hidden=true><use href=icons.svg#x /></svg></button></td></tr>`).join("")}</table>
     <div class="row"><input id="extraLabel" placeholder="e.g. Return flights"><input id="extraCost" type="number" inputmode="decimal" placeholder="Cost" min="0" max="1000000000"><button data-action="addExtra">Add</button></div>
@@ -1197,11 +1168,9 @@ function openProposal() {
     ${pr.summary ? `<p>${esc(pr.summary)}</p>` : ""}
     ${pr.notes?.length ? `<div class="checks">${pr.notes.map((n) => `<div class="check info">${esc(n)}</div>`).join("")}</div>` : ""}
     <div class="proposal">${t.days.map((d, i) => `<section class="day"><header class="day-head"><div><div class="day-n">Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}</div>${pr.bases?.find((b) => b.dayIndex === i) ? `<div class="day-title muted">staying in ${esc(pr.bases.find((b) => b.dayIndex === i).base)}</div>` : ""}</div>
-      <span class="pday-side">${psocialMod.voteRow(pr, "d" + i, "proposal")}${done.has(i) ? `<span class="muted small"><svg class=i aria-hidden=true><use href=icons.svg#check /></svg> In your plan</span>` : `<button type="button" class="btn-s" data-action="acceptDay" data-day="${i}">Use this day</button>`}</span></header>
+      <span class="pday-side">${done.has(i) ? `<span class="muted small"><svg class=i aria-hidden=true><use href=icons.svg#check /></svg> In your plan</span>` : `<button type="button" class="btn-s" data-action="acceptDay" data-day="${i}">Use this day</button>`}</span></header>
       <ul class="prop-list">${day(i).map(row).join("") || `<li class="muted">Nothing planned.</li>`}</ul></section>`).join("")}</div>
     ${ideas.length ? `<p class="muted small">Also goes to Ideas: ${ideas.map((x) => esc(x.listing.name)).join(", ")}</p>` : ""}
-    <div class="ps-all"><b>What do you both think?</b>${psocialMod.voteRow(pr, "all", "proposal")}<span class="muted small">Votes are just opinions. Nothing is used until you tap a button.</span></div>
-    ${psocialMod.thread(pr, "proposal")}
     <div class="row">${S.aiUser ? `<button type="button" class="btn-s" data-action="regenPlan"><svg class=i aria-hidden=true><use href=icons.svg#refresh /></svg> Try again</button>` : ""}<button type="button" class="btn-s" data-action="dropPlan">Discard this draft</button></div>`, () => acceptProposal(t.days.map((_, i) => i).filter((i) => !done.has(i))));
   const ok = $form.querySelector("button[value=ok]");
   if (ok) ok.textContent = "Use the whole plan";
@@ -1279,11 +1248,11 @@ const mapsQ = (loc) => {
   return encodeURIComponent(d && !loc.toLowerCase().includes(d.split(",")[0].toLowerCase()) ? `${loc}, ${d}` : loc);
 };
 
-function vegTag(level, note = "", flagUnknown = false) {
+// Stops and ideas flag only a place with NO vegetarian options (flagOnly); Discover also shows the positive "Veg options" tag. An unchecked place shows nothing.
+function vegTag(level, note = "", flagOnly = false) {
   const tip = note ? ` title="${esc(note)}"` : "";
-  if (level === "yes") return `<span class="tag veg-tag"${tip}><svg class=i aria-hidden=true><use href=icons.svg#leaf /></svg> Veg options</span>`;
-  if (level === "no") return `<span class="tag nonveg-tag"${tip}><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg> No veg/egg options</span>`;
-  if (flagUnknown) return `<span class="tag nonveg-tag"${tip}><svg class=i aria-hidden=true><use href=icons.svg#help /></svg> Veg options unchecked</span>`;
+  if (level === "no") return `<span class="tag nonveg-tag"${tip}><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg> No vegetarian options</span>`;
+  if (level === "yes" && !flagOnly) return `<span class="tag veg-tag"${tip}><svg class=i aria-hidden=true><use href=icons.svg#leaf /></svg> Veg options</span>`;
   return "";
 }
 function discoverCard(x, src, idx) {
@@ -1343,7 +1312,6 @@ function viewDiscover() {
   if (!t.destination) return `<div class="empty-state"><div class="es-ic"><svg class=i aria-hidden=true><use href=icons.svg#compass /></svg></div><p>Add a destination to see top sights, food and places to stay.</p><button class="primary" data-action="editTrip">Add destination</button></div>`;
   const w = t.weather?.days || [];
   return `<div class="discover">
-    ${aboutBlock()}
     ${slot("discoverTop")}
     ${w.length ? `<div class="wx-strip">${w.map((d, i) => `<div class="wx-day"><div class="muted small">${dayDate(i) ? dayDate(i).toLocaleDateString(undefined, { weekday: "short" }) : "Day " + (i + 1)}</div><div class="wx-ic">${wxIcon(d.icon)}</div><div><b>${d.max}°</b> <span class="muted">${d.min}°</span></div></div>`).join("")}</div>
       <p class="muted small">${t.weather.kind === "forecast" ? "Weather forecast for your dates." : "Weather on the same dates last year, as a guide. The forecast appears about two weeks before you go."}</p>` : ""}
@@ -1384,7 +1352,7 @@ function editProfile() {
   openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Our preferences</h3>
     <p class="muted small">Used for the sample itinerary${S.aiUser ? ", Gemini's picks and reviews," : ""} and the plan checks. Everyone on the trip can change these.</p>
     <label>Pace<select name="pace">${[["auto", "Pick per destination (cities full, beaches and hills slow)"], ["dense", "Full days"], ["slow", "Slow"]].map(([v, l]) => `<option value="${v}" ${p.pace === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    <label>Home city (for flight price links)<input name="home" value="${esc(p.home || "")}" placeholder="e.g. Mumbai" autocomplete="off"></label>
+    <label>Home city<input name="home" value="${esc(p.home || "")}" placeholder="e.g. Mumbai" autocomplete="off"></label>
     ${ta("diet", "Food we eat")}${ta("food", "Where we like to eat")}${ta("stays", "Stays")}${ta("interests", "Interests")}
     <label class="row"><input type="checkbox" name="rest" ${p.rest ? "checked" : ""}> A rest block every day</label>
     <label class="row"><input type="checkbox" name="splurges" ${p.splurges ? "checked" : ""}> One splurge each in food, stay and experience</label>
@@ -1673,7 +1641,7 @@ function tripForm(t = {}) {
       <label>Expected budget<input name="budget" type="number" min="0" max="100000000" inputmode="decimal" value="${esc(t.budget || "")}"></label>
       <label>Currency<select name="currency">${CURRENCIES.map((c) => `<option ${c === (t.currency || "INR") ? "selected" : ""}>${c}</option>`).join("")}</select></label>
     </div>
-    ${t.id ? `<div class="trip-danger">${(t.days || []).length ? `<button type="button" class="danger link" data-action="clearDays">Clear all days</button>` : ""}${t.owner === S.me?.email ? `<button type="button" class="danger link" data-action="deleteTrip">Delete this trip</button>` : ""}</div>` : ""}`;
+    ${t.id ? `<div class="trip-danger">${t.owner === S.me?.email ? `<button type="button" class="danger link" data-action="deleteTrip">Delete this trip</button>` : ""}</div>` : ""}`;
 }
 
 // Whitespace is not a name. Returns the thing to tell the person, or "" when the form is fine.
@@ -1719,35 +1687,6 @@ async function releaseDays(dayIds) {
   return back.length;
 }
 const dayRange = (a, b) => (a === b ? `Day ${a}` : `Days ${a}-${b}`);
-// Every day emptied at once: stops go back to Ideas (rest blocks are removed), with Undo and an Activity entry.
-// Folds copies of the same spot into one card (the one already on a day, else the fullest). Undo brings the copies back.
-async function mergeDuplicates() {
-  const groups = dupGroups(S.items, (i) => S.trip.days.some((d) => d.id === i.dayId));
-  const n = groups.reduce((c, g) => c + g.drop.length, 0);
-  if (!n) return toast("No duplicates found.");
-  const names = groups.map((g) => g.keep.title);
-  const res = await ctx.recordAi({ source: "You", request: "Merge duplicate spots", summary: `Merged ${n} duplicate${n > 1 ? "s" : ""}: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ", …" : ""}` }, async () => {
-    for (const g of groups) {
-      const patch = foldPatch(g.keep, g.drop);
-      if (Object.keys(patch).length) await S.store.updateItem(S.tripId, g.keep.id, { ...patch, ...stampMe() });
-      for (const d of g.drop) await S.store.deleteItem(S.tripId, d.id);
-    }
-    return { count: n };
-  });
-  await log(`merged ${n} duplicate spot${n > 1 ? "s" : ""}: ${names.slice(0, 5).map((x) => "“" + x + "”").join(", ")}${names.length > 5 ? ", …" : ""}`);
-  ctx.toastUndo(`Merged ${n} duplicate${n > 1 ? "s" : ""} into ${groups.length} card${groups.length > 1 ? "s" : ""}. Tips and links were kept.`);
-}
-async function clearAllDays() {
-  const ids = new Set(S.trip.days.map((d) => d.id));
-  const stops = S.items.filter((it) => ids.has(it.dayId));
-  const real = stops.filter((it) => !it.rest).length;
-  if (!stops.length) return toast("Your days are already empty.");
-  if (!confirm(`Clear all ${ids.size} days? The ${real} stop${real === 1 ? "" : "s"} go back to Ideas. You can undo it.`)) return;
-  $modal.close();
-  const res = await ctx.recordAi({ source: "You", request: "Clear all days", summary: `Cleared all days; ${real} stops back to Ideas` }, async () => ({ count: await releaseDays([...ids]) }));
-  await log(`cleared all days (${real} stop${real === 1 ? "" : "s"} back to Ideas)`);
-  ctx.toastUndo(`Cleared all days. ${res?.count ?? real} stops are back in Ideas.`);
-}
 function editTrip() {
   const t = S.trip;
   const wasOwner = t.owner === S.me.email;
@@ -1792,8 +1731,6 @@ function editTrip() {
   const fv = (k) => $form.elements[k].value;
   const asked = { name: fv("name"), destination: fv("destination"), startDate: fv("startDate"), budget: fv("budget"), currency: fv("currency") };
   const askedDays = Math.max(1, Math.min(60, +fv("numDays") || t.days.length));
-  // Every day emptied at once: stops go back to Ideas (rest blocks are removed), with Undo and an Activity entry.
-  $form.querySelector("[data-action=clearDays]")?.addEventListener("click", clearAllDays);
   $form.querySelector("[data-action=deleteTrip]")?.addEventListener("click", async () => {
     if (!wasOwner) return;
     if (!confirm("Delete this trip for everyone? This can't be undone.")) return;
@@ -2536,17 +2473,6 @@ document.addEventListener("click", async (e) => {
         S.moreOpen = false;
         return render();
       case "addLink": return addLink(document.getElementById("linkInput").value);
-      case "pasteLink": {
-        try {
-          const txt = await navigator.clipboard.readText();
-          if (!extractUrl(txt)) return toast("No link on the clipboard.");
-          return addLink(txt);
-        } catch {
-          toast("Long-press the box and choose Paste.");
-          document.getElementById("linkInput").focus();
-        }
-        return;
-      }
       case "newItem": return newItem(b.dataset.day);
       case "editItem": return editItem(id);
       case "editLeg": return editLeg(id);
@@ -2578,9 +2504,7 @@ document.addEventListener("click", async (e) => {
         await S.store.txTrip(S.tripId, (cur) => ({ extras: (cur.extras || []).filter((x) => x.id !== id), ...stampMe() }));
         return log(`removed a cost: ${ex?.label}`);
       }
-      case "mergeDups": return mergeDuplicates();
       case "print": return window.print();
-      case "analyse": return runAnalyse();
       case "home": return goHome();
       case "discFilter":
         S.discFilter = id;
@@ -2694,7 +2618,7 @@ const ctx = {
   openTab, extractUrl, render, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
   untouched, waitFor, planSnapshot, planInputs, finishDraft, profileOf, profileText, aiToItem, card, runAnalyse,
   CATEGORIES, MODES, CURRENCIES,
-  openTrip, invite, clearAllDays, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,
+  openTrip, invite, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,
   today, directionsUrl,
   // Gemini and Claude belong to AI users only; their key and Claude link live in the private doc, never on the trip.
   aiKey: () => (S.aiUser ? S.priv?.ai?.key || "" : ""),
@@ -2726,9 +2650,10 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   hasKey: () => !!ctx.aiKey(),
 }) });
+ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, alongMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, shuffleMod, planMod, stopsMod, askMod, psocialMod, shareMod, driveMod, searchMod, homeMod, ideasMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, bridgeMod, connectorMod, bookingsMod, pasteMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

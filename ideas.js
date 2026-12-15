@@ -2,7 +2,7 @@
 // Ideas: a quiet card per idea (photo, name, where it came from, tips and veg badges, one "Add to day" button; tapping the card opens
 // its sheet), a "Book ahead" list with real dates, "New" marks for what the other person added since you last looked, and Top picks
 // (moved here from Discover). The + sheet puts the link field first, reads the clipboard when it opens, then offers the other ways to add.
-// html(h) gets { S, esc, ic, who, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, list, shown, bar, stats, dupBar, topPicks, dest }.
+// html(h) gets { S, esc, ic, who, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, list, shown, bar, stats, topPicks, dest }.
 
 const CSS = `
 .ideas { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -224,7 +224,6 @@ export function html(h) {
   return `<div class="ideas">
     <div class="ideas-head"><h2>Ideas</h2><p class="muted small">${esc(sub)}</p></div>
     ${h.stats ? `<div class="stats">${h.stats}</div>` : ""}
-    ${h.dupBar}
     ${h.bar}
     ${waiting ? `<p class="ideas-note">Links, screenshots and notes you both share land here. Move them to a day when you are ready.</p>` : ""}
     ${bookAheadHtml(h)}

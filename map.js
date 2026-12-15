@@ -1,7 +1,7 @@
 // Map of every day: Leaflet map with numbered day pins, grey idea pins, day chips and a list toggle.
 // Leaflet loads lazily the first time the Map tab opens. One persistent map element survives re-renders.
 const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/";
-const COLORS = ["#2747d4", "#d9622b", "#3b6fd4", "#a23b8f", "#b88a1c", "#4a8f2f", "#c2415d", "#6a5acd"];
+const COLORS = ["#f2b27a", "#d9622b", "#3a4270", "#a23b8f", "#b88a1c", "#4a8f2f", "#c2415d", "#6a5acd"];
 const IDEA = "#8a918c";
 
 const CSS = `

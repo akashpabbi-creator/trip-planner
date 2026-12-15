@@ -110,18 +110,6 @@ export function init(ctx) {
     draft = ""; if (el) el.value = "";
     if (!(await addNote(text))) { draft = text; if (el) el.value = text; }
   }
-  function quick() {
-    if (!S.trip) return ctx.toast("Open a trip first.");
-    ctx.openModal(`<h3><svg class=i aria-hidden=true><use href=icons.svg#note /></svg> Add a trip note</h3>
-      <label>Note<textarea name="text" class="nt-ta" rows="5" maxlength="${MAX_CHARS}" placeholder="${esc(PH)}" required></textarea></label>
-      <p class="muted small">You both see it on the Kit tab, and Claude can use it when you ask it to plan from your notes.</p>`, async (fd) => {
-      if (!clean(fd.text)) return false;
-      if (!(await addNote(fd.text))) return false;
-      ctx.toast("Note added. It's on the Kit tab.");
-    });
-    ctx.$form.querySelector("button[value=ok]").textContent = "Add note";
-    ctx.$form.querySelector("textarea").focus();
-  }
   function edit(btn, id) {
     const n = all().find((x) => x.id === id);
     if (!n) return;
@@ -174,7 +162,6 @@ export function init(ctx) {
   /* ------------------------------------------------------------------ wiring */
   ctx.notesPlanRow = planRow; // also shown on the Ask screen
   ctx.slot("kitTop", section);
-  ctx.slot("addBar", () => `<button class="icon" data-action="noteQuick" title="Add a trip note" aria-label="Add a trip note" data-label="Add a trip note" data-sub="For both of you, and for Claude"><svg class=i aria-hidden=true><use href=icons.svg#note /></svg></button>`);
   // Open notes only, newest last, capped in size (oldest dropped first). First names only, never emails.
   ctx.slot("snapshot", (snap) => {
     let left = SNAP_CHARS;
@@ -188,7 +175,6 @@ export function init(ctx) {
     if (out.length) snap.tripNotes = out.reverse();
   });
   ctx.action("noteAdd", add);
-  ctx.action("noteQuick", quick);
   ctx.action("noteEdit", edit);
   ctx.action("noteTick", tick);
   ctx.action("noteDel", del);

@@ -1,10 +1,8 @@
-// Reactions, votes and comments: a quiet row on every card, plus the helpers the planners use (loved / vetoed names).
-// Votes: item.votes = { [email]: "love" | "like" | "no" }. Comments: item.comments = [{ id, by, byName, at, text }].
+// One heart per stop (the Ideas filter and the planners read votes). Votes: item.votes = { [email]: "love" | "like" | "no" }; the older "like" / "no" votes and item.comments stay in the data.
+
 import { itemMatches } from "./search.js";
 let C = null; // ctx, set by init
 
-const VOTES = [["love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg>", "Love it"], ["like", "<svg class=i aria-hidden=true><use href=icons.svg#thumb-up /></svg>", "Like it"], ["no", "<svg class=i aria-hidden=true><use href=icons.svg#thumb-down /></svg>", "Not for us"]];
-const open = new Set(); // item ids whose comment thread is expanded
 const view = { cat: "all", sort: "love", q: "" }; // Ideas tab filter and sort
 
 /* ----------------------------------------------------------- pure helpers (also used by app.js, ai.js) */
@@ -43,28 +41,17 @@ export function dropVetoed(draft, items) {
 }
 
 /* ------------------------------------------------------------------ card row */
+// One heart per stop. It writes votes[me] = "love"; older "like" / "no" votes and comments stay in the data, readable, but have no buttons.
 const initial = (email) => C.firstName(C.nameOf(email)).slice(0, 1).toUpperCase();
 function cardRow(it) {
   if (!C.S.trip || !C.S.me) return "";
   const members = C.S.trip.members;
   const votes = votesOf(it);
-  const mine = votes[C.S.me.email];
-  const btns = VOTES.map(([k, ic, label]) => {
-    const who = members.filter((m) => votes[m] === k);
-    const names = who.map((m) => C.who(m)).join(", ");
-    return `<button type="button" class="rx ${mine === k ? "on" : ""} ${who.length ? "has" : ""}" data-action="vote" data-id="${it.id}" data-v="${k}" title="${C.esc(label + (names ? ": " + names : ""))}" aria-pressed="${mine === k}">${ic}${who.length ? `<span class="rx-who">${who.map((m) => C.esc(initial(m))).join("")}</span>` : ""}</button>`;
-  }).join("");
-  const n = (it.comments || []).length;
-  return `<div class="rx-row">${btns}
-    <button type="button" class="rx ${open.has(it.id) ? "on" : ""} ${n ? "has" : ""}" data-action="cmtToggle" data-id="${it.id}" title="Comments" aria-expanded="${open.has(it.id)}"><svg class=i aria-hidden=true><use href=icons.svg#comment /></svg>${n ? `<span class="rx-who">${n}</span>` : ""}</button>
+  const on = votes[C.S.me.email] === "love";
+  const who = members.filter((m) => votes[m] === "love");
+  const names = who.map((m) => C.who(m)).join(", ");
+  return `<div class="rx-row"><button type="button" class="rx ${on ? "on" : ""} ${who.length ? "has" : ""}" data-action="vote" data-id="${it.id}" data-v="love" title="${C.esc("Love it" + (names ? ": " + names : ""))}" aria-label="Love it" aria-pressed="${on}"><svg class=i aria-hidden=true><use href=icons.svg#heart /></svg>${who.length ? `<span class="rx-who">${who.map((m) => C.esc(initial(m))).join("")}</span>` : ""}</button>
     ${bothLove(it, members) ? `<span class="tag rx-both">Both love it</span>` : ""}
-  </div>${open.has(it.id) ? thread(it) : ""}`;
-}
-function thread(it) {
-  const list = [...(it.comments || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
-  return `<div class="rx-thread">
-    ${list.map((c) => `<div class="rx-c"><span><b>${C.esc(c.by === C.S.me.email ? "You" : C.firstName(c.byName || C.nameOf(c.by)))}</b> <span class="muted small">${C.ago(c.at)}</span><br>${C.esc(c.text)}</span>${c.by === C.S.me.email ? `<button type="button" class="rx-del" data-action="cmtDel" data-id="${it.id}" data-cid="${C.esc(c.id)}" title="Delete your comment" aria-label="Delete your comment">×</button>` : ""}</div>`).join("")}
-    <div class="rx-add"><input id="cmt-${it.id}" data-cmt="${it.id}" placeholder="Add a comment" maxlength="500" autocomplete="off"><button type="button" class="btn-s" data-action="cmtAdd" data-id="${it.id}">Post</button></div>
   </div>`;
 }
 
@@ -75,22 +62,6 @@ async function vote(id, v) {
   if (!it) return;
   const next = votesOf(it)[S.me.email] === v ? undefined : v;
   await S.store.setItemPath(S.tripId, id, ["votes", S.me.email], next);
-}
-async function addComment(id) {
-  const { S } = C;
-  const input = document.getElementById("cmt-" + id);
-  const text = (input?.value || "").trim().slice(0, 500);
-  const it = S.items.find((x) => x.id === id);
-  if (!text || !it) return;
-  input.value = "";
-  await S.store.arrayAdd(S.tripId, id, "comments", { id: C.uid(), by: S.me.email, byName: S.me.name, at: Date.now(), text });
-  await C.log(`commented on “${it.title}”: “${text.length > 60 ? text.slice(0, 60) + "…" : text}”`);
-}
-async function delComment(id, cid) {
-  const { S } = C;
-  const c = (S.items.find((x) => x.id === id)?.comments || []).find((x) => x.id === cid);
-  if (!c || c.by !== S.me.email) return;
-  await S.store.arrayRemove(S.tripId, id, "comments", c);
 }
 
 /* -------------------------------------------------------------- Ideas tab */
@@ -134,11 +105,6 @@ const CSS = `
 .rx.on { background: var(--accent-soft); border-color: var(--line); color: var(--ink); filter: none; opacity: 1; }
 .rx-who { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
 .rx-both { background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
-.rx-thread { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-.rx-c { display: flex; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
-.rx-del { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
-.rx-add { display: flex; gap: 6px; }
-.rx-add input { flex: 1; min-width: 0; padding: 6px 10px; font-size: 14px; }
 .idea-bar { position: sticky; top: var(--tb, 52px); z-index: 12; background: var(--bg); margin: 0 -4px 10px; padding: 6px 4px 8px; border-bottom: 1px solid var(--line); }
 .idea-find { display: flex; gap: 8px; align-items: center; }
 .idea-find input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 14px; border-radius: 99px; }
@@ -156,20 +122,10 @@ export function init(ctx) {
   document.head.append(Object.assign(document.createElement("style"), { id: "css-social", textContent: CSS }));
   ctx.slot("card", (it) => cardRow(it));
   ctx.action("vote", (btn, id) => vote(id, btn.dataset.v));
-  ctx.action("cmtToggle", (btn, id) => {
-    open.has(id) ? open.delete(id) : open.add(id);
-    ctx.render();
-    if (open.has(id)) document.getElementById("cmt-" + id)?.focus();
-  });
-  ctx.action("cmtAdd", (btn, id) => addComment(id));
-  ctx.action("cmtDel", (btn, id) => delComment(id, btn.dataset.cid));
   ctx.action("ideaFilter", (btn, id) => { view.cat = id; ctx.render(); });
   ctx.resetIdeaView = () => { view.cat = "all"; view.q = ""; };
   document.addEventListener("input", (e) => {
     if (e.target.matches?.("input[data-ideaq]")) { view.q = e.target.value; ctx.render(); }
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.dataset?.cmt) { e.preventDefault(); addComment(e.target.dataset.cmt).catch((err) => ctx.toast("Couldn't post: " + err.message)); }
   });
   document.addEventListener("change", (e) => {
     if (e.target.matches?.("select[data-sort]")) { view.sort = e.target.value; ctx.render(); }

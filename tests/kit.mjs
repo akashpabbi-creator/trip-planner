@@ -1,4 +1,4 @@
-// Kit test: Today card, route link, packing/to-dos (two users live), Suggest items, spending, .ics and .kml.
+// Kit test: Today card, route link, packing/to-dos (two users live), simple expenses and .kml.
 // Run: node tests/kit.mjs   (copies the repo to a temp dir in demo mode and serves it itself)
 // Set SHOTS=/some/dir to keep phone screenshots.
 import { createRequire } from "module";
@@ -174,23 +174,7 @@ try {
   ok((await A.inputValue("#kAdd-pack")) === "Sunhat draft", "half-typed text is kept when the other person's change re-renders");
   await A.fill("#kAdd-pack", "");
 
-  /* ------------------------------------------------------ Suggest items */
-  console.log("suggest items");
-  await A.click("[data-action=kSuggest]");
-  await A.waitForTimeout(300);
-  const texts = () => A.$$eval(".k-row .k-t", (e) => e.map((x) => x.textContent.trim()));
-  const t1 = await texts();
-  const want = ["Umbrella", "Rain jacket", "Sunscreen", "Hat or cap", "Warm layer", "Comfortable walking shoes".replace("Comfortable walking shoes", "Clothes covering shoulders and knees"), "Passport", "Check visa requirements", "Forex card and some local cash", "Get travel insurance", "Plug adapter", "Download tickets and booking confirmations", "Book Trevi Fountain"];
-  const miss = want.filter((w) => !t1.includes(w));
-  ok(!miss.length, "weather, plan, abroad, bookings and book-ahead items added" + (miss.length ? " (missing: " + miss.join(", ") + ")" : ""));
-  ok(!t1.includes("Swimwear") && !t1.includes("Comfortable walking shoes"), "no swimwear / hiking items without beach or hike stops");
-  const n1 = t1.length;
-  await A.click("[data-action=kSuggest]");
-  await A.waitForTimeout(300);
-  const t2 = await texts();
-  ok(t2.length === n1 && new Set(t2.map((x) => x.toLowerCase())).size === t2.length, `second run adds nothing (${n1} -> ${t2.length}), no duplicates`);
-  const auto = await A.evaluate(() => window.__tripCtx.S.trip.checklist.filter((x) => x.auto).length);
-  ok(auto === 13, "suggested items are marked auto: " + auto);
+  ok(!(await A.$("[data-action=kSuggest]")), "no Suggest items button");
 
   /* ------------------------------------------------------------- Spending */
   console.log("spending");
@@ -201,7 +185,6 @@ try {
   await A.fill("#kSpAmt", "50");
   await A.selectOption("#kSpCur", "EUR");
   await A.fill("#kSpLabel", "Dinner");
-  await A.selectOption("#kSpCat", "food");
   await A.click("[data-action=kSpendAdd]");
   await A.waitForFunction(() => /Dinner/.test(document.querySelector("#kit-spend")?.textContent || ""));
   ok(calls.some((u) => /frankfurter\.app\/latest\?from=EUR&to=INR/.test(u)), "frankfurter used for EUR->INR");
@@ -238,14 +221,7 @@ try {
   await Bp.fill("#kSpLabel", "Gelato");
   await Bp.click("[data-action=kSpendAdd]");
   await A.waitForFunction(() => /Gelato/.test(document.querySelector("#kit-spend")?.textContent || ""));
-  ok(!(await A.$(".k-owes")), "who owes whom is hidden by default");
-  await A.click("#kit-spend input[data-action=kSplit]");
-  await A.waitForFunction(() => /owes/.test(document.querySelector("#kit-spend")?.textContent || ""));
-  const owes = await A.textContent(".k-owes");
-  ok(/Priya owes You/.test(owes), "toggle on: " + owes.trim());
-  const split = await A.evaluate(() => window.__tripCtx.S.trip.prefs.split);
-  ok(split === true, "prefs.split saved on the trip");
-  ok(/You owe Akash/.test(await Bp.textContent(".k-owes")), "B sees the same from their side");
+  ok(!(await A.$(".k-owes")) && !(await A.$("[data-action=kSplit]")), "no who-owes-whom");
   // offline: both rate services fail -> saved as pending, then filled when back online
   mode.frank = "fail"; mode.er = "fail";
   await A.fill("#kSpAmt", "1000");
@@ -260,28 +236,13 @@ try {
   await A.waitForFunction(() => !/rate pending/.test(document.querySelector("#kit-spend")?.textContent || ""), null, { timeout: 5000 });
     ok(/600/.test(await A.textContent("#kit-spend")), "pending spend converted once back online (1000 JPY at 0.6 = 600)");
   // delete own spend only
-  ok((await Bp.$$("#kit-spend .k-x")).length === 1, "B can delete only B's own spend");
+  ok((await Bp.$$("#kit-spend .k-x")).length === (await Bp.$$("#kit-spend .k-row")).length, "every expense has a remove button, for either of us");
 
   /* -------------------------------------------------------------- exports */
   console.log("exports");
   await tabClick(A, "itinerary");
   ok(/mymaps\.google\.com/.test(await A.textContent(".k-how")), "how-to line for My Maps");
-  const [dl1] = await Promise.all([A.waitForEvent("download"), A.click("[data-action=kIcs]")]);
-  ok(/\.ics$/.test(dl1.suggestedFilename()), "downloads " + dl1.suggestedFilename());
-  const ics = await readDownload(dl1);
-  ok(/^BEGIN:VCALENDAR\r\n/.test(ics) && /END:VCALENDAR\r\n$/.test(ics) && !/[^\r]\n/.test(ics), "VCALENDAR with CRLF line endings");
-  ok(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75), "lines folded at 75 octets");
-  const unf = ics.replace(/\r\n /g, "");
-  const nEv = (unf.match(/BEGIN:VEVENT/g) || []).length;
-  ok(nEv === (unf.match(/END:VEVENT/g) || []).length && nEv === 4 + 2 + 12 + 1, `${nEv} events: 18 stops + 1 booking, begin/end balanced`);
-  ok(/DTSTART;TZID=Europe\/Rome:20261110T090000/.test(unf) && /DTEND;TZID=Europe\/Rome:20261110T100000/.test(unf), "Colosseum 09:00-10:00 with TZID");
-  ok(/SUMMARY:Roman Forum/.test(unf) && /DTSTART;TZID=Europe\/Rome:20261110T101500/.test(unf), "Forum starts 10:15 (after 15 min walk)");
-  ok(/DTSTART;TZID=Europe\/Rome:20261110T140000/.test(unf) && /DTEND;TZID=Europe\/Rome:20261110T153000/.test(unf), "Trevi 14:00-15:30");
-  ok(/DTSTART;TZID=Europe\/Rome:20261111T09\d{2}00/.test(unf), "day 2 events are on 2026-11-11");
-  ok(/SUMMARY:Pantheon/.test(unf) && /LOCATION:Piazza della Rotonda\\, Rome/.test(unf), "stop without coordinates is included, location gets the city");
-  ok(/SUMMARY:Flight AI 123/.test(unf) && /DTSTART;TZID=Europe\/Rome:20261110T073000/.test(unf) && /DTEND;TZID=Europe\/Rome:20261110T100500/.test(unf) && /Booking ref: XK7P2Q/.test(unf), "booking becomes an event with its ref");
-  ok(/DESCRIPTION:Day 1\\nBook ahead for the evening tour/.test(unf), "notes in the description");
-  ok(!/Spare idea/.test(unf), "Ideas are not in the calendar");
+  ok(!(await A.$("[data-action=kIcs]")), "no calendar export");
 
   const [dl2] = await Promise.all([A.waitForEvent("download"), A.click("[data-action=kKml]")]);
   ok(/\.kml$/.test(dl2.suggestedFilename()), "downloads " + dl2.suggestedFilename());

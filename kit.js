@@ -1,5 +1,5 @@
 import { wxIcon } from "./icons.js";
-// kit: Exports (day route link, .ics, .kml), Today card, Packing + To-dos, Spending log.
+// kit: Exports (day route link, .kml), Today card, Packing + To-dos, simple expenses.
 // Other modules add their sections to the Kit tab through the "kit" slot (shown first); "kitTop" sits above even those.
 let ctx, S;
 const q = new URLSearchParams(typeof location !== "undefined" ? location.search : ""); // guarded so tests can import this file in Node
@@ -24,7 +24,6 @@ const CSS = `
 .k-row .k-x { border: 0; background: none; color: var(--muted); padding: 2px 8px; }
 .k-add { margin-top: 10px; }
 .k-add select { flex: 0 1 130px; }
-.k-suggest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; }
 .k-sum { display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 14px; }
 .k-sum b { font-size: 17px; }
 .k-spend-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
@@ -32,7 +31,6 @@ const CSS = `
 .k-spend-form input, .k-spend-form select { width: 100%; min-width: 0; }
 .k-day-h { margin: 12px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .k-amt { margin-left: auto; text-align: right; white-space: nowrap; }
-.k-owes { margin: 10px 0 0; font-size: 14px; }
 .k-how { flex-basis: 100%; margin: 2px 0 0; }
 .k-route { text-decoration: none; color: var(--accent); }
 `;
@@ -51,16 +49,10 @@ export function init(c) {
   ctx.action("kAdd", addItem);
   ctx.action("kTick", tickItem);
   ctx.action("kDel", delItem);
-  ctx.action("kSuggest", suggestItems);
-  ctx.action("kIcs", () => download(slug() + ".ics", "text/calendar;charset=utf-8", buildIcs()));
   ctx.action("kKml", () => download(slug() + ".kml", "application/vnd.google-earth.kml+xml", buildKml()));
   ctx.action("kSpendForm", () => { ui.spendForm = !ui.spendForm; ctx.render(); });
   ctx.action("kSpendAdd", addSpend);
   ctx.action("kSpendDel", delSpend);
-  ctx.action("kSplit", async (btn) => {
-    const on = !!btn.checked;
-    await S.store.txTrip(S.tripId, (cur) => ({ prefs: { ...(cur.prefs || {}), split: on }, ...ctx.stampMe() }));
-  });
 
   document.addEventListener("input", (e) => { if (e.target.dataset?.kd) drafts[e.target.id] = e.target.value; });
   document.addEventListener("keydown", (e) => {
@@ -172,8 +164,7 @@ function viewKit() {
   return `<div class="kit">
     ${ctx.renderSlot("kitTop")}
     ${ctx.renderSlot("kit")}
-    <div class="k-suggest"><button class="btn-s" data-action="kSuggest"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Suggest items</button><span class="muted small">Packing and to-do ideas from the weather, your plan and where you're going.</span></div>
-    ${checklistSection("pack", "Packing", "Nothing to pack yet. Add things yourself, or tap Suggest items.", "Add something to pack")}
+    ${checklistSection("pack", "Packing", "Nothing to pack yet. Add the things you need.", "Add something to pack")}
     ${checklistSection("todo", "To-dos", "No to-dos yet. Visas, tickets and things to book before you go can live here.", "Add a to-do")}
   </div>`;
 }
@@ -214,57 +205,6 @@ async function delItem(btn, id) {
   const it = (trip().checklist || []).find((x) => x.id === id);
   await mutateList((l) => l.filter((x) => x.id !== id));
   if (it) ctx.log(`removed “${it.text}” from ${it.group === "pack" ? "Packing" : "To-dos"}`);
-}
-
-/* ---- rule-based suggestions */
-const INDIA = { lat: [6, 36], lng: [68, 98] };
-function isAbroad(t) {
-  if (/india/i.test(t.destination || "")) return false;
-  const p = t.place;
-  if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng))
-    if (p.lat >= INDIA.lat[0] && p.lat <= INDIA.lat[1] && p.lng >= INDIA.lng[0] && p.lng <= INDIA.lng[1]) return (t.currency || "INR") !== "INR";
-    else return true;
-  return (t.currency || "INR") !== "INR";
-}
-export function suggestions(t, items) {
-  const out = [];
-  const add = (group, text) => out.push({ group, text });
-  const days = t.weather?.days || [];
-  if (days.some((d) => d.rainPct >= 40 || (d.rainPct == null && d.rain >= 2))) { add("pack", "Umbrella"); add("pack", "Rain jacket"); }
-  if (days.some((d) => d.max >= 28)) { add("pack", "Sunscreen"); add("pack", "Hat or cap"); }
-  if (days.some((d) => d.min <= 12)) add("pack", "Warm layer");
-  const placed = items.filter((i) => (t.days || []).some((d) => d.id === i.dayId));
-  const blob = placed.map((i) => `${i.title} ${i.notes || ""} ${i.description || ""} ${i.category === "nature" ? "nature" : ""}`).join(" ");
-  if (/hike|hiking|trek|trail|nature|waterfall|mountain|volcano|national park/i.test(blob)) add("pack", "Comfortable walking shoes");
-  if (/temple|church|cathedral|basilica|mosque|monastery|gurdwara|shrine|mandir|duomo|vatican/i.test(blob)) add("pack", "Clothes covering shoulders and knees");
-  if (/beach|snorkel|swim|lagoon/i.test(blob)) add("pack", "Swimwear");
-  if (isAbroad(t)) {
-    add("pack", "Passport"); add("todo", "Check visa requirements"); add("pack", "Forex card and some local cash");
-    add("todo", "Get travel insurance"); add("pack", "Plug adapter");
-  }
-  if ((t.bookings || []).some((b) => ["flight", "train", "bus", "ferry", "tickets"].includes(b.kind))) add("todo", "Download tickets and booking confirmations");
-  for (const i of placed) if (/book(ing)?\s+(ahead|in advance)|advance booking/i.test(`${i.notes || ""}`)) add("todo", `Book ${i.title}`);
-  return out;
-}
-async function suggestItems() {
-  const t = trip();
-  const have = new Set((t.checklist || []).map((x) => x.group + "|" + x.text.trim().toLowerCase()));
-  const fresh = [];
-  for (const s of suggestions(t, S.items)) {
-    const k = s.group + "|" + s.text.toLowerCase();
-    if (have.has(k)) continue;
-    have.add(k);
-    fresh.push({ id: ctx.uid(), text: s.text, group: s.group, who: "", done: false, doneBy: "", at: Date.now(), auto: true, by: S.me.email });
-  }
-  if (!fresh.length) return ctx.toast("Nothing new to suggest right now.");
-  // Re-check inside the transaction so two people tapping at once don't double up.
-  await S.store.txTrip(S.tripId, (cur) => {
-    const exist = new Set((cur.checklist || []).map((x) => x.group + "|" + x.text.trim().toLowerCase()));
-    return { checklist: [...(cur.checklist || []), ...fresh.filter((f) => !exist.has(f.group + "|" + f.text.toLowerCase()))], ...ctx.stampMe() };
-  });
-  const np = fresh.filter((f) => f.group === "pack").length;
-  ctx.toast(`Added ${fresh.length} suggestion${fresh.length > 1 ? "s" : ""}: ${np} to pack, ${fresh.length - np} to do.`);
-  ctx.log(`added ${fresh.length} suggested items to the Kit`);
 }
 
 /* ------------------------------------------------------------ Spending log */
@@ -329,10 +269,10 @@ async function addSpend() {
   if (amount < 0.01) { document.getElementById("kSpAmt")?.focus(); return ctx.toast("That amount is too small. Use 0.01 or more."); }
   if (!(amount <= MAX_AMOUNT)) { document.getElementById("kSpAmt")?.focus(); return ctx.toast("That amount is too big. Check the number."); }
   const currency = val("kSpCur") || t.currency || "INR";
-  const category = val("kSpCat") || "other";
-  const typed = val("kSpLabel"), label = typed.trim() || ctx.CATEGORIES[category]?.label || "Spend";
+  const category = "other";
+  const typed = val("kSpLabel"), label = typed.trim() || "Expense";
   const date = val("kSpDate") || ymd(new Date());
-  const paidBy = val("kSpBy") || S.me.email;
+  const paidBy = S.me.email;
   // Everything is read and the fields are cleared before any waiting, so a second tap has nothing left to save.
   addingSpend = true;
   lastCur = currency;
@@ -341,42 +281,22 @@ async function addSpend() {
     const rate = await rateFor(currency);
     const spend = { id: ctx.uid(), label, amount, currency, inTrip: rate ? Math.round(amount * rate * 100) / 100 : null, category, paidBy, date, by: S.me.email, at: Date.now() };
     await S.store.txTrip(S.tripId, (cur) => ({ spends: [...(cur.spends || []), spend], ...ctx.stampMe() }));
-    ctx.log(`logged a spend: ${label}, ${ctx.money(amount, currency)}`);
+    ctx.log(`logged an expense: ${label}, ${ctx.money(amount, currency)}`);
     if (!rate) ctx.toast("Saved. The exchange rate will be added when you're back online.", 5000);
   } catch (e) {
     console.warn(e);
     drafts.kSpAmt = String(amount); drafts.kSpLabel = typed; // give the text back so nothing is lost
     restoreDrafts();
-    ctx.toast("Couldn't save that spend. Check your connection and try again.");
+    ctx.toast("Couldn't save that expense. Check your connection and try again.");
   } finally { addingSpend = false; }
 }
 async function delSpend(btn, id) {
   const s = (trip().spends || []).find((x) => x.id === id);
   await S.store.txTrip(S.tripId, (cur) => ({ spends: (cur.spends || []).filter((x) => x.id !== id), ...ctx.stampMe() }));
-  if (s) ctx.log(`removed the spend “${s.label}”`);
-}
-// Who pays whom so everyone has paid an equal share (greedy settle-up).
-export function owes(spends, people) {
-  const paid = {};
-  people.forEach((p) => (paid[p] = 0));
-  let total = 0;
-  for (const s of spends) if (s.inTrip != null) { paid[s.paidBy] = (paid[s.paidBy] || 0) + s.inTrip; total += s.inTrip; }
-  const names = Object.keys(paid), share = total / (names.length || 1);
-  const debt = names.map((n) => ({ n, v: share - paid[n] })).filter((x) => x.v > 0.5).sort((a, b) => b.v - a.v);
-  const cred = names.map((n) => ({ n, v: paid[n] - share })).filter((x) => x.v > 0.5).sort((a, b) => b.v - a.v);
-  const out = [];
-  let i = 0, j = 0;
-  while (i < debt.length && j < cred.length) {
-    const x = Math.min(debt[i].v, cred[j].v);
-    out.push({ from: debt[i].n, to: cred[j].n, amount: x });
-    debt[i].v -= x; cred[j].v -= x;
-    if (debt[i].v < 0.5) i++;
-    if (cred[j].v < 0.5) j++;
-  }
-  return out;
+  if (s) ctx.log(`removed the expense “${s.label}”`);
 }
 function spendSection() {
-  const t = trip(), E = ctx.esc, cur = t.currency || "INR", me = S.me.email;
+  const t = trip(), E = ctx.esc, cur = t.currency || "INR";
   const spends = [...(t.spends || [])].sort((a, b) => (a.date || "").localeCompare(b.date || "") || a.at - b.at);
   const spent = spends.reduce((s, x) => s + (x.inTrip || 0), 0);
   const pending = spends.filter((x) => x.inTrip == null).length;
@@ -386,92 +306,28 @@ function spendSection() {
   const rows = spends.map((s) => {
     const head = s.date !== last ? `<div class="k-day-h">${E(dayOf(s.date))}</div>` : "";
     last = s.date;
-    const ic = ctx.CATEGORIES[s.category]?.icon || "<svg class=i aria-hidden=true><use href=icons.svg#pushpin /></svg>";
-    return `${head}<div class="k-row"><span>${ic}</span><span class="k-t">${E(s.label)} <span class="muted small">· ${E(ctx.who(s.paidBy))} paid</span></span>
+    return `${head}<div class="k-row"><span class="k-t">${E(s.label)}</span>
       <span class="k-amt">${ctx.money(s.amount, s.currency)}${s.currency !== cur ? `<div class="muted small">${s.inTrip == null ? "rate pending" : "≈ " + ctx.money(s.inTrip, cur)}</div>` : ""}</span>
-      ${s.by === me ? `<button class="k-x" data-action="kSpendDel" data-id="${s.id}" title="Delete" aria-label="Delete ${E(s.label)}"><svg class=i aria-hidden=true><use href=icons.svg#x /></svg></button>` : ""}</div>`;
+      <button class="k-x" data-action="kSpendDel" data-id="${s.id}" title="Delete" aria-label="Delete ${E(s.label)}"><svg class=i aria-hidden=true><use href=icons.svg#x /></svg></button></div>`;
   }).join("");
   const today = ctx.today(), defDate = ymd(today >= 0 ? ctx.dayDate(today) : new Date());
   const form = ui.spendForm ? `<div class="k-spend-form">
       <input id="kSpAmt" data-kd="1" type="number" inputmode="decimal" min="0" max="1000000000" step="any" placeholder="Amount">
       <select id="kSpCur" data-kd="1" aria-label="Currency">${[...new Set([lastCur || cur, cur, ...ctx.CURRENCIES])].map((c) => `<option ${c === (drafts.kSpCur || lastCur || cur) ? "selected" : ""}>${c}</option>`).join("")}</select>
-      <input id="kSpLabel" data-kd="1" class="wide" placeholder="What was it? e.g. Dinner">
-      <select id="kSpCat" data-kd="1" aria-label="Category">${Object.entries(ctx.CATEGORIES).map(([k, v]) => `<option value="${k}" ${k === (drafts.kSpCat || "food") ? "selected" : ""}>${v.label}</option>`).join("")}</select>
-      <select id="kSpBy" data-kd="1" aria-label="Paid by">${members().map((m) => `<option value="${E(m)}" ${m === (drafts.kSpBy || me) ? "selected" : ""}>${E(ctx.who(m))} paid</option>`).join("")}</select>
-      <input id="kSpDate" data-kd="1" class="wide" type="date" value="${E(drafts.kSpDate || defDate)}" aria-label="Date">
-      <button class="primary wide" data-action="kSpendAdd">Add spend</button></div>` : "";
-  const owe = t.prefs?.split ? owes(spends, members()) : null;
+      <input id="kSpDate" class="wide" data-kd="1" type="date" value="${E(drafts.kSpDate || defDate)}" aria-label="Date">
+      <input id="kSpLabel" data-kd="1" class="wide" placeholder="What was it? (optional)">
+      <button class="primary wide" data-action="kSpendAdd">Add expense</button></div>` : "";
   return `<section class="d-sec k-sec" id="kit-spend">
-    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#card /></svg> Spent so far</h3><button class="btn-s" data-action="kSpendForm">${ui.spendForm ? "Close" : "+ Add a spend"}</button></div>
-    ${spends.length ? `<div class="k-sum"><span><span class="muted small">Spent</span><br><b>${ctx.money(spent, cur)}</b></span><span><span class="muted small">Planned</span><br><b>${ctx.money(planned, cur)}</b></span>${budget ? `<span><span class="muted small">${spent > budget ? "Over budget by" : "Left of budget"}</span><br><b class="${spent > budget ? "bad" : "good"}">${ctx.money(Math.abs(budget - spent), cur)}</b></span>` : ""}</div>${pending ? `<p class="muted small">${pending} spend${pending > 1 ? "s" : ""} waiting for an exchange rate, not in the total yet.</p>` : ""}` : `<p class="empty small">Nothing logged yet. Add what you pay as you go, in any currency, and it's converted to ${E(cur)}.</p>`}
+    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#card /></svg> Expenses</h3><button class="btn-s" data-action="kSpendForm">${ui.spendForm ? "Close" : "+ Add an expense"}</button></div>
+    ${spends.length ? `<div class="k-sum"><span><span class="muted small">Spent</span><br><b>${ctx.money(spent, cur)}</b></span><span><span class="muted small">Planned</span><br><b>${ctx.money(planned, cur)}</b></span>${budget ? `<span><span class="muted small">${spent > budget ? "Over budget by" : "Left of budget"}</span><br><b class="${spent > budget ? "bad" : "good"}">${ctx.money(Math.abs(budget - spent), cur)}</b></span>` : ""}</div>${pending ? `<p class="muted small">${pending} expense${pending > 1 ? "s" : ""} waiting for an exchange rate, not in the total yet.</p>` : ""}` : `<p class="empty small">Nothing logged yet. Add what you pay as you go, with an amount and a day.</p>`}
     ${form}${rows}
-    <label class="row small" style="margin-top:10px"><input type="checkbox" data-action="kSplit" ${t.prefs?.split ? "checked" : ""}> Show who owes whom</label>
-    ${owe ? `<p class="k-owes">${owe.length ? owe.map((o) => `<b>${E(ctx.who(o.from))}</b> ${o.from === me ? "owe" : "owes"} <b>${E(ctx.who(o.to))}</b> ${ctx.money(Math.round(o.amount), cur)}`).join("<br>") : "Everyone has paid an equal share."}</p>` : ""}
   </section>`;
 }
 
 /* ----------------------------------------------------------------- Exports */
 function exportButtons() {
-  return `<button data-action="kIcs"><svg class=i aria-hidden=true><use href=icons.svg#plan /></svg> Add to calendar</button><button data-action="kKml"><svg class=i aria-hidden=true><use href=icons.svg#map /></svg> Google My Maps file</button>
-    <span class="muted small k-how">Calendar: open the .ics file to add every stop and booking. My Maps: create a new map at mymaps.google.com, choose Import and pick the .kml file.</span>`;
-}
-const pad = (n) => String(n).padStart(2, "0");
-// "YYYYMMDDTHHMMSS" for a day offset plus minutes (works past midnight, no time zone maths).
-function stamp(dateStr, minutes) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const x = new Date(Date.UTC(y, m - 1, d, 0, minutes));
-  return `${x.getUTCFullYear()}${pad(x.getUTCMonth() + 1)}${pad(x.getUTCDate())}T${pad(x.getUTCHours())}${pad(x.getUTCMinutes())}00`;
-}
-const icsText = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-function fold(line) {
-  const enc = new TextEncoder();
-  let out = "", cur = "", bytes = 0;
-  for (const ch of line) {
-    const n = enc.encode(ch).length;
-    if (bytes + n > (out ? 74 : 75)) { out += (out ? "\r\n " : "") + cur; cur = ""; bytes = 0; }
-    cur += ch; bytes += n;
-  }
-  return out ? out + "\r\n " + cur : cur;
-}
-export function buildIcs() {
-  const t = trip();
-  if (!t.startDate) { ctx.toast("Set a start date for the trip first (Edit trip)."); return null; }
-  const tz = t.weather?.tz || "";
-  const dt = (key, s) => (tz ? `${key};TZID=${tz}:${s}` : `${key}:${s}`);
-  const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trip planner//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText(t.name || "Trip")}`];
-  const dest = (t.destination || "").split(",")[0].toLowerCase();
-  t.days.forEach((d, i) => {
-    const date = ymd(ctx.dayDate(i));
-    for (const s of ctx.schedule(d.id)) {
-      const it = s.it, loc = it.location ? (dest && !it.location.toLowerCase().includes(dest) ? `${it.location}, ${t.destination}` : it.location) : "";
-      const desc = [`Day ${i + 1}`, it.notes, ctx.safeUrl(it.url)].filter(Boolean).join("\n");
-      L.push("BEGIN:VEVENT", `UID:${it.id}@trip-planner`, `DTSTAMP:${now}`, dt("DTSTART", stamp(date, s.start)), dt("DTEND", stamp(date, s.end)), `SUMMARY:${icsText(it.title)}`);
-      if (loc) L.push(`LOCATION:${icsText(loc)}`);
-      L.push(`DESCRIPTION:${icsText(desc)}`, "END:VEVENT");
-    }
-  });
-  for (const b of t.bookings || []) {
-    if (!/^\d{4}-\d{2}-\d{2}/.test(b.start || "")) continue;
-    const loc = b.address || b.to || b.from || "";
-    const desc = [b.ref && `Booking ref: ${b.ref}`, b.from && b.to && `${b.from} to ${b.to}`, b.notes].filter(Boolean).join("\n");
-    L.push("BEGIN:VEVENT", `UID:${b.id}@trip-planner`, `DTSTAMP:${now}`);
-    if (b.start.length >= 16) {
-      const sm = ctx.toMin(b.start.slice(11, 16)), em = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(b.end || "") ? b.end : "";
-      const ed = em ? em.slice(0, 10) : b.start.slice(0, 10);
-      const s0 = stamp(b.start.slice(0, 10), sm), e0 = em ? stamp(ed, ctx.toMin(em.slice(11, 16))) : "";
-      L.push(dt("DTSTART", s0), dt("DTEND", e0 && e0 > s0 ? e0 : stamp(b.start.slice(0, 10), sm + 60))); // never an end before the start
-    } else {
-      const next = stamp(b.start.slice(0, 10), 1440).slice(0, 8); // all-day: DTEND is the day after the start
-      L.push(`DTSTART;VALUE=DATE:${b.start.slice(0, 10).replace(/-/g, "")}`, `DTEND;VALUE=DATE:${next}`);
-    }
-    L.push(`SUMMARY:${icsText(b.title || b.kind || "Booking")}`);
-    if (loc) L.push(`LOCATION:${icsText(loc)}`);
-    if (desc) L.push(`DESCRIPTION:${icsText(desc)}`);
-    L.push("END:VEVENT");
-  }
-  L.push("END:VCALENDAR");
-  return L.map(fold).join("\r\n") + "\r\n";
+  return `<button data-action="kKml"><svg class=i aria-hidden=true><use href=icons.svg#map /></svg> Google My Maps file</button>
+    <span class="muted small k-how">My Maps: create a new map at mymaps.google.com, choose Import and pick the .kml file.</span>`;
 }
 const xml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 export function buildKml() {

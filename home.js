@@ -1,5 +1,5 @@
 // Your trips: cards with a long-press menu (right-click or the ⋯ button on a computer).
-// Rename, Change cover, Invite, Pin to top (per person), Duplicate, Clear all days, then Delete (owner, 8 s Undo) or Leave trip.
+// Rename, Change cover, Invite, then Delete (owner, 8 s Undo) or Leave trip.
 let ctx;
 
 const HOLD_MS = 500;
@@ -8,8 +8,6 @@ const MOVE_PX = 10;
 const CSS = `
 .trip-wrap { position: relative; min-width: 0; }
 .trip-wrap > .trip-card { display: block; width: 100%; height: 100%; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
-.trip-wrap .tc-pin { margin-left: 6px; display: inline-grid; vertical-align: -3px; color: var(--accent); }
-.trip-wrap .tc-pin .i { width: 16px; height: 16px; }
 .tc-more { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; }
 .tc-more:hover, .tc-more:focus-visible { background: var(--accent-soft); color: var(--accent-soft-ink); }
 .trip-wrap.is-big .tc-more { color: #fff; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px); }
@@ -45,7 +43,7 @@ details.home-group[open] > summary::after { content: " ▴"; }
 .tc-foot .avs .av:first-child { margin-left: 0; }
 .tc-foot .av + span { margin-left: 0; }
 .tc-new { display: inline-block; margin-left: auto; font-size: 11px; font-weight: 700; line-height: 14px; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
-/* Coming up and pinned trips in the future: a cover card */
+/* Coming up trips: a cover card */
 .trip-card.big { display: flex; flex-direction: column; }
 .trip-card.big .tc-img { position: relative; height: 150px; flex: none; border-radius: 0; background-size: cover; background-position: center; }
 .trip-card.big .tc-img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,0) 45%); pointer-events: none; }
@@ -66,20 +64,17 @@ details.home-group[open] > summary::after { content: " ▴"; }
 .home-fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 15; height: 56px; padding: 0 22px 0 18px; border-radius: 28px; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; background: var(--accent); color: var(--accent-ink); border: 0; box-shadow: 0 6px 16px rgba(39, 71, 212, 0.3); }
 .home-fab:hover { border: 0; filter: brightness(1.08); }
 .home-fab .i { width: 20px; height: 20px; stroke-width: 2.2; }
-.home-hint { margin: 16px 0 0; text-align: center; }
-.home-hint button { margin-left: 6px; }
 `;
 
 const mine = () => ctx.S.me?.email;
-const pinned = (t) => (t.pinnedBy || []).includes(mine());
 const hidden = new Set(); // trips deleted but still inside their Undo window
 let suppressClick = false;
 
-// Pinned trips first, then newest change. Trips waiting out their Undo window are not shown.
+// Newest change first. Trips waiting out their Undo window are not shown.
 export function list(trips) {
   return trips
     .filter((t) => !hidden.has(t.id))
-    .sort((a, b) => pinned(b) - pinned(a) || (b.updatedAt || 0) - (a.updatedAt || 0));
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
 const DAY = 86400000;
@@ -130,7 +125,7 @@ export function card(t, big) {
   const when = t.startDate ? fmtDay(new Date(t.startDate + "T00:00")) : "";
   const meta = [t.destination, when, days].filter(Boolean).join(" · ");
   const pill = `<span class="tc-status ${groupOf(t) === "past" ? "past" : ""}">${esc(status(t))}</span>`;
-  const title = `<div class="tc-title">${esc(t.name)}${pinned(t) ? `<span class="tc-pin" title="Pinned" aria-label="Pinned"><svg class=i aria-hidden=true><use href=icons.svg#pushpin /></svg></span>` : ""}</div>`;
+  const title = `<div class="tc-title">${esc(t.name)}</div>`;
   const foot = `<div class="tc-foot"><span class="avs">${(t.members || []).slice(0, 4).map((m) => `<span class="av" title="${esc(t.memberNames?.[m] || m)}">${esc(firstName(t.memberNames?.[m] || m).slice(0, 1).toUpperCase())}</span>`).join("")}</span><span class="muted small">${t.updatedAt ? "Updated " + ago(t.updatedAt) : ""}</span>${isNew(t) ? `<span class="tc-new">New from ${esc(firstName(t.memberNames?.[t.updatedBy] || t.updatedBy))}</span>` : ""}</div>`;
   const img = `<div class="tc-img" ${cover ? `style="background-image:url('${cssUrl(cover)}')"` : ""}>${big ? pill : ""}</div>`;
   const body = big
@@ -142,48 +137,28 @@ export function card(t, big) {
   </div>`;
 }
 
-// The whole list: pinned first, then Coming up (soonest first), Planning, and Past (folded, newest first).
+// The whole list: Coming up (soonest first), Planning, and Past (folded, newest first).
 export function view(trips) {
   const all = list(trips);
-  const pins = all.filter(pinned);
-  const rest = all.filter((t) => !pinned(t));
+  const rest = all;
   const by = (g) => rest.filter((t) => groupOf(t) === g);
   const cards = (a) => `<div class="trip-cards">${a.map((t) => card(t, groupOf(t) === "coming")).join("")}</div>`;
   const sec = (title, a) => (a.length ? `<section class="home-group" data-group="${title}"><h3>${title}</h3>${cards(a)}</section>` : "");
   const past = by("past").sort((a, b) => endOf(b) - endOf(a));
   const coming = by("coming").sort((a, b) => startOf(a) - startOf(b));
-  const hint = all.length && !hintSeen() ? `<p class="muted small home-hint" data-home-hint>Tip: press and hold a trip for more options <button type="button" class="link" data-action="hideHomeHint">Got it</button></p>` : "";
-  return sec("Pinned", pins) + sec("Coming up", coming) + sec("Planning", by("planning"))
-    + (past.length ? `<details class="home-group" data-group="Past"><summary>Past (${past.length})</summary>${cards(past)}</details>` : "") + hint;
+  return sec("Coming up", coming) + sec("Planning", by("planning"))
+    + (past.length ? `<details class="home-group" data-group="Past"><summary>Past (${past.length})</summary>${cards(past)}</details>` : "");
 }
-
-const hintSeen = () => { try { return localStorage.getItem("tp-homeHint") === "1"; } catch { return false; } };
 
 const tripById = (id) => ctx.S.trips.find((t) => t.id === id);
 const writeLog = (id, text) => ctx.S.store.log(id, { at: Date.now(), by: ctx.S.me.email, byName: ctx.S.me.name, text });
 
-// The currently listed items of a trip we have not opened (Duplicate reads them once).
-function itemsOf(id) {
-  return new Promise((res, rej) => {
-    let un, done = false;
-    const t = setTimeout(() => { if (!done) { done = true; un?.(); rej(new Error("timeout")); } }, 8000);
-    un = ctx.S.store.watchItems(id, (items) => {
-      if (done) return;
-      done = true;
-      clearTimeout(t);
-      res(items);
-      queueMicrotask(() => un?.());
-    });
-  });
-}
-
-// Opens a trip and waits until its data is in, for the options that work on the trip screen (Invite, Clear all days).
-async function enter(id, withItems) {
+// Opens a trip and waits until its data is in, for the options that work on the trip screen (Invite).
+async function enter(id) {
   const { S } = ctx;
   ctx.openTrip(id);
   await ctx.waitFor(() => S.tripId === id && S.trip?.id === id, 6000);
   if (S.trip?.id !== id) return false;
-  if (withItems) await ctx.waitFor(() => S.items.length > 0, 1500);
   return true;
 }
 
@@ -225,46 +200,6 @@ function changeCover(t) {
     await S.store.updateTrip(t.id, { coverPick: covers[i] || "", coverIdx: i, coverUrl: "", ...ctx.stampMe() });
     await writeLog(t.id, "changed the cover photo");
   }));
-}
-
-async function togglePin(t) {
-  const me = mine(), on = pinned(t);
-  await ctx.S.store.txTrip(t.id, (cur) => {
-    const set = new Set(cur.pinnedBy || []);
-    on ? set.delete(me) : set.add(me);
-    return { pinnedBy: [...set] };
-  });
-  ctx.toast(on ? "Unpinned." : "Pinned to the top of your trips.");
-}
-
-async function duplicate(t) {
-  const { S, toast } = ctx;
-  toast("Copying…", 8000);
-  const items = await itemsOf(t.id);
-  const me = S.me, now = Date.now();
-  const copy = { ...t };
-  for (const k of ["id", "join", "bridge", "undo", "lastJoin", "pinnedBy", "ai"]) delete copy[k];
-  Object.assign(copy, {
-    name: `${t.name} (copy)`,
-    owner: me.email,
-    members: [me.email],
-    memberNames: { [me.email]: me.name },
-    createdAt: now,
-    ...ctx.stampMe(),
-  });
-  const id = await S.store.createTrip(copy);
-  for (const it of items) {
-    const d = { ...it };
-    delete d.id;
-    await S.store.addItem(id, d);
-  }
-  await writeLog(id, `copied the trip “${t.name}”`);
-  toast(`Copied as “${copy.name}”.`);
-}
-
-async function clearDays(t) {
-  if (!(await enter(t.id, true))) return;
-  await ctx.clearAllDays();
 }
 
 async function inviteFrom(t) {
@@ -326,9 +261,6 @@ function openMenu(id) {
     ["rename", "<svg class=i aria-hidden=true><use href=icons.svg#edit /></svg>", "Rename"],
     ["cover", "<svg class=i aria-hidden=true><use href=icons.svg#image /></svg>", "Change cover"],
     ["invite", "<svg class=i aria-hidden=true><use href=icons.svg#people /></svg>", "Invite"],
-    ["pin", "<svg class=i aria-hidden=true><use href=icons.svg#pushpin /></svg>", pinned(t) ? "Unpin from top" : "Pin to top"],
-    ["duplicate", "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", "Duplicate"],
-    ["clear", "<svg class=i aria-hidden=true><use href=icons.svg#broom /></svg>", "Clear all days"],
     owner ? ["delete", "<svg class=i aria-hidden=true><use href=icons.svg#trash /></svg>", "Delete trip", true] : ["leave", "<svg class=i aria-hidden=true><use href=icons.svg#door /></svg>", "Leave trip", true],
   ];
   $form.onsubmit = (e) => e.preventDefault();
@@ -337,7 +269,7 @@ function openMenu(id) {
     <div class="hm-list" role="menu">${items.map(([k, ic, label, bad]) => `<button type="button" role="menuitem" data-hm="${k}" class="${bad ? "danger" : ""}"><span class="hm-ic" aria-hidden="true">${ic}</span>${label}</button>`).join("")}</div>
     <div class="m-actions"><button type="button" data-close>Close</button></div>`;
   $form.querySelector("[data-close]").onclick = () => $modal.close();
-  const run = { rename, cover: changeCover, invite: inviteFrom, pin: togglePin, duplicate, clear: clearDays, delete: removeTrip, leave };
+  const run = { rename, cover: changeCover, invite: inviteFrom, delete: removeTrip, leave };
   $form.querySelectorAll("[data-hm]").forEach((b) => (b.onclick = async () => {
     $modal.close();
     try {
@@ -356,10 +288,6 @@ export function init(c) {
   ctx = c;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-home", textContent: CSS }));
   ctx.action("tripMenu", (b) => openMenu(b.dataset.id));
-  ctx.action("hideHomeHint", () => {
-    try { localStorage.setItem("tp-homeHint", "1"); } catch {}
-    document.querySelector("[data-home-hint]")?.remove();
-  });
 
   // Long press: hold a card for half a second (a small buzz), unless the finger moves, which is scrolling.
   let hold = null;

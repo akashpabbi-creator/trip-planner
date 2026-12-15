@@ -101,7 +101,7 @@ try {
   ok(d.vis && d.dir === "column", "sidebar nav is visible at 1440");
   ok(d.labels[0] === "Plan" && d.labels.at(-1) === "Connector", "sidebar keeps the tab order: " + d.labels.join(","));
   const pills = await p.$$eval(".as-grid button", (e) => e.map((x) => getComputedStyle(x, "::after").content));
-  ok(pills.join(",").includes("Clipboard") && pills.join(",").includes("New stop"), "add bar pills are labelled: " + pills.join(","));
+  ok(pills.length === 1 && pills.join(",").includes("Photo"), "the add bar has just the photo button, labelled: " + pills.join(","));
   await ctx.close();
 } catch (e) {
   fails++;

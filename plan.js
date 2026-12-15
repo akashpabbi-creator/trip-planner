@@ -2,14 +2,14 @@
 // The day itself (head, stops, legs, foot) is still drawn by app.js; this module decides which day shows and draws the pieces around it.
 // h is a bag of app helpers: { S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather }.
 
-// "empty" (nothing on the day), "check" (a warning on the day, or a food stop with no veg options / unchecked), or "planned".
+// "empty" (nothing on the day), "check" (a warning on the day, or a food stop with no veg options), or "planned".
 export function dayStatus(h, i) {
   const d = h.S.trip.days[i];
   if (!d) return "empty";
   const items = h.dayItems(d.id);
   if (!items.length) return "empty";
   if (h.checks().some((c) => c.day === i && c.level !== "info")) return "check";
-  if (items.some((it) => it.category === "food" && it.veg !== "yes")) return "check";
+  if (items.some((it) => it.category === "food" && it.veg === "no")) return "check";
   return "planned";
 }
 const STATUS_TXT = { empty: "nothing planned", planned: "planned", check: "something to check" };
@@ -68,7 +68,7 @@ export function init(ctx) {
   });
   // Swipe left or right on a phone to go to the next or previous day.
   let t0 = null;
-  const skip = "input, textarea, select, .dstrip, .leaflet-container, .mp-wrap, .modal, dialog, [draggable=true], .leg-btn, .al-panel";
+  const skip = "input, textarea, select, .dstrip, .leaflet-container, .mp-wrap, .modal, dialog, [draggable=true], .leg-btn";
   const root = document.getElementById("app") || document.body;
   root.addEventListener("touchstart", (e) => {
     const t = e.touches[0];

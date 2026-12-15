@@ -115,7 +115,7 @@ try {
   await fp.click(".tabs-bar [data-tab=plan]");
   const addSheet = await fp.textContent(".add-sheet");
   ok(!AI_WORDS.test(addSheet) && !/screenshot/i.test(addSheet), "add sheet: no screenshot or paste-tips tiles, no Gemini or Claude text: " + addSheet.trim().replace(/\s+/g, " ").slice(0, 120));
-  ok((await fp.$$(".add-sheet .icon")).length === 3 && !!(await fp.$(".add-sheet [data-action=noteQuick]")), "add sheet keeps paste-from-clipboard and new stop, plus the trip note tile");
+  ok((await fp.$$(".add-sheet .icon")).length === 0 && !!(await fp.$(".add-sheet #linkInput")), "add sheet is just the one field for a friend (no photo button)");
   // Rule-based link saving still works (offline here, so it falls back to the local parser).
   if (!(await fp.isVisible("#linkInput"))) await fp.click(".bar-plus"); // phones: the link field is in the + sheet
   await fp.fill("#linkInput", "https://example.com/some-place-in-goa");

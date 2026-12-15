@@ -54,11 +54,7 @@ try {
   const hr = (await p.locator("[data-group=Planning] .trip-card").first().boundingBox()).height;
   ok(hr < 100, "planning trips are quiet rows, height " + Math.round(hr));
   ok(await p.locator(".tc-foot .av").count() >= 5, "member initials shown");
-  ok(await p.locator("[data-home-hint]").count() === 1, "hint shown");
-  await p.click("[data-action=hideHomeHint]");
-  await p.reload();
-  await p.waitForSelector(".home-group");
-  ok(await p.locator("[data-home-hint]").count() === 0, "hint stays gone after reload");
+  ok(await p.locator("[data-home-hint]").count() === 0 && !/press and hold/i.test(await p.textContent(".home")), "no press-and-hold tip");
   ok(errors.length === 0, "no page errors " + errors.join(";"));
   await p.screenshot({ path: "/tmp/home-light.png" });
   await p.emulateMedia({ colorScheme: "dark" });

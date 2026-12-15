@@ -73,15 +73,13 @@ try {
   await p.waitForFunction(() => document.querySelectorAll(".nt-row").length === 2);
   ok((await p.$$eval(".nt-text", (e) => e.map((x) => x.textContent)))[0] === "Try Trattoria Rosa", "Ctrl+Enter adds; newest first");
 
-  console.log("add from the + sheet");
+  console.log("no Note tile in the + sheet");
   await openAdd(p);
-  ok(await p.isVisible("[data-action=noteQuick]") && (await p.getAttribute("[data-action=noteQuick]", "data-sub")) === "For both of you, and for Claude", "Note tile in the add sheet");
-  await p.click("[data-action=noteQuick]");
-  await p.waitForSelector("#modalForm textarea[name=text]");
-  await p.fill("#modalForm textarea[name=text]", "Pack a rain jacket");
-  await p.click("#modalForm button[value=ok]");
+  ok(!(await p.$("[data-action=noteQuick]")), "the add sheet has no note tile (notes are added on the Kit tab)");
+  await p.evaluate(() => { window.__tripCtx.S.addOpen = false; window.__tripCtx.render(); });
+  await p.fill("#ntNew", "Pack a rain jacket");
+  await p.click("[data-action=noteAdd]");
   await p.waitForFunction(() => document.querySelectorAll(".nt-row").length === 3);
-  ok(/Note added\. It's on the Kit tab\./.test(await p.textContent("#toast")), "toast");
 
   console.log("draft survives a re-render");
   await p.fill("#ntNew", "half typed");
@@ -182,9 +180,7 @@ try {
       ok(await d.isVisible(".nt-plan"), "Plan row shows for an AI user");
       await d.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });
       ok((await d.$$(".nt-row")).length >= 2 && !(await d.$(".nt-plan")) && !(await d.$("[data-action=notePlanClaude]")), "non-AI user sees notes but no Plan buttons");
-      await openAdd(d);
-      ok(await d.isVisible("[data-action=noteQuick]"), "non-AI user still gets the Note tile");
-      await d.evaluate(() => { window.__tripCtx.S.addOpen = false; window.__tripCtx.S.aiUser = true; window.__tripCtx.render(); });
+      await d.evaluate(() => { window.__tripCtx.S.aiUser = true; window.__tripCtx.render(); });
     }
     await d.evaluate(() => { document.querySelector("#kit-notes").scrollIntoView(); window.scrollBy(0, -70); });
     await d.waitForTimeout(300);

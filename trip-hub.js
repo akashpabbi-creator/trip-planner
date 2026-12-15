@@ -3,7 +3,7 @@
 // view(h) gets a bag of app helpers: { S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, who, wxIcon, pendingChanges, smartCount }.
 
 // Tabs that live under the hub (they keep their own tab ids, deep links and tab memory).
-export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes"];
+export const CHILDREN = ["kit", "discover", "budget", "itinerary", "changes", "settings"];
 export const isChild = (id) => CHILDREN.includes(id);
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
@@ -33,9 +33,24 @@ export function statusLines(h) {
     packing: all.length ? `${all.filter((x) => x.done).length} of ${all.length} done` : "Nothing on the list yet",
     notes: notes.length ? plural(notes.length, "open note") : "No open notes",
     budget: budget ? `${h.money(c.total)} of ${h.money(budget)}` : c.total ? `${h.money(c.total)} planned, no budget set` : "No budget set",
-    about: [t.place?.title, w.length ? `${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C` : ""].filter(Boolean).join(" · ") || "Place, weather and best time",
+    about: w.length ? `${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C` : "Forecast appears closer to the trip",
     activity: t.updatedAt ? `Last change ${h.ago(t.updatedAt)}` : "Every change, with Undo",
   };
+}
+
+// Settings: the three planning settings that used to sit on the Plan / Ask screen. Saved by app.js (data-pref change handler).
+const sel = (key, opts, val) => `<select data-pref="${key}">${opts.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+export function settingsHtml(h) {
+  const p = h.S.trip.prefs || {};
+  return `<section class="d-sec" id="trip-settings">
+    <div class="d-head"><h3>${h.ic("settings")} Settings</h3></div>
+    <p class="muted small">These guide the day checks and suggested plans. Times are estimates: check exact times with Directions.</p>
+    <div class="smart-prefs">
+      <label>Pace ${sel("pace", [["relaxed", "Relaxed (≈7 h a day)"], ["balanced", "Balanced (≈9 h)"], ["packed", "Packed (≈11 h)"]], p.pace || "balanced")}</label>
+      <label>Getting around ${sel("travel", [["mixed", "Whatever's best"], ["transit", "Prefer public transport"], ["car", "We'll have a car"]], p.travel || "mixed")}</label>
+      <label>Finish by ${sel("dayEnd", [["20:00", "8 pm"], ["21:00", "9 pm"], ["22:00", "10 pm"], ["23:30", "Late"]], p.dayEnd || "22:00")}</label>
+    </div>
+  </section>`;
 }
 
 export function view(h) {
@@ -84,14 +99,15 @@ export function view(h) {
       ${row(h, { icon: "wallet", label: "Budget", status: st.budget, tab: "budget" })}
       ${row(h, { icon: "alert", label: "Ask and things to check", status: smartN ? plural(smartN, "thing") + " to check" : "Ask for changes, plan, check", action: "ask", warn: smartN > 0, count: smartN || 0 })}
       ${row(h, { icon: "compass", label: "Top picks", status: "Top food, sights and stays, in Ideas", action: "topPicks" })}
-      <details class="hub-about"><summary class="hub-row"><span class="hr-ic">${h.ic("sun-cloud")}</span><span class="hr-t"><b>About and weather</b><small>${esc(st.about)}</small></span><span class="hr-go">${h.ic("arrow-down")}</span></summary>
-        <div class="ha-body">${t.place?.extract ? `<p>${esc(t.place.extract)}</p>${t.place.url ? `<a href="${esc(t.place.url)}" target="_blank" rel="noopener">Read more on Wikipedia ↗</a>` : ""}` : `<p class="muted small">No place summary yet. Set a destination in Edit trip.</p>`}
-          ${w.length ? `<p class="small muted">${t.weather.kind === "forecast" ? "Forecast" : "Same dates last year"}: ${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C over ${plural(w.length, "day")}.</p>` : ""}</div>
+      <details class="hub-about"><summary class="hub-row"><span class="hr-ic">${h.ic("sun-cloud")}</span><span class="hr-t"><b>Weather</b><small>${esc(st.about)}</small></span><span class="hr-go">${h.ic("arrow-down")}</span></summary>
+        <div class="ha-body">
+          ${w.length ? `<p class="small muted">${t.weather.kind === "forecast" ? "Forecast" : "Same dates last year"}: ${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C over ${plural(w.length, "day")}.</p>` : `<p class="muted small">No forecast yet. Set a destination and dates in Edit trip.</p>`}</div>
       </details>
       ${row(h, { icon: "heart", label: "Preferences", status: "Pace, food, stay and interests", action: "editProfile" })}
+      ${row(h, { icon: "settings", label: "Settings", status: "Pace, getting around, finish by", tab: "settings" })}
       ${S.aiUser ? row(h, { icon: "sparkle", label: "Connect Claude", status: "Link this trip to your Claude project", action: "bridgeOpen" }) + row(h, { icon: "plug", label: "Connector", status: "Use Trips from Claude or Gemini", action: "connectorOpen" }) + row(h, { icon: "robot", label: "Gemini key", status: h.hasKey() ? "Connected" : "Free, optional", action: "aiSettings" }) : ""}
       ${row(h, { icon: "clock", label: "Activity and undo", status: chgN ? plural(chgN, "change") + " waiting" : st.activity, tab: "changes", count: chgN || 0, warn: chgN > 0 })}
-      ${row(h, { icon: "note", label: "Itinerary", status: "Print, copy, calendar", tab: "itinerary" })}
+      ${row(h, { icon: "note", label: "Itinerary", status: "Print, copy as text, My Maps file", tab: "itinerary" })}
       ${row(h, { icon: "folder", label: "Drive folder", status: "Where the final plan is saved", tab: "kit", scroll: "drive-folder" })}
     </nav>
   </div>`;
