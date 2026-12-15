@@ -141,16 +141,21 @@ async function keep() {
 
 const CSS = `
 .undo-bar { margin: 0 0 12px; padding: 11px 14px; border-radius: 14px; background: var(--accent-soft); color: var(--ink); }
-.undo-top { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.undo-t { min-width: 0; overflow-wrap: anywhere; }
-.undo-act { display: flex; gap: 6px; flex-shrink: 0; }
+.undo-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.undo-t { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.undo-act { display: flex; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .undo-warn { margin: 6px 0 0; padding: 7px 10px; border-radius: 10px; font-size: 13px; background: var(--warn-bg); color: var(--warn); }
 `;
+function head(u) {
+  const { esc } = ctx, n = plural(u.count || 0, "change"), req = u.request ? ` for “${esc(u.request.slice(0, 60))}”` : "";
+  if (lbl(u) === "You") return `<b>${n} made</b>${req}`; // your own change: don't say "You changed..."
+  return `<b>${esc(lbl(u))}</b> changed ${plural(u.count || 0, "thing")}${req} since you last looked`;
+}
 function bar() {
   const { S, esc } = ctx, u = S.trip?.undo;
   if (!u) return "";
   return `<div class="undo-bar" id="undoBar">
-    <div class="undo-top"><div class="undo-t"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> <b>${esc(lbl(u))}</b> changed ${plural(u.count || 0, "thing")}${u.request ? ` for “${esc(u.request.slice(0, 60))}”` : ""} since you last looked${u.summary ? `<div class="muted small">${esc(u.summary)}</div>` : ""}${u.noUndo ? `<div class="muted small">That was too big to undo in one tap.</div>` : ""}</div>
+    <div class="undo-top"><div class="undo-t"><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> ${head(u)}${u.summary ? `<div class="muted small">${esc(u.summary)}</div>` : ""}${u.noUndo ? `<div class="muted small">That was too big to undo in one tap.</div>` : ""}</div>
     <span class="undo-act"><button type="button" class="btn-s" data-action="tab" data-tab="changes">Review</button>${u.noUndo ? "" : `<button type="button" class="btn-s primary" data-action="aiUndo">Undo</button>`}<button type="button" class="btn-s" data-action="aiKeep">${u.noUndo ? "OK" : "Keep"}</button></span></div>
     ${(u.warnings || []).map((w) => `<div class="undo-warn"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg> ${esc(w)}</div>`).join("")}
   </div>`;
