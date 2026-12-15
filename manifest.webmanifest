@@ -7,14 +7,115 @@
   "background_color": "#fbf6ee",
   "theme_color": "#fbf6ee",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "share_target": {
     "action": "./",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "images", "accept": ["image/*", "application/pdf"] }] }
-  }
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "images",
+          "accept": [
+            "image/*",
+            "application/pdf"
+          ]
+        }
+      ]
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Today's plan",
+      "short_name": "Today",
+      "description": "Open today's plan",
+      "url": "./?go=today",
+      "icons": [
+        {
+          "src": "icons/sc-today-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        },
+        {
+          "src": "icons/sc-today-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Add an idea to the trip",
+      "short_name": "Add idea",
+      "description": "Save a link, tip or photo as an idea",
+      "url": "./?go=add",
+      "icons": [
+        {
+          "src": "icons/sc-add-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        },
+        {
+          "src": "icons/sc-add-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Bookings and documents",
+      "short_name": "Bookings",
+      "description": "Tickets, hotels and documents",
+      "url": "./?go=docs",
+      "icons": [
+        {
+          "src": "icons/sc-docs-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        },
+        {
+          "src": "icons/sc-docs-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Map of the trip",
+      "short_name": "Map",
+      "description": "See the trip on the map",
+      "url": "./?go=map",
+      "icons": [
+        {
+          "src": "icons/sc-map-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        },
+        {
+          "src": "icons/sc-map-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
