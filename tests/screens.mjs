@@ -59,16 +59,18 @@ for (const [vname, viewport, mobile] of VIEWS) {
     const snap = async (name) => { await p.waitForTimeout(250); if (await p.evaluate(() => /<svg|<use /.test(document.body.innerText))) errors.push(`${vname}/${scheme}/${name}: icon markup shows as text`); await p.screenshot({ path: join(out, `${vname}-${scheme}-${name}.png`), fullPage: true }); shots++; };
     const tab = async (id) => { await p.evaluate((id) => { const c = window.__tripCtx; c.S.tab = id; c.S.moreOpen = false; c.render(); }, id); await p.waitForTimeout(300); };
     // Your trips first (the trip we just made is open, so go back to the list)
-    await p.evaluate(() => document.getElementById("homeBtn").click());
+    await p.click(".thead [data-action=home]");
     await p.waitForSelector(".trip-card");
     await snap("your-trips");
     await p.click(".trip-card");
     await p.waitForSelector(".tab-body");
-    const tabs = ["plan", "map", "ideas", "discover", "kit", "budget", "itinerary", "changes"];
+    const tabs = ["plan", "map", "ideas", "trip", "settings", "discover", "kit", "budget", "itinerary", "changes"];
     for (const id of tabs) { await tab(id); await snap("tab-" + id); if (mobile) overflow.push(...(await p.evaluate((id) => (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? [`${id}: ${document.documentElement.scrollWidth} > ${document.documentElement.clientWidth}`] : []), id))); }
     await tab("plan");
     // the Ask screen
-    await p.click(".thead [data-action=ask]").catch(() => {});
+    await tab("trip");
+    await p.click(".hub-ai > summary").catch(() => {});
+    await p.click(".hub-list [data-action=ask]").catch(() => {});
     await p.waitForTimeout(300);
     await snap("ask");
     await p.click("[data-action=askClose]").catch(() => {});
@@ -84,9 +86,13 @@ for (const [vname, viewport, mobile] of VIEWS) {
       await p.evaluate(() => { const c = window.__tripCtx; c.S.addOpen = false; c.S.moreOpen = false; c.render(); });
       await p.waitForTimeout(200);
     };
-    await sheet("[data-action=addOpen]", "add");
-    await sheet("[data-action=bridgeOpen]", "connect-claude");
-    await sheet("[data-action=connectorOpen]", "connector");
+    await tab("ideas");
+    await sheet(".ideas-add", "add");
+    await tab("trip");
+    await p.click(".hub-ai > summary").catch(() => {});
+    await sheet(".hub-list [data-action=bridgeOpen]", "connect-claude");
+    await sheet(".hub-list [data-action=connectorOpen]", "connector");
+    await tab("settings");
     await sheet("[data-action=editTrip]", "edit-trip");
     await ctx.close();
   }

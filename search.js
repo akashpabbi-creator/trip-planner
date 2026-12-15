@@ -10,7 +10,7 @@ export function matchText(texts, q) {
   return ws.every((w) => hay.includes(w));
 }
 const ITEM_FIELDS = ["title", "notes", "location", "description", "vegNote", "tips", "address", "hours"];
-export const itemTexts = (it, catLabel) => [...ITEM_FIELDS.map((f) => it[f]), catLabel, ...(it.comments || []).map((c) => c.text)];
+export const itemTexts = (it, catLabel) => [...ITEM_FIELDS.map((f) => it[f]), catLabel];
 export const itemMatches = (it, q, catLabel = "") => matchText(itemTexts(it, catLabel), q);
 
 // A short piece of text around the first query word, or "" when the title already shows it.

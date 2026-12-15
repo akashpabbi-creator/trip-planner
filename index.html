@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Our Trip Planner</title>
-  <meta name="theme-color" content="#2747d4" />
+  <meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1326" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -16,9 +17,7 @@
 </head>
 <body>
   <header class="topbar">
-    <button class="brand" id="homeBtn" title="All trips"><i class="logo-tile"><svg class="i" aria-hidden="true"><use href="icons.svg#flight"/></svg></i><span>Trip Planner</span></button>
-    <div class="presence" id="presence"></div>
-    <div class="sync" id="sync" hidden></div>
+    <h1 class="top-title">Trips</h1>
     <div class="user" id="userBox"></div>
   </header>
 

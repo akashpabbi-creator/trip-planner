@@ -1,32 +1,22 @@
 // Ask: one full screen for everything the assistants do. Opens from the header's Ask button (S.askOpen), closes with Back, Escape or the arrow.
 // From the top: ask for a change, plan the days (Fill empty days, Gemini, Claude, from notes), things to check (Smart suggestions),
-// Analyse plan, the Gemini review, and a link to Activity. Friends (not AI users) get Fill empty days and Things to check only.
+// the Gemini review, and a link to Activity. Friends (not AI users) get Fill empty days and Things to check only.
 // html(h) gets { S, esc, ic, smartList, smartAll, canFill, geminiWait, aiKey, changeBox, notesPlan, review }.
 
 const KIND_ICON = { veg: "leaf", rest: "coffee", splurge: "sparkle", route: "map", car: "car", legs: "train", load: "scale", must: "star", fill: "plan", spread: "pin", hop: "train", fair: "handshake", budget: "wallet", locate: "search", leg: "walk" };
 
-const sel = (key, opts, val) => `<select data-pref="${key}">${opts.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-
 export function checksHtml(h) {
   const { S, esc, ic } = h;
-  const p = S.trip.prefs || {};
   const list = h.smartList();
   const hidden = h.smartAll().length - list.length;
   const fixes = list.filter((x) => x.level === "fix" && x.changes.length);
   return `<section class="ask-card" id="ask-checks">
     <h3>${ic("alert")} Things to check${list.length ? ` <span class="count ${fixes.length ? "warnc" : ""}">${list.length}</span>` : ""}</h3>
-    <p class="muted small">Suggestions update as either of you edits. Times are estimates: check exact times and fares with Directions.</p>
-    <div class="smart-prefs">
-      <label>Pace ${sel("pace", [["relaxed", "Relaxed (≈7 h a day)"], ["balanced", "Balanced (≈9 h)"], ["packed", "Packed (≈11 h)"]], p.pace || "balanced")}</label>
-      <label>Getting around ${sel("travel", [["mixed", "Whatever's best"], ["transit", "Prefer public transport"], ["car", "We'll have a car"]], p.travel || "mixed")}</label>
-      <label>Finish by ${sel("dayEnd", [["20:00", "8 pm"], ["21:00", "9 pm"], ["22:00", "10 pm"], ["23:30", "Late"]], p.dayEnd || "22:00")}</label>
-    </div>
+    <p class="muted small">Suggestions update as either of you edits. Times are estimates: check exact times and fares with Directions. Pace, getting around and finish-by are in Trip, Settings.</p>
     <div class="smart-actions">
-      <button class="btn-s primary" data-action="analyse" ${S.analysing ? "disabled" : ""}>${S.analysing ? esc(S.analysing) : `${ic("search")} Analyse plan`}</button>
       ${fixes.length > 1 ? `<button class="btn-s" data-action="applyAll">Apply all ${fixes.length} fixes</button>` : ""}
       ${hidden ? `<button class="link" data-action="undismiss">Show ${hidden} dismissed</button>` : ""}
     </div>
-    <p class="muted small">“Analyse plan” looks up places on the map so routes and travel times can be worked out.</p>
     ${list.length ? list.map((x) => `<article class="sug ${x.level}">
         <div class="sug-ic">${ic(KIND_ICON[x.kind] || "sparkle")}</div>
         <div class="sug-body">
@@ -58,6 +48,7 @@ export function planHtml(h) {
       <button class="btn-s primary" data-action="buildSample" ${anyEmpty && !t.proposal && !S.planning && t.guide?.listings?.length ? "" : "disabled"}>${ic("sparkle")} Fill empty days</button>
       ${gem ? `<button class="btn-s" data-action="geminiPlan" ${h.geminiWait() || t.proposal || S.planning ? "disabled" : ""}>${ic("robot")} Plan with Gemini</button>` : ""}
       ${S.aiUser ? `<button class="btn-s" data-action="claudePlan">${ic("sparkle")} Plan with Claude</button>` : ""}
+      ${S.aiUser ? `<button class="btn-s" data-action="pasteOpen">${ic("note")} Paste tips or text</button>` : ""}
     </div>
     <p class="muted small ask-why">${why}</p>
     ${lim}

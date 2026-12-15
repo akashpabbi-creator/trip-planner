@@ -58,8 +58,8 @@ try {
   await p.waitForSelector(".ssheet");
   const have = async (sel) => !!(await p.$(`.ssheet ${sel}`));
   ok(await have(".c-title"), "the sheet shows the stop");
-  ok((await p.$$(".ssheet [data-action=vote]")).length === 3, "three reactions");
-  ok(await have("[data-action=cmtToggle]"), "comments");
+  ok((await p.$$(".ssheet [data-action=vote]")).length === 1, "one heart");
+  ok(!(await have("[data-action=cmtToggle]")), "no comments");
   ok(await have(".dir-link"), "Directions");
   ok(await have("[data-action=up]") && await have("[data-action=down]"), "move earlier and later");
   ok(await have("[data-action=editItem]"), "edit");
@@ -67,11 +67,6 @@ try {
   await p.click(".ssheet [data-action=vote][data-v=love]");
   ok(await p.evaluate(() => { const S = window.__tripCtx.S; return Object.values(S.items.find((i) => i.title === "Beach Shack").votes || {}).includes("love"); }), "a reaction saves from the sheet and the sheet stays open");
   ok(!!(await p.$(".ssheet")), "sheet still open after a re-render");
-  await p.click(".ssheet [data-action=cmtToggle]");
-  await p.fill(".ssheet input[data-cmt]", "Try the thali");
-  await p.keyboard.press("Enter");
-  await p.waitForFunction(() => (window.__tripCtx.S.items.find((i) => i.title === "Beach Shack").comments || []).length === 1);
-  ok(true, "a comment posts from the sheet");
 
   console.log("move, with Undo");
   await p.click(".ssheet [data-action=up]");

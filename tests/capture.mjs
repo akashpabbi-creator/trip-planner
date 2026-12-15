@@ -1,4 +1,4 @@
-// Screenshot import, bookings from emails, price links, share-target logic.
+// Screenshot import, bookings from emails, share-target logic.
 // Run: node tests/capture.mjs   (copies the repo to a temp dir in demo mode; Gemini and other hosts are mocked)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -217,7 +217,7 @@ try {
 
   /* ---- bookings with Gemini */
   console.log("bookings from an email (Gemini)");
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   ok(/Paste a confirmation email/.test(await d.textContent("#bk-sec")), "empty state explains what to do");
   await d.click("[data-action=bkEmail]");
   ok(/Read with Gemini/.test(await d.textContent("#modalForm button.primary")), "email box offers 'Read with Gemini' when a key is set");
@@ -256,13 +256,13 @@ try {
   for (let i = 0, n = await d.$$eval(".dchip[data-i]", (e) => e.length); i < n; i++) { await d.click(`.dchip[data-i='${i}']`); pills.push(...(await d.$$eval(".day-head .bk-pill", (e) => e.map((x) => x.textContent.trim())))); }
   ok(pills.some((t) => /06:40/.test(t)) && pills.some((t) => /14:00/.test(t)), "Plan day 1 header shows the flight and hotel: " + pills.join(" | "));
   ok(pills.some((t) => /check-out 11:00/.test(t)), "check-out shows on day 4: " + pills.join(" | "));
-  await d.click('.tabs-desk [data-tab=budget]');
+  await d.evaluate(() => window.__tripCtx.openTab("budget"));
   const budget = await d.textContent(".budget");
   ok(/IndiGo 6E 2145/.test(budget) && /Hotel Roma Centro/.test(budget), "bookings are rows in Budget");
   ok((await d.evaluate(() => window.__tripCtx.costs().extraRows.reduce((s, r) => s + r.amount, 0))) === 72000 && (await d.evaluate(() => window.__tripCtx.costs().total)) >= 72000, "Budget total includes 72,000 of bookings");
 
   // other currency is flagged, not counted
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   await d.click("[data-action=bkNew]");
   await d.selectOption("#modalForm [name=kind]", "tickets");
   await d.fill("#modalForm [name=title]", "Vatican Museums");
@@ -280,39 +280,16 @@ try {
   await d.waitForFunction(() => window.__tripCtx.S.trip.bookings.length === 2);
   ok(true, "delete from the edit form");
 
-  /* ---- price links */
-  console.log("price links");
-  await d.click('.tabs-desk [data-tab=kit]');
-  ok(!(await d.evaluate(() => document.getElementById("chk-sec").open)), "Check prices starts collapsed");
-  await d.click("#chk-sec summary");
-  const fl = await d.getAttribute("#chk-sec a[href*='travel/flights']", "href");
-  const flq = new URL(fl).searchParams.get("q");
-  ok(fl.startsWith("https://www.google.com/travel/flights?q=") && flq === "Flights to Rome on 2026-11-10 through 2026-11-13", "flights link works with no home city (no default origin): " + flq);
-  await d.fill("#homeCity", "Mumbai");
-  await d.dispatchEvent("#homeCity", "change");
-  await d.waitForFunction(() => window.__tripCtx.S.trip.profile?.home === "Mumbai");
-  ok((await d.evaluate(() => document.getElementById("chk-sec").open)), "section stays open after saving");
-  const flq2 = new URL(await d.getAttribute("#chk-sec a[href*='travel/flights']", "href")).searchParams.get("q");
-  ok(flq2 === "Flights from Mumbai to Rome on 2026-11-10 through 2026-11-13", "home city saved to trip.profile.home and used: " + flq2);
-  const hrefs = await d.$$eval("#chk-sec a", (a) => a.map((x) => x.href));
-  const gh = hrefs.filter((h) => h.includes("travel/search")).map((h) => new URL(h).searchParams.get("q"));
-  const bk = hrefs.filter((h) => h.includes("booking.com")).map((h) => new URL(h));
-  ok(gh.length === 2 && gh[0] === "hotels in Rome centre 2026-11-10 to 2026-11-13" && gh[1] === "hotels in Rome 2026-11-13 to 2026-11-14", "Google Hotels link per base with check-in/out: " + gh.join(" | "));
-  ok(bk[0].searchParams.get("ss") === "Rome centre" && bk[0].searchParams.get("checkin") === "2026-11-10" && bk[0].searchParams.get("checkout") === "2026-11-13" && bk[0].searchParams.get("group_adults") === "2", "Booking.com link: " + bk[0].search);
-  // stay card "Prices" link
-  await d.evaluate(() => window.__tripCtx.addPlaces([{ title: "Hotel Artemide", category: "stay", location: "Via Nazionale 22, Rome centre", lat: 41.9, lng: 12.49 }], { source: "test", autoPlace: false }));
-  await d.click('.tabs-desk [data-tab=ideas]');
-  await d.evaluate(() => [...document.querySelectorAll(".icard")].find((x) => /Hotel Artemide/.test(x.textContent)).querySelector(".ic-open").click()); // the idea sheet holds the Prices link
-  await d.waitForSelector(".ssheet .bk-prices a");
-  const pr = new URL(await d.getAttribute(".ssheet .bk-prices a", "href")).searchParams.get("q");
-  ok(pr === "hotels in Hotel Artemide Rome centre 2026-11-10 to 2026-11-13", "stay card 'Prices' link uses the matching nights: " + pr);
-  await d.keyboard.press("Escape");
+  /* ---- Check prices is gone (cut in the strip-back) */
+  console.log("no price links");
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
+  ok(!(await d.$("#chk-sec")) && !(await d.$("#homeCity")), "no Check prices section on the Kit tab");
 
   /* ---- regex fallback in the UI */
   console.log("bookings from an email (no Gemini)");
   await d.evaluate(() => window.__tripCtx.S.store.updatePrivate(window.__tripCtx.S.me.email, { ai: null }));
   await d.waitForFunction(() => !window.__tripCtx.aiKey());
-  await d.click('.tabs-desk [data-tab=kit]');
+  await d.evaluate(() => window.__tripCtx.openTab("kit"));
   await d.click("[data-action=bkEmail]");
   ok(/Read email/.test(await d.textContent("#modalForm button.primary")), "no key: button says 'Read email'");
   const geminiCalls = gem.length;
@@ -376,7 +353,6 @@ try {
   await ph.waitForFunction(() => window.__tripCtx.S.trip.bookings?.length === 3);
   await ph.click(".tabs-bar [data-tab=trip]");
   await ph.click(".hub-list [data-tab=kit]");
-  await ph.click("#chk-sec summary");
   await ph.waitForTimeout(300);
   await ph.screenshot({ path: join(dir, "kit-phone.png"), fullPage: true });
   const overflow = await ph.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

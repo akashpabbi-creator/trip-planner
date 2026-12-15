@@ -83,7 +83,7 @@ try {
   await addStop(a, { title: "Keep me", dayId: s1, order: 1 });
   await a.waitForTimeout(200);
   await bea.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await bea.click("[data-action=editTrip]");
+  await bea.evaluate(() => window.__tripCtx.openTab("settings")); await bea.click("#trip-details [data-action=editTrip]");
   await bea.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await bea.waitForSelector("#modalForm");
   ok((await bea.$$("[data-action=deleteTrip]")).length === 0, "a non-owner's Edit trip has no Delete button");
@@ -104,7 +104,7 @@ try {
   await a.waitForTimeout(200);
   ok((await items(a)).some((i) => i.title === "Keep me") && !!(await trip(a)).name, "stops and the trip survive a non-owner delete attempt");
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   ok((await a.$$("[data-action=deleteTrip]")).length === 1, "the owner sees Delete this trip");
   await closeModal(a);
@@ -128,7 +128,7 @@ try {
   await a.click("[data-action=open]");
   await a.waitForSelector(".tab-body");
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await a.fill("[name=name]", "  ");
   await a.click("#modalForm button[value=ok]");
@@ -157,7 +157,7 @@ try {
   console.log("3. shrinking the trip");
   const d = [await dayId(a, 0), await dayId(a, 1), await dayId(a, 2)];
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await a.fill("[name=numDays]", "5");
   await a.click("#modalForm button[value=ok]");
@@ -171,7 +171,7 @@ try {
   a.autoDialog = false;
   a.dialogs.length = 0;
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await a.fill("[name=numDays]", "3");
   await a.click("#modalForm button[value=ok]");
@@ -216,7 +216,7 @@ try {
   ok((await items(a)).find((i) => i.id === keepId).updatedAt === 111, "saving without changes writes nothing");
   // trip form
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await a.evaluate(async () => {
     const S = window.__tripCtx.S;
@@ -228,7 +228,7 @@ try {
   const t4 = await trip(a);
   ok(t4.name === "Goa 2026" && t4.days.length === 3 && t4.budget === 9000, `name saved, partner's new day (${t4.days.length} days) and budget (${t4.budget}) untouched`);
   await a.evaluate(() => { window.__tripCtx.S.tab = "trip"; window.__tripCtx.render(); });
-  await a.click("[data-action=editTrip]");
+  await a.evaluate(() => window.__tripCtx.openTab("settings")); await a.click("#trip-details [data-action=editTrip]");
   await a.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   await a.fill("[name=numDays]", "2");
   await a.evaluate(async () => {
@@ -249,6 +249,7 @@ try {
   await a.evaluate(() => document.querySelector("[data-action=newItem]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "Dolphin trip");
+  await a.selectOption("#modalForm [name=dayId]", ""); // the day's "+ New stop" opens the form on that day; this test wants an idea
   await a.evaluate(() => { const f = document.getElementById("modalForm"); f.requestSubmit(f.querySelector("button[value=ok]")); f.requestSubmit(f.querySelector("button[value=ok]")); });
   ok(await a.evaluate(() => document.querySelector("#modalForm button[value=ok]").disabled), "the Save button is disabled while saving");
   await a.waitForTimeout(1200);
@@ -332,7 +333,7 @@ try {
     const sg = (title, time) => ({ title, detail: "d", action: { type: "time", itemId: pick, time } });
     await S.store.updateTrip(S.tripId, { aiReview: { at: Date.now(), by: S.me.email, source: "Gemini", summary: "ok", applied: [], suggestions: [sg("t1", "99:99"), sg("t2", "24:00"), sg("t3", "12:60"), sg("t4", "9:05"), sg("t5", "23:59")] } });
   }, pick);
-  await a.click(".thead [data-action=ask]");
+  await a.evaluate(() => window.__tripCtx.openAsk());
   await a.waitForSelector(".ask-screen .sug.ai");
   const applyFlags = await a.$$eval(".sug.ai", (els) => els.map((e) => !!e.querySelector("[data-action=aiApply]")));
   ok(JSON.stringify(applyFlags) === JSON.stringify([false, false, false, true, true]), "Apply only appears for real times of day: " + applyFlags);
@@ -465,7 +466,7 @@ try {
       { id: "b3", kind: "train", title: "Train home", start: "2026-12-30T08:00", end: "", ref: "TRN55" },
     ] });
   });
-  await a.click(".tabs-desk [data-tab=itinerary]");
+  await a.evaluate(() => window.__tripCtx.openTab("itinerary"));
   await a.waitForSelector(".itin-doc");
   const days13 = await a.$$eval(".itin-day", (els) => els.map((e) => e.innerText));
   ok(/IndiGo 6E-123/.test(days13[0]) && /QX7K2P/.test(days13[0]) && /Hotel Roma/.test(days13[0]) && /HR-889/.test(days13[0]) && /check-in 14:00/.test(days13[0]), "Day 1 lists the flight and the hotel check-in with ref numbers");
@@ -480,7 +481,7 @@ try {
 
   /* ---- extras: budget sanity */
   console.log("budget sanity");
-  await a.click(".tabs-desk [data-tab=budget]");
+  await a.evaluate(() => window.__tripCtx.openTab("budget"));
   await a.fill("#extraLabel", "Yacht");
   await a.fill("#extraCost", "5000000000");
   await a.click("[data-action=addExtra]");

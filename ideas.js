@@ -1,8 +1,8 @@
-// Ideas screen and the + add sheet (redesign job 6).
+// Ideas screen and the add sheet (redesign job 6). The sheet opens from the Add field at the top of Ideas and from the Plan day's add action.
 // Ideas: a quiet card per idea (photo, name, where it came from, tips and veg badges, one "Add to day" button; tapping the card opens
 // its sheet), a "Book ahead" list with real dates, "New" marks for what the other person added since you last looked, and Top picks
-// (moved here from Discover). The + sheet puts the link field first, reads the clipboard when it opens, then offers the other ways to add.
-// html(h) gets { S, esc, ic, who, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, list, shown, bar, stats, dupBar, topPicks, dest }.
+// (moved here from Discover). The add sheet puts the link field first, reads the clipboard when it opens, then offers the other ways to add.
+// html(h) gets { S, esc, ic, who, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, list, shown, bar, stats, topPicks, dest }.
 
 const CSS = `
 .ideas { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -46,7 +46,7 @@ const CSS = `
 .bkh > summary .bk-go { margin-left: auto; flex: none; color: var(--muted); transition: transform .15s; }
 .bkh[open] > summary .bk-go { transform: rotate(180deg); }
 .bkh > summary .i { width: 20px; height: 20px; color: var(--accent); flex: none; }
-.bkh.soon > summary .i { color: #9a3412; }
+.bkh.soon > summary .i { color: var(--t-check); }
 .bkh ul { list-style: none; margin: 0; padding: 0 6px 8px; display: grid; }
 .bkh li button { width: 100%; min-height: 52px; padding: 8px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; display: flex; align-items: center; gap: 10px; border-radius: 12px; cursor: pointer; }
 .bkh li button:hover { background: var(--panel-2); }
@@ -54,11 +54,8 @@ const CSS = `
 .bkh .bk-t b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .bkh .bk-t small { font-size: 12px; color: var(--muted); }
 .bkh .bk-by { flex: none; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
-.bkh .bk-by.late { background: #fdebdd; color: #7c2d12; border: 1px solid #f0b48a; }
+.bkh .bk-by.late { background: var(--t-check-bg); color: var(--t-check-strong); border: 1px solid var(--t-check-line); }
 .bkh .bk-by.none { background: var(--panel-2); color: var(--muted); font-weight: 600; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bkh .bk-by.late { background: #3a2417; color: #f6c9a3; border-color: #7a4a2a; } :root:not([data-theme="light"]) .bkh.soon > summary .i { color: #f0b48a; } }
-:root[data-theme="dark"] .bkh .bk-by.late { background: #3a2417; color: #f6c9a3; border-color: #7a4a2a; }
-:root[data-theme="dark"] .bkh.soon > summary .i { color: #f0b48a; }
 .tp-sec { margin-top: 4px; }
 .tp-toggle { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); }
 .tp-toggle .i { width: 18px; height: 18px; color: var(--accent); }
@@ -68,7 +65,7 @@ const CSS = `
 .tp-body .chips { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .tp-toggle .chev, .icard.flash { transition: none; animation: none; } }
 
-/* the + sheet: link field first */
+/* the add sheet: link field first */
 .as-link { display: grid; gap: 8px; }
 .as-clip { display: none; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
 .as-clip.on { display: flex; }
@@ -216,15 +213,15 @@ export function html(h) {
   const sub = [t.destination, waiting ? `${waiting} waiting for a day` : "nothing waiting", fresh.size ? `${fresh.size} new` : ""].filter(Boolean).join(" · ");
   const empty = waiting
     ? `<p class="ideas-note">Nothing matches that filter yet.</p>`
-    : `<div class="ideas-empty"><span class="es-ic">${ic("ideas")}</span><p><b>No ideas waiting</b></p><p class="muted small">Paste a link, add a screenshot or note, or share one to this app from your phone.${/iP(hone|ad|od)/.test(navigator.userAgent) ? " On iPhone, copy it and paste it in the + sheet." : ""}</p><button class="primary" data-action="addOpen">${ic("plus")} Add an idea</button></div>`;
+    : `<div class="ideas-empty"><span class="es-ic">${ic("ideas")}</span><p><b>No ideas waiting</b></p><p class="muted small">Paste a link, add a screenshot or note, or share one to this app from your phone.${/iP(hone|ad|od)/.test(navigator.userAgent) ? " On iPhone, copy it and tap Add." : ""}</p><button class="primary" data-action="addOpen">${ic("plus")} Add an idea</button></div>`;
   const tp = h.dest ? `<section class="tp-sec" id="top-picks">
       <button type="button" class="tp-toggle" data-action="picksToggle" aria-expanded="${!!S.picksOpen}" aria-controls="tp-body">${ic("sparkle")}<span>Top picks for ${esc(h.dest)}</span>${ic("arrow-down", "chev")}</button>
       ${S.picksOpen ? `<div class="tp-body" id="tp-body">${h.topPicks()}</div>` : ""}
     </section>` : "";
   return `<div class="ideas">
     <div class="ideas-head"><h2>Ideas</h2><p class="muted small">${esc(sub)}</p></div>
+    <button type="button" class="ideas-add" data-action="addOpen" aria-label="Add a link or place">${ic("link")}<span>Paste a link or type a place</span><b>Add</b></button>
     ${h.stats ? `<div class="stats">${h.stats}</div>` : ""}
-    ${h.dupBar}
     ${h.bar}
     ${waiting ? `<p class="ideas-note">Links, screenshots and notes you both share land here. Move them to a day when you are ready.</p>` : ""}
     ${bookAheadHtml(h)}
@@ -233,7 +230,7 @@ export function html(h) {
   </div>`;
 }
 
-/* ------------------------------------------------------------------ the + sheet */
+/* ------------------------------------------------------------------ the add sheet */
 // Reads the clipboard once the sheet is open. A link on it fills the field and shows a hint; the keyboard only opens when
 // there is no link to use. Nothing is saved until Save is tapped.
 export async function onAddOpen(C) {

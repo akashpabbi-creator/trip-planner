@@ -64,7 +64,7 @@ try {
   await a.waitForSelector(".icard");
   ok((await a.$$(".icard")).length === 4 && (await s.$$(".icard")).length === 4, "four idea cards on both phones");
   await open(a, "Colosseum");
-  ok((await a.$$(".ssheet .rx-row")).length === 1 && await a.isVisible(".ssheet [data-action=cmtToggle]"), "an idea's sheet has the quiet reaction row");
+  ok((await a.$$(".ssheet .rx-row")).length === 1 && (await a.$$(".ssheet .rx-row [data-action=vote]")).length === 1 && !(await a.$(".ssheet [data-action=cmtToggle]")), "an idea's sheet has one heart and no comments");
   await closeSheet(a);
   ok((await a.$$(".idea-chips")).length === 1, "filter chips show with 4 ideas");
 
@@ -82,13 +82,15 @@ try {
   ok(await wait(a, () => !!document.querySelector(".ssheet .rx-both")) && (await card(a, "Colosseum").locator(".rx-both").textContent()) === "Both love it", "badge “Both love it” when both picked ❤️ (live on Akash's phone)");
   ok((await card(a, "Colosseum").locator("[data-v=love]").getAttribute("aria-pressed")) === "true", "my own choice is marked pressed");
   await vote(a, "Villa Borghese", "love");
-  await vote(a, "Trattoria Verde", "like");
-  await vote(s, "Tourist Trap Pizza", "no");
-  await vote(a, "Trattoria Verde", "no");
+  // older "like" / "no" votes stay in the data and still count (a "no" is a veto), but only the heart has a button
+  await a.evaluate(async () => { const c = window.__tripCtx; const it = (t) => c.S.items.find((i) => i.title === t).id; await c.S.store.setItemPath(c.S.tripId, it("Trattoria Verde"), ["votes", "akash@demo"], "like"); await c.S.store.setItemPath(c.S.tripId, it("Tourist Trap Pizza"), ["votes", "sam@demo"], "no"); });
   await showing(a, "Trattoria");
-  ok(await wait(a, `!(${cardOf("Trattoria")}).querySelector("[data-v=like] .rx-who") && !!(${cardOf("Trattoria")}).querySelector("[data-v=no] .rx-who")`), "choosing another reaction replaces mine (one choice per person)");
-  await vote(a, "Trattoria Verde", "no");
-  ok(await wait(a, `!(${cardOf("Trattoria")}).querySelector("[data-v=no] .rx-who")`), "tapping the same reaction again clears it");
+  ok((await card(a, "Trattoria").locator("[data-action=vote]").count()) === 1 && !(await card(a, "Trattoria").locator("[data-v=like], [data-v=no]").count()), "one heart only; no thumbs");
+  ok((await card(a, "Trattoria").locator("[data-action=vote]").getAttribute("aria-pressed")) === "false", "an old thumbs-up is not shown as a heart");
+  await vote(a, "Trattoria Verde", "love");
+  ok((await a.evaluate(() => window.__tripCtx.S.items.find((i) => i.title === "Trattoria Verde").votes["akash@demo"])) === "love", "tapping the heart replaces my old vote with a heart");
+  await vote(a, "Trattoria Verde", "love");
+  ok(await wait(a, `!(${cardOf("Trattoria")}).querySelector("[data-v=love] .rx-who")`), "tapping the heart again clears it");
 
   // sort and filter
   await closeSheet(a);
@@ -108,40 +110,11 @@ try {
   await a.click("[data-action=ideaFilter][data-id=all]");
   ok((await titles(a)).length === 4, "All chip resets");
 
-  // comments
+  // no comment threads any more; older comments stay in the data
   await showing(a, "Colosseum");
-  await card(a, "Colosseum").locator("[data-action=cmtToggle]").click();
-  ok(await card(a, "Colosseum").locator(".rx-thread").isVisible(), "💬 expands the thread inline");
-  await card(a, "Colosseum").locator("input[data-cmt]").fill("Let's go at sunrise");
-  await card(a, "Colosseum").locator("input[data-cmt]").press("Enter");
-  await showing(s, "Colosseum");
-  ok(await wait(s, `(${cardOf("Colosseum")}).querySelector("[data-action=cmtToggle] .rx-who")?.textContent === "1"`), "Sam sees “💬 1” collapsed");
-  ok(!(await card(s, "Colosseum").locator(".rx-thread").count()), "thread is collapsed by default");
-  await card(s, "Colosseum").locator("[data-action=cmtToggle]").click();
-  ok(/Let's go at sunrise/.test(await card(s, "Colosseum").locator(".rx-thread").textContent()), "Sam reads Akash's comment");
-  ok(!(await card(s, "Colosseum").locator(".rx-del").count()), "no delete button on someone else's comment");
-  await card(s, "Colosseum").locator("input[data-cmt]").fill("Yes! Book tickets");
-  await card(s, "Colosseum").locator("[data-action=cmtAdd]").click();
-  ok(await wait(a, () => /Yes! Book tickets/.test(document.body.textContent)), "Akash sees Sam's reply live (thread stays open)");
+  ok(!(await a.$(".ssheet [data-action=cmtToggle], .ssheet input[data-cmt], .ssheet .rx-thread")), "no comment thread on a stop");
   await closeSheet(a);
-  await a.click(".tabs-bar [data-tab=trip]");
-  await a.click(".hub-list [data-tab=changes]");
-  const act = await a.textContent(".tab-body");
-  ok(/commented on “Colosseum”/.test(act) && !/voted|loved/.test(act), "comments appear in Activity, votes do not");
-  await a.click(".tabs-bar [data-tab=ideas]");
-  await showing(a, "Colosseum");
-  await card(a, "Colosseum").locator(".rx-del").click();
-  ok(await wait(s, () => !/Let's go at sunrise/.test(document.body.textContent)), "deleting my own comment removes it for Sam too");
-  ok(/Yes! Book tickets/.test(await s.textContent("body")), "other comment stays");
-
-  // phone screenshot of the Ideas tab (collapsed comments)
-  await card(s, "Colosseum").locator("[data-action=cmtToggle]").click();
-  await s.evaluate(() => window.scrollTo(0, 0));
-  await s.screenshot({ path: join(dir, "ideas-phone.png") });
-  console.log("  screenshot:", join(dir, "ideas-phone.png"));
-  await card(s, "Colosseum").locator("[data-action=cmtToggle]").click();
-  await s.screenshot({ path: join(dir, "ideas-phone-collapsed.png") });
-  console.log("  screenshot:", join(dir, "ideas-phone-collapsed.png"));
+  await a.screenshot({ path: join(dir, "ideas-phone.png") });
 
   /* ---- planning hooks (Akash's page): loved + vetoed */
   await a.evaluate(async () => {

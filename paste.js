@@ -134,7 +134,6 @@ export function init(ctx) {
     });
   }
 
-  ctx.slot("addBar", () => !S.aiUser ? "" : `<button class="icon" data-action="pasteOpen" title="Paste tips or a transcript" aria-label="Paste tips or a transcript" data-label="Paste tips or text" data-sub="A blog, a chat, a transcript"><svg class=i aria-hidden=true><use href=icons.svg#note /></svg></button>`);
   ctx.openPaste = openPaste;
   ctx.action("pasteOpen", () => openPaste());
   ctx.action("pasteGemini", findWithGemini);

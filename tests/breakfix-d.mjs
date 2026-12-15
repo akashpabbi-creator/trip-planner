@@ -53,7 +53,7 @@ try {
     const S = window.__tripCtx.S;
     for (const text of ls) await S.store.log(S.tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text });
   }, lines);
-  await f.click(".tabs-desk [data-tab=changes]");
+  await f.evaluate(() => window.__tripCtx.openTab("changes"));
   await f.waitForFunction(() => document.querySelectorAll(".feed li:not(.feed-day)").length >= 7);
   const feed = await f.textContent(".feed");
   ok(!/Gemini|Claude/i.test(feed), "a friend's Activity feed has no Gemini or Claude");
@@ -67,7 +67,7 @@ try {
     const S = window.__tripCtx.S;
     for (const text of ["connected Gemini", "used Gemini's plan for Day 1"]) await S.store.log(S.tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text });
   });
-  await a.click(".tabs-desk [data-tab=changes]");
+  await a.evaluate(() => window.__tripCtx.openTab("changes"));
   await a.waitForFunction(() => document.querySelectorAll(".feed li:not(.feed-day)").length >= 2);
   const af = await a.textContent(".feed");
   ok(/connected Gemini/.test(af) && /used Gemini's plan for Day 1/.test(af), "an AI user's feed is unchanged");
@@ -96,12 +96,12 @@ try {
   ok(st.trips[lisbonId].members.length === 2, "Finn is now a member");
 
   console.log("#trip=<id> while open");
-  await fr.evaluate(() => document.getElementById("homeBtn").click());
+  await fr.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await fr.waitForSelector("[data-action=newTrip]");
   await fr.evaluate((id) => { location.hash = "#trip=" + id; }, lisbonId);
   await fr.waitForFunction((id) => window.__tripCtx.S.tripId === id, lisbonId, { timeout: 5000 });
   ok(true, "#trip=<id> for one of my trips opens it");
-  await fr.evaluate(() => document.getElementById("homeBtn").click());
+  await fr.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await fr.waitForSelector("[data-action=newTrip]");
   await fr.evaluate(() => { location.hash = "#trip=nosuchtrip123"; });
   await fr.waitForFunction(() => /haven't been invited/.test(document.getElementById("toast").textContent), null, { timeout: 5000 });

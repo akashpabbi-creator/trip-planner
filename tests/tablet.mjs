@@ -46,7 +46,7 @@ for (const scheme of ["light", "dark"]) for (const [name, w, h, nav] of SIZES) {
     await noClip("plan");
     ok(await p.evaluate(() => { const bar = document.querySelector(".tabs-bar").getBoundingClientRect(), m = document.querySelector("main"); const last = [...m.children].filter((e) => e.getBoundingClientRect().height).pop().getBoundingClientRect(); return parseFloat(getComputedStyle(m).paddingBottom) >= bar.height - 8 && last.bottom <= bar.top + 600; }), "content has room above the bar");
     // + opens the sheet, centred on screen; Escape/back-drop close it
-    await p.click(".bar-plus");
+    await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
     await p.waitForTimeout(400);
     const sh = await p.$eval(".add-sheet", (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, b: r.bottom, vis: getComputedStyle(e).visibility, w: innerWidth, h: innerHeight }; });
     ok(sh.vis === "visible" && Math.abs((sh.l + sh.r) / 2 - sh.w / 2) < 2 && sh.l >= 0 && sh.r <= sh.w + 1 && Math.abs(sh.b - sh.h) < 2, "+ sheet is a centred bottom sheet");
@@ -58,7 +58,7 @@ for (const scheme of ["light", "dark"]) for (const [name, w, h, nav] of SIZES) {
     await p.click(".tabs-bar [data-tab=trip]");
     await p.waitForTimeout(300);
     await noScroll("trip hub");
-    await p.click(".hub-row");
+    await p.click(".hub-list [data-tab=budget]");
     await p.waitForTimeout(300);
     ok(await vis(".hub-back"), "Back to Trip link shows on a Trip page");
   } else {

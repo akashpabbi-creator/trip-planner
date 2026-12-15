@@ -1,4 +1,4 @@
-// Break-test fixes, worker B: changes (apply once, late answers, repaint), paste, shuffle confirm, JSON reading, clamps.
+// Break-test fixes, worker B: changes (apply once, late answers, repaint), paste, JSON reading, clamps.
 // Run: node tests/breakfix-b.mjs   (copies the repo to a temp dir in demo mode; every external host is mocked)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -165,7 +165,7 @@ try {
   console.log("late answers");
   geminiDelay = 1200;
   geminiReply = { kind: "changes", summary: "x", ops: [{ type: "day", day: 1, notes: "Slow start." }] };
-  await p.click(".thead [data-action=ask]");
+  await p.evaluate(() => window.__tripCtx.openAsk());
   await p.fill("#changeInput", "make Day 1 slower");
   await p.click("[data-action=chgGemini]");
   await p.evaluate(() => {
@@ -256,29 +256,6 @@ try {
     } catch (e) { return e.message; }
   });
   ok(draftOk === "fine", "checkDraft copes with null days and items: " + draftOk);
-
-  /* ---- 4. shuffle asks before replacing a proposal */
-  console.log("shuffle");
-  await propose(addOps(["Waiting Cafe"]), "waiting");
-  dialogs.length = 0;
-  dialogAnswer = false;
-  await p.click("[data-action=askClose]");
-  await p.click(".dchip[data-i=\'0\']");
-  await p.click("section.day [data-action=shuffleDay]");
-  await p.waitForTimeout(500);
-  ok(dialogs.length === 1 && /Replace the 1 change waiting for review\?/.test(dialogs[0]), "shuffle with a proposal waiting asks first: " + dialogs[0]);
-  ok((await p.evaluate(() => window.__tripCtx.S.trip.changes.request)) === "waiting", "Cancel keeps the waiting proposal");
-  dialogAnswer = true;
-  await p.click(".dchip[data-i=\'0\']");
-  await p.click("section.day [data-action=shuffleDay]");
-  await p.waitForFunction(() => /Shuffle/.test(window.__tripCtx.S.trip.changes?.request || ""), null, { timeout: 5000 });
-  ok(true, "OK replaces it with the shuffle");
-  await closeModal();
-  dialogs.length = 0;
-  await p.click(".dchip[data-i=\'0\']");
-  await p.click("section.day [data-action=shuffleDay]");
-  await p.waitForTimeout(500);
-  ok(dialogs.length === 1, "a second shuffle replaces the first one only after asking");
 
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {

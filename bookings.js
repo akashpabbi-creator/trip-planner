@@ -1,5 +1,4 @@
-// bookings: Kit tab sections "Bookings" (flights, hotels, tickets; from pasted emails) and "Check prices"
-// (flight and hotel search links, no API). Also a strip on each Plan day, costs in Budget and a "Prices" link on stays.
+// bookings: Kit tab section "Bookings" (flights, hotels, tickets; from pasted emails). Also a strip on each Plan day and costs in Budget.
 import { call, parseJson, QuotaError, geminiWait } from "./ai.js";
 import { rateFor } from "./kit.js";
 
@@ -179,12 +178,7 @@ export function parseBookingText(text, trip = {}) {
   return b;
 }
 
-/* ------------------------------------------------------------ price links */
 const ymdOf = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-const gFlights = (home, dest, from, to) => `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights ${home ? `from ${home} ` : ""}to ${dest}${from ? ` on ${from}` : ""}${to ? ` through ${to}` : ""}`)}`;
-const gHotels = (place, cin, cout) => `https://www.google.com/travel/search?q=${encodeURIComponent(`hotels in ${place}${cin ? ` ${cin} to ${cout}` : ""}`)}`;
-const bookingCom = (place, cin, cout) => `https://www.booking.com/searchresults.html?ss=${encodeURIComponent(place)}${cin ? `&checkin=${cin}&checkout=${cout}` : ""}&group_adults=2`;
-export const priceLinks = { gFlights, gHotels, bookingCom };
 
 const CSS = `
 .bk-date { font-size: 13px; color: var(--muted); margin: 14px 0 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -197,14 +191,7 @@ const CSS = `
 .bk-acts { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .bk-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bk-pill { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.bk-prices { font-size: 13px; margin-top: 4px; }
-.bk-prices a { color: var(--accent); }
 .bk-warn { font-size: 12px; color: var(--warn); }
-details.bk-chk > summary { cursor: pointer; list-style: none; }
-details.bk-chk > summary::-webkit-details-marker { display: none; }
-details.bk-chk > summary h3 { display: inline; }
-.bk-chk-body { margin-top: 10px; display: grid; gap: 8px; }
-.bk-chk-body label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
 .bk-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bk-links a { text-decoration: none; }
 .bk-form .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -213,7 +200,6 @@ details.bk-chk > summary h3 { display: inline; }
 export function init(ctx) {
   const { S, esc, toast, uid } = ctx;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-bookings", textContent: CSS }));
-  let chkOpen = false;
   let queue = [];
 
   const list = () => [...(S.trip?.bookings || [])].sort((a, b) => (a.start || "9").localeCompare(b.start || "9"));
@@ -247,7 +233,7 @@ export function init(ctx) {
     ctx.render();
   }
 
-  /* ---- stays: nights, bases, price link */
+  /* ---- stays: nights */
   function nightsOf(b) {
     const s = dateOf(b), e = (b.end || "").slice(0, 10);
     if (!s || !e || e <= s) return [];
@@ -255,29 +241,6 @@ export function init(ctx) {
     for (let i = 0; i < S.trip.days.length; i++) { const d = dayStr(i); if (d && d >= s && d < e) out.push(i); }
     return out;
   }
-  // Runs of consecutive days sharing one "staying in" town, with check-in / check-out dates.
-  function stayRuns() {
-    const days = S.trip.days, runs = [];
-    days.forEach((d, i) => {
-      const base = (d.base || "").trim() || S.trip.destination || "";
-      const last = runs[runs.length - 1];
-      if (last && last.base.toLowerCase() === base.toLowerCase() && last.to === i - 1) last.to = i;
-      else runs.push({ base, from: i, to: i });
-    });
-    return runs.map((r) => {
-      const a = ctx.dayDate(r.from), z = ctx.dayDate(r.to);
-      const out = z && new Date(z.getTime()); out && out.setDate(out.getDate() + 1);
-      return { base: r.base, cin: a ? ymdOf(a) : "", cout: out ? ymdOf(out) : "", from: r.from, to: r.to };
-    });
-  }
-  function stayDatesFor(it) {
-    const where = `${it.location || ""} ${it.title || ""}`.toLowerCase();
-    const run = stayRuns().find((r) => r.base && where.includes(r.base.split(",")[0].trim().toLowerCase()));
-    if (run) return run;
-    const all = stayRuns();
-    return { base: S.trip.destination, cin: all[0]?.cin || "", cout: all[all.length - 1]?.cout || "" };
-  }
-
   /* ---- Kit sections */
   function bookingCard(b) {
     const k = KINDS[b.kind] || KINDS.other;
@@ -314,49 +277,14 @@ export function init(ctx) {
         : `<p class="empty">Flights, hotels and tickets in one place. Paste a confirmation email and the details fill in for you.</p>`}
     </section>`;
   }
-  function pricesSection() {
-    const t = S.trip;
-    const home = ctx.profileOf(t).home || "";
-    const runs = stayRuns();
-    const first = runs[0], last = runs[runs.length - 1];
-    const dest = t.destination || "";
-    const rows = runs.filter((r) => r.base);
-    return `<details class="d-sec bk-chk" id="chk-sec" ${chkOpen ? "open" : ""}>
-      <summary class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#search /></svg> Check prices</h3><span class="muted small">${chkOpen ? "" : "flight and hotel searches"}</span></summary>
-      <div class="bk-chk-body">
-        <label>Flying from (optional)
-          <input id="homeCity" value="${esc(home)}" placeholder="Home city, e.g. Mumbai" autocomplete="off"></label>
-        <div class="bk-links">
-          ${dest
-            ? `<a class="btn-s" href="${esc(gFlights(home, dest, first?.cin, last?.cout ? ymdOf(new Date(new Date(last.cout + "T00:00:00").getTime() - 86400000)) : ""))}" target="_blank" rel="noopener"><svg class=i aria-hidden=true><use href=icons.svg#flight /></svg> Flights to ${esc(dest)}</a>`
-            : `<span class="muted small">Add a destination to search flights.</span>`}
-          ${dest && !home ? `<span class="muted small">Add your home city above to start from there.</span>` : ""}
-        </div>
-        ${(rows.length ? rows : [{ base: dest, cin: first?.cin, cout: last?.cout }]).filter((r) => r.base).map((r) => `<div class="bk-links">
-          <span class="small"><svg class=i aria-hidden=true><use href=icons.svg#hotel /></svg> ${esc(r.base)}${r.cin ? ` <span class="muted">${esc(niceDate(r.cin))} to ${esc(niceDate(r.cout))}</span>` : ""}</span>
-          <a class="btn-s" href="${esc(gHotels(r.base, r.cin, r.cout))}" target="_blank" rel="noopener">Google Hotels</a>
-          <a class="btn-s" href="${esc(bookingCom(r.base, r.cin, r.cout))}" target="_blank" rel="noopener">Booking.com</a></div>`).join("")}
-        <p class="muted small">These open a search in a new tab. Nothing is booked or sent from here.</p>
-      </div>
-    </details>`;
-  }
   ctx.slot("kit", bookingsSection);
-  ctx.slot("kit", pricesSection);
   ctx.slot("budget", () => {
     const n = excluded().length;
     return n ? `<p class="muted small" id="bkNotCounted">${n} booking${n > 1 ? "s" : ""} in other currencies ${n > 1 ? "aren't" : "isn't"} counted yet (waiting for an exchange rate).</p>` : "";
   });
   ctx.on("trip", () => ensureRates());
   window.addEventListener("online", () => ensureRates(true));
-  document.addEventListener("toggle", (e) => { if (e.target?.id === "chk-sec") chkOpen = e.target.open; }, true);
-  document.addEventListener("change", async (e) => {
-    if (e.target.id !== "homeCity" || !S.tripId) return;
-    const home = e.target.value.trim();
-    // After the blur that fired this event: a render during it would remove the focused field mid-blur.
-    setTimeout(() => S.store.txTrip(S.tripId, (c) => ({ profile: { ...(c.profile || {}), home }, ...ctx.stampMe() })).catch((err) => toast("Couldn't save: " + err.message)), 0);
-  });
-
-  /* ---- Plan strip, stay "Prices" link, budget */
+  /* ---- Plan strip, budget */
   ctx.slot("dayHead", (day, i) => {
     const d = dayStr(i);
     if (!d || !S.trip.bookings?.length) return "";
@@ -369,12 +297,6 @@ export function init(ctx) {
     if (!pills.length) return "";
     const shown = pills.slice(0, 2).map((p) => `<span class="bk-pill" title="${esc(p.b.title + (p.b.ref ? " · " + p.b.ref : ""))}">${p.text}</span>`).join(" ");
     return `<span class="bk-strip">${shown}${pills.length > 2 ? ` <span class="bk-pill">+${pills.length - 2}</span>` : ""}</span>`;
-  });
-  ctx.slot("card", (it) => {
-    if (it.category !== "stay" || !S.trip) return "";
-    const r = stayDatesFor(it);
-    const place = [it.title, r.base].filter(Boolean).join(" ");
-    return `<div class="bk-prices"><a href="${esc(gHotels(place, r.cin, r.cout))}" target="_blank" rel="noopener">Prices</a></div>`;
   });
   ctx.costs(() => list().map((b) => ({ label: `${b.title || KINDS[b.kind]?.label || "Booking"}`, amount: inTrip(b) || 0 })).filter((r) => r.amount));
 

@@ -36,7 +36,7 @@ try {
   await p.fill("[name=startDate]", "2026-11-10");
   await p.click("#modalForm button[value=ok]");
   await p.waitForSelector(".tab-body");
-  // Stops: two on days, one idea, so Clear and Duplicate have something to work on.
+  // Stops: two on days, one idea, so the menu has a trip with stops.
   await p.evaluate(async () => {
     const c = window.__tripCtx, S = c.S, d = S.trip.days;
     const mk = (data) => S.store.addItem(S.tripId, { description: "", image: "", siteName: "", url: "", time: "", cost: 0, mustDo: false, notes: "", durationMin: 60, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), dayId: null, order: 0, location: "Rome", lat: 41.9, lng: 12.5, ...c.stampMe(), ...data });
@@ -75,7 +75,7 @@ try {
   await hold("Rome");
   await p.waitForSelector("#modalForm [data-hm]");
   const owner = await menuItems();
-  ok(JSON.stringify(owner) === JSON.stringify(["Rename", "Change cover", "Invite", "Pin to top", "Duplicate", "Clear all days", "Delete trip"]), "owner menu: " + owner.join(", "));
+  ok(JSON.stringify(owner) === JSON.stringify(["Rename", "Change cover", "Invite", "Delete trip"]), "owner menu: " + owner.join(", "));
   ok(!owner.includes("Open"), "no Open item");
   ok(await p.locator(".tab-body").count() === 0, "a long press does not also open the trip");
   await closeMenu();
@@ -90,24 +90,13 @@ try {
   console.log("right-click and more button");
   await p.locator(".trip-wrap", { hasText: "Rome" }).click({ button: "right" });
   await p.waitForSelector("#modalForm [data-hm]");
-  ok((await menuItems()).length === 7, "right-click opens the menu");
+  ok((await menuItems()).length === 4, "right-click opens the menu");
   await closeMenu();
   await p.locator(".trip-wrap", { hasText: "Rome" }).locator(".tc-more").click({ force: true });
   await p.waitForSelector("#modalForm [data-hm]");
-  ok((await menuItems()).length === 7, "the ⋯ button opens the menu");
+  ok((await menuItems()).length === 4, "the ⋯ button opens the menu");
 
-  console.log("pin");
   await closeMenu();
-  await hold("Goa");
-  await clickItem("pin");
-  await p.waitForTimeout(400);
-  ok((await names())[0] === "Goa", "pinned Goa moves to the top: " + (await names()).join(", "));
-  ok(await p.locator(".tc-pin").count() === 1, "pin badge shown");
-  await hold("Goa");
-  ok((await p.textContent("#modalForm [data-hm=pin]")).includes("Unpin"), "menu now offers Unpin");
-  await clickItem("pin");
-  await p.waitForTimeout(400);
-  ok((await names())[0] === "Rome", "unpinned: back to newest first");
 
   console.log("rename");
   await hold("Rome");
@@ -125,16 +114,16 @@ try {
   await p.waitForTimeout(300);
   ok(await p.evaluate(() => window.__tripCtx.S.trips.find((t) => t.name === "Rome in autumn").coverUrl) === "https://example.com/rome.jpg", "cover link saved on the trip");
 
-  console.log("duplicate");
+  console.log("no Pin, Duplicate or Clear all days");
   await hold("Rome in autumn");
-  await clickItem("duplicate");
-  await p.waitForSelector(".trip-wrap:has-text('Rome in autumn (copy)')");
-  const dup = await p.evaluate(async () => {
-    const S = window.__tripCtx.S, t = S.trips.find((x) => x.name === "Rome in autumn (copy)");
-    const items = await new Promise((res) => { const un = S.store.watchItems(t.id, (i) => { res(i); queueMicrotask(() => un()); }); });
-    return { days: t.days.length, items: items.length, members: t.members, owner: t.owner === S.me.email, join: !!t.join };
+  await p.waitForSelector("#modalForm [data-hm]");
+  ok(!(await p.$("#modalForm [data-hm=pin], #modalForm [data-hm=duplicate], #modalForm [data-hm=clear]")), "the menu has none of the cut items");
+  await closeMenu();
+  await p.evaluate(async () => {
+    const S = window.__tripCtx.S;
+    await S.store.createTrip({ name: "Spare trip", destination: "", startDate: "", budget: 0, currency: "INR", days: [{ id: "s1", title: "", base: "", notes: "" }], extras: [], owner: S.me.email, members: [S.me.email], memberNames: { [S.me.email]: S.me.name }, createdAt: Date.now(), updatedAt: Date.now() });
   });
-  ok(dup.days === 3 && dup.items === 3 && dup.members.length === 1 && dup.owner && !dup.join, "copy has days and stops, only me on it: " + JSON.stringify(dup));
+  await p.waitForSelector(".trip-wrap:has-text('Spare trip')");
 
   console.log("invite");
   await hold("Rome in autumn", 650);
@@ -145,31 +134,20 @@ try {
   await p.click("[data-action=home]");
   await p.waitForSelector(".trip-wrap");
 
-  console.log("clear all days");
-  await hold("Rome in autumn");
-  await clickItem("clear");
-  await p.waitForFunction(() => window.__tripCtx.S.items.every((i) => !i.dayId) && window.__tripCtx.S.items.length === 3, null, { timeout: 5000 });
-  ok(true, "stops went back to Ideas");
-  await p.click("#toast button.link");
-  await p.waitForTimeout(600);
-  ok(await p.evaluate(() => window.__tripCtx.S.items.filter((i) => i.dayId).length) === 2, "Undo puts them back");
-  await p.click("[data-action=home]");
-  await p.waitForSelector(".trip-wrap");
-
   console.log("delete with undo");
-  await hold("Rome in autumn (copy)");
+  await hold("Spare trip");
   await clickItem("delete");
   await p.waitForTimeout(200);
-  ok(!(await names()).includes("Rome in autumn (copy)"), "trip disappears at once");
+  ok(!(await names()).includes("Spare trip"), "trip disappears at once");
   await p.click("#toast button.link");
   await p.waitForTimeout(300);
-  ok((await names()).includes("Rome in autumn (copy)"), "Undo brings it back");
+  ok((await names()).includes("Spare trip"), "Undo brings it back");
   await p.waitForTimeout(8500);
-  ok((await names()).includes("Rome in autumn (copy)"), "and it is still there after 8 seconds");
-  await hold("Rome in autumn (copy)");
+  ok((await names()).includes("Spare trip"), "and it is still there after 8 seconds");
+  await hold("Spare trip");
   await clickItem("delete");
   await p.waitForTimeout(8600);
-  ok(await p.evaluate(() => !window.__tripCtx.S.trips.some((t) => t.name === "Rome in autumn (copy)")), "without Undo the trip is deleted after 8 seconds");
+  ok(await p.evaluate(() => !window.__tripCtx.S.trips.some((t) => t.name === "Spare trip")), "without Undo the trip is deleted after 8 seconds");
 
   console.log("leave");
   await hold("Goa");

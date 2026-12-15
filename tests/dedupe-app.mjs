@@ -1,4 +1,4 @@
-// "Merge duplicates" in Ideas: copies of one spot (accents, case, "The …") fold into one card with Undo; a repeat from a link adds no card.
+// Auto-skip on add stays (the Merge duplicates button is cut): a repeat of a saved place adds no second card.
 // Run: node tests/dedupe-app.mjs   (copies the repo to a temp dir in demo mode; other hosts are mocked)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -41,15 +41,12 @@ try {
   await add({ title: "Trevi Fountain", category: "sight" });
   await d.waitForFunction(() => window.__tripCtx.S.items.length === 4);
   await d.evaluate(() => { window.__tripCtx.S.tab = "ideas"; window.__tripCtx.render(); });
-  ok(/2 spots are saved more than once/.test(await d.textContent(".dup-bar")), "banner counts the extra copies");
-  await d.click("[data-action=mergeDups]");
-  await d.waitForFunction(() => window.__tripCtx.S.items.length === 2);
-  const m = await d.evaluate(() => window.__tripCtx.S.items.find((i) => /tiramis/i.test(i.title)));
-  ok(/go early/.test(m.notes) && /Closed Mondays/.test(m.notes) && m.url === "https://x.example/reel1" && m.description === "Famous dessert", "kept every tip, the link and the description: " + m.notes);
-  ok(await d.locator(".dup-bar").count() === 0, "banner gone");
-  await d.click("#toast button.link");
-  await d.waitForFunction(() => window.__tripCtx.S.items.length === 4);
-  ok(true, "Undo brings the copies back");
+  ok(await d.locator(".dup-bar, [data-action=mergeDups]").count() === 0, "no Merge duplicates banner or button any more");
+  // Adding the same place again is still skipped automatically (the dedupe on add stays).
+  const n0 = await d.evaluate(() => window.__tripCtx.S.items.length);
+  const added = await d.evaluate(() => window.__tripCtx.addPlaces([{ title: "Trevi Fountain", category: "sight" }], { source: "test", autoPlace: false }).then((r) => r.map((x) => !!x.merged)));
+  await d.waitForTimeout(400);
+  ok((await d.evaluate(() => window.__tripCtx.S.items.length)) === n0 && added.every(Boolean), "saving a place that is already there adds no second card");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors[0] : ""));
 } catch (e) {
   fails++;

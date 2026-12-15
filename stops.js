@@ -1,14 +1,14 @@
 // Stop sheet and travel sheet (Plan, redesign job 4).
 // On the Plan a stop is a quiet row; tapping it opens the stop sheet, which holds every action the old card had
-// (reactions, comments, Directions, move, edit, tips and the extras other modules add to a card). Tapping the travel line
-// between two stops opens the travel sheet (mode, time, cost, Directions, Stops along the way). A press-and-hold on a stop
+// (the heart, Directions, move, edit, tips and the extras other modules add to a card). Tapping the travel line
+// between two stops opens the travel sheet (mode, time, cost, Directions). A press-and-hold on a stop
 // row lets you drag it to a new place in the day. Moves and deletes made here show an Undo bar.
 // State: S.sheet = { kind: "stop" | "leg", id }. The sheet is drawn inside the trip view (html()) so it follows every re-render.
 // h is a bag of app helpers: { S, esc, ic, card, slot, schedule, dayItems, dayDate, fmtDay, fromMin, dur, money, km, MODES, CATEGORIES, directionsUrl }.
 
 const CSS = `
 .stop-row { display: flex; gap: 10px; align-items: center; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .15s, transform .15s; }
-.stop-row:focus-visible { outline: 2px solid var(--accent, #2747d4); outline-offset: 2px; }
+.stop-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stop-row .c-body { flex: 1; min-width: 0; }
 .stop-row .c-top { flex-wrap: wrap; }
 .stop-row .c-meta { margin-top: 3px; }
@@ -41,7 +41,7 @@ body.stop-dragging { cursor: grabbing; }
 .ss-leg dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 6px 0; font-size: 14px; }
 .ss-leg dt { color: var(--muted); }
 .ss-leg dd { margin: 0; }
-.ss-dir { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent, #2747d4); color: #fff; font-weight: 600; text-decoration: none; }
+.ss-dir { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
 .stop-undo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 440px); background: var(--ink); color: var(--bg); padding: 8px 8px 8px 16px; border-radius: 99px; box-shadow: 0 8px 28px rgba(0,0,0,.3); font-size: 14px; }
 .stop-undo[hidden] { display: none; }
 .stop-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -66,7 +66,7 @@ export function html(h) {
   const it = S.items?.find((i) => i.id === sh.id);
   const day = it ? S.trip.days.find((d) => d.id === it.dayId) : null;
   if (!it || (!day && !(sh.idea && sh.kind === "stop")) || (day && sh.idea)) { S.sheet = null; return ""; } // an idea that got a day closes its sheet
-  if (!day) { // an idea (no day yet): the full card, with Add to day, Edit, reactions and comments
+  if (!day) { // an idea (no day yet): the full card, with Add to day, Edit and the heart
     return `<div class="ssheet-back" data-action="sheetClose"></div><section class="ssheet" role="dialog" aria-modal="true" aria-label="Idea: ${h.esc(it.title || "Untitled")}" tabindex="-1">
       <div class="grab"></div><div class="ss-head"><span class="ss-kick">Idea</span><button class="ss-x" data-action="sheetClose" aria-label="Close">${h.ic("x")}</button></div>
       <div class="ss-body">${h.card(it, { full: true })}</div>
@@ -101,7 +101,6 @@ export function html(h) {
           ${d != null ? `<dt>Distance</dt><dd>about ${d < 10 ? d.toFixed(1) : Math.round(d)} km</dd>` : ""}
           ${t.notes ? `<dt>Notes</dt><dd>${h.esc(t.notes)}</dd>` : ""}
         </dl>
-        ${h.slot("leg", it)}
       </div>
       <div class="ss-actions">
         <a class="ss-dir" href="${gm}" target="_blank" rel="noopener">Directions ↗</a>

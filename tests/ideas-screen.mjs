@@ -80,9 +80,9 @@ try {
   ok(/Roscioli|Borghese|Trattoria Da Enzo/.test(first) && /New/.test(first), "New ideas come first");
   const ros = await p.textContent(".icard:has-text('Roscioli')");
   ok(/Book 3 days ahead/.test(ros) && /Closed Mondays/.test(ros), "tip chips show booking advice and closed days: " + ros.replace(/\s+/g, " ").slice(0, 120));
-  ok(/Veg options/.test(ros) && /Sanj loves this/.test(ros), "veg badge and who loves it");
+  ok(!/Veg options/.test(ros) && /Sanj loves this/.test(ros), "no positive veg badge; who loves it shown");
   ok(/from Sanj's Instagram post/.test(ros), "says where it came from");
-  ok(/Veg options unchecked/.test(await p.textContent(".icard:has-text('Da Enzo')")), "an unchecked restaurant is flagged");
+  ok(!/Veg options|unchecked/i.test(await p.textContent(".icard:has-text('Da Enzo')")), "an unchecked restaurant is no longer flagged");
   ok(/Hotel near Santa Croce/.test(await p.textContent(".icard:has-text('Santa Croce')")) && /from your link/.test(await p.textContent(".icard:has-text('Santa Croce')")), "your own link reads 'from your link'");
   ok(await p.evaluate(() => [...document.querySelectorAll(".icard button")].every((x) => x.getBoundingClientRect().height >= 44)), "touch targets are at least 44px");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= 391), "no sideways overflow");
@@ -113,7 +113,7 @@ try {
   await p.click(".icard:has-text('Roscioli') .ic-open");
   await p.waitForSelector(".ssheet");
   ok(/Idea/.test(await p.textContent(".ss-kick")) && /Roscioli/.test(await p.textContent(".ssheet")), "opens a sheet for the idea");
-  ok(await p.isVisible(".ssheet [data-action=vote]") && await p.isVisible(".ssheet [data-action=cmtToggle]") && await p.isVisible(".ssheet [data-action=editItem]"), "reactions, comments and Edit are in the sheet");
+  ok(await p.isVisible(".ssheet [data-action=vote]") && !(await p.$(".ssheet [data-action=cmtToggle], .ssheet [data-v=no]")) && await p.isVisible(".ssheet [data-action=editItem]"), "one heart and Edit are in the sheet (no comments, no other reactions)");
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "idea-sheet-phone-light.png") });
   await p.keyboard.press("Escape");
   ok(!(await p.$(".ssheet")), "Escape closes it");
@@ -148,14 +148,14 @@ try {
   await p.click("[data-action=picksToggle]");
 
   console.log("+ sheet");
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForSelector(".add-wrap.open .add-sheet");
   ok(await p.isVisible("#linkInput"), "the link field is in the sheet");
   ok(await p.waitForFunction(() => document.activeElement?.id === "linkInput", null, { timeout: 3000 }).then(() => true, () => false), "with nothing on the clipboard the field is focused, ready to type");
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "add-sheet-empty-phone-light.png") });
   await p.keyboard.press("Escape");
   await p.evaluate(() => navigator.clipboard.writeText("https://www.example.com/rome-eats"));
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForFunction(() => document.getElementById("linkInput")?.value.includes("example.com"));
   ok(await p.isVisible(".as-clip.on") && /example\.com/.test(await p.textContent(".as-clip")), "a link on the clipboard fills the field and says so");
   ok(!(await p.evaluate(() => (window.__tripCtx.S.items || []).some((i) => /rome-eats/.test(i.url || "")))), "nothing is saved until you tap Save");
@@ -167,14 +167,14 @@ try {
   if (await p.evaluate(() => document.getElementById("modal").open)) await p.keyboard.press("Escape"); // an unreadable page opens the Edit place form
   await p.waitForTimeout(200);
   await p.evaluate(() => navigator.clipboard.writeText("just some words"));
-  await p.click(".bar-plus");
+  await p.evaluate(() => { const b = document.createElement("button"); b.dataset.action = "addOpen"; document.body.append(b); b.click(); b.remove(); });
   await p.waitForTimeout(300);
   ok(!(await p.isVisible(".as-clip.on")), "words that are not a link do not fill the field");
   await p.keyboard.press("Escape");
 
   console.log("Your trips: New mark");
   const tid = await p.evaluate(() => window.__tripCtx.S.tripId);
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForSelector(".trip-card");
   ok(!(await p.$(".tc-new")), "no mark right after you leave the trip");
   // Sanj changes the trip while it is closed on this device
@@ -184,7 +184,7 @@ try {
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "home-new-phone-light.png") });
   await p.click(".trip-card");
   await p.waitForSelector(".tab-body");
-  await p.evaluate(() => document.getElementById("homeBtn").click());
+  await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForSelector(".trip-card");
   ok(!(await p.$(".tc-new")), "after you open the trip the mark is gone");
   await c.close();
@@ -195,7 +195,7 @@ try {
   await d.p.evaluate(() => { const c = window.__tripCtx; c.S.tab = "ideas"; c.render(); });
   await d.p.waitForSelector(".icard");
   ok(await d.p.isVisible("#linkInput"), "on a computer the link field sits inline, no sheet needed");
-  ok(await d.p.isVisible("[data-action=pasteLink]") && await d.p.isVisible("[data-action=newItem]"), "the other ways to add sit beside it");
+  ok(!(await d.p.$("[data-action=pasteLink]")), "no tile row beside the field: just the field");
   ok(!(await d.p.isVisible(".bar-plus")), "no + button on a computer");
   ok(await d.p.evaluate(() => [...document.querySelectorAll(".icard")].every((x) => x.scrollWidth <= x.clientWidth + 1)), "cards do not overflow");
   if (SHOTS) await d.p.screenshot({ path: join(SHOTS, "ideas-desktop-dark.png"), fullPage: true });

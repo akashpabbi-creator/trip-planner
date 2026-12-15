@@ -55,7 +55,7 @@ try {
 
   console.log("the box");
   ok(!(await p.$("#changeInput")), "the Plan tab no longer carries the box");
-  await p.click(".thead [data-action=ask]");
+  await p.evaluate(() => window.__tripCtx.openAsk());
   await p.waitForSelector(".ask-screen #changeInput");
   ok(await p.isVisible("#changeInput") && /Ask for a change/.test(await p.getAttribute("#changeInput", "placeholder")), "the Ask screen has the change line");
   ok(await p.isVisible("[data-action=chgClaude]") && !(await p.$("[data-action=chgGemini]")), "Ask Claude is there; no Ask Gemini without a key");
