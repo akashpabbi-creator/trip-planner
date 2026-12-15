@@ -64,9 +64,9 @@ async function run(c, trip, op) {
       const list = [...(cur[op.field] || [])];
       const i = list.findIndex((x) => x.id === op.id);
       if (i < 0) throw new Error("That entry has since been removed, so it was left alone.");
-      for (const k of Object.keys(op.after)) if (!same(list[i][k], op.after[k])) throw new Error(`“${list[i].title || list[i].text || op.id}” has been changed since (${k}), so it was left alone.`);
+      for (const k of Object.keys(op.after)) if (!same(list[i][k], op.after[k])) throw new Error(`“${list[i].title || list[i].text || list[i].label || op.id}” has been changed since (${k}), so it was left alone.`);
       list[i] = { ...list[i], ...op.before };
-      said = `restored “${list[i].title || list[i].text}”`;
+      said = `restored “${list[i].title || list[i].text || list[i].label}”`;
       return { [op.field]: list, ...stamp(c) };
     });
     return said;

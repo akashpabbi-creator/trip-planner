@@ -2,6 +2,7 @@
 // (apply_changes) and say how to get to a stop (set_travel). Everything applies at once as ONE Activity entry and ONE undo_change.
 // Nothing is written until the whole call has worked: the writes are collected and sent to Firestore in a single atomic commit,
 // which also keeps the number of requests small (the Worker's free plan allows few per call).
+import { LEDGER_TOOLS } from "./ledger.js";
 import { matchTrip, onDay, isBackup } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
@@ -301,11 +302,11 @@ const importTool = {
 };
 
 /* ------------------------------------------------------------ apply_changes */
-const ALLOWED = () => Object.fromEntries([...CONTROL, ...BACKUPS, setTravel].filter((t) => !t.annotations?.readOnlyHint).map((t) => [t.name, t]));
+const ALLOWED = () => Object.fromEntries([...CONTROL, ...BACKUPS, ...LEDGER_TOOLS, setTravel].filter((t) => !t.annotations?.readOnlyHint).map((t) => [t.name, t]));
 
 const applyChanges = {
   name: "apply_changes",
-  description: `Run up to ${MAX_OPS} edits in one call, in order, as ONE change with ONE Undo. Each operation names a write tool (plan_day, move_item, update_item, remove_item, update_day, add_day, remove_day, update_trip, add_booking, update_booking, remove_booking, add_extra, remove_extra, add_todo, set_todo, remove_todo, set_trip_note, set_travel, add_backup, swap_backup, remove_backup, add_backup_day, swap_day, remove_backup_day) and its arguments (leave out "trip"). Later operations see the effect of earlier ones (add_day, then plan_day on the new day). If any operation fails, NOTHING is applied and the error says which one. Answers with the combined warnings.`,
+  description: `Run up to ${MAX_OPS} edits in one call, in order, as ONE change with ONE Undo. Each operation names a write tool (plan_day, move_item, update_item, remove_item, update_day, add_day, remove_day, update_trip, add_booking, update_booking, remove_booking, add_expense, update_expense, remove_expense, add_extra, remove_extra, attach_document, remove_document, mark_to_book, add_todo, set_todo, remove_todo, set_trip_note, set_travel, add_backup, swap_backup, remove_backup, add_backup_day, swap_day, remove_backup_day) and its arguments (leave out "trip"). Later operations see the effect of earlier ones (add_day, then plan_day on the new day). If any operation fails, NOTHING is applied and the error says which one. Answers with the combined warnings.`,
   inputSchema: { type: "object", properties: { trip: TRIP, operations: { type: "array", minItems: 1, maxItems: MAX_OPS, items: { type: "object", properties: { tool: { type: "string" }, arguments: { type: "object" } }, required: ["tool"] } } }, required: ["operations"] },
   async run(a, c) {
     const opsIn = Array.isArray(a.operations) ? a.operations : [];

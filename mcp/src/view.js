@@ -92,6 +92,54 @@ export function backupDayView(trip, items, d, nameOf) {
 }
 const nrmT = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 
+// "Today" in IST, the project's time zone: decides what is overdue.
+export const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+
+// The budget the way the app's Budget screen shows it: everything in INR, each expense at its own day's rate; points bookings count only the money paid.
+export function budgetView(trip) {
+  const ex = (trip.extras || []).filter((e) => e && typeof e === "object");
+  const lg = (trip.spends || []).filter((s) => s && typeof s === "object");
+  const days = trip.days || [];
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const groups = [{ label: "Before you go", id: "before", total: 0, count: 0 }, ...days.map((d, i) => ({ label: `Day ${i + 1}`, id: d.id, date: dayDate(trip, i), total: 0, count: 0 })), { label: "Other dates", id: "other", total: 0, count: 0 }];
+  const put = (e, v) => {
+    let g = e.date === "before" ? groups[0] : e.dayId ? groups.find((x) => x.id === e.dayId) : null;
+    if (!g && e.date && e.date !== "before") g = groups.find((x) => x.date === e.date);
+    if (!g) g = e.dayId || (e.date && e.date !== "before") ? groups[groups.length - 1] : groups[0];
+    g.total += v; g.count++;
+  };
+  for (const e of ex) put(e, Number(e.cost) || 0);
+  for (const s of lg) put({ date: s.date }, Number(s.inTrip) || 0);
+  const spent = ex.reduce((t, e) => t + (Number(e.cost) || 0), 0) + lg.reduce((t, s) => t + (Number(s.inTrip) || 0), 0);
+  const saved = ex.reduce((t, e) => t + (e.paidWith === "points" && Number(e.valueINR) > 0 ? Math.max(0, Number(e.valueINR) - (Number(e.cashPaid) || 0)) : 0), 0);
+  const pending = lg.filter((x) => x.inTrip == null).length + ex.filter((e) => e.currency && e.currency !== "INR" && !(e.rate > 0)).length;
+  const budget = Number(trip.budget) || 0;
+  return clean({
+    currency: "INR", budget: budget || undefined, spent: r2(spent),
+    left: budget && spent <= budget ? r2(budget - spent) : undefined, over: budget && spent > budget ? r2(spent - budget) : undefined,
+    savedWithPoints: saved ? r2(saved) : undefined, waitingForRate: pending || undefined,
+    byDay: groups.filter((g) => g.count).map((g) => clean({ label: g.label, date: g.date, total: r2(g.total), expenses: g.count })),
+  });
+}
+
+// "To book and to do", as the app lists it: stops on a dated day marked To book, soonest deadline first, then the open to-dos.
+export function toBookList(trip, items) {
+  const today = todayIST();
+  return items.filter((it) => it.toBook && (trip.days || []).some((d) => d.id === it.dayId))
+    .sort((a, b) => (a.toBook.deadline || "9999").localeCompare(b.toBook.deadline || "9999") || String(a.title || "").localeCompare(String(b.title || "")))
+    .map((it) => { const i = onDay(trip, it); return clean({ id: it.id, title: it.title, day: i + 1, date: dayDate(trip, i), deadline: it.toBook.deadline, note: it.toBook.note, overdue: it.toBook.deadline && it.toBook.deadline < today ? true : undefined }); });
+}
+
+// Every document record, wherever it hangs: a booking, a stop, or Always handy. Link-only records have url and no bytes.
+export function documentsOf(trip, items) {
+  const row = (d, on) => clean({ id: d.id, title: d.title, kind: d.kind, url: d.url, inDrive: d.inDrive ? true : undefined, on });
+  return [
+    ...(trip.papers || []).map((d) => row(d, "Always handy")),
+    ...(trip.bookings || []).flatMap((b) => (b.docs || []).map((d) => row(d, `booking: ${b.title || b.ref}`))),
+    ...items.flatMap((it) => (it.docs || []).map((d) => row(d, `stop: ${it.title}`))),
+  ];
+}
+
 export function tripView(trip, items) {
   const nameOf = memberNameOf(trip);
   return {
@@ -104,9 +152,13 @@ export function tripView(trip, items) {
     // The trip's Google Drive folder (set in the app). File the Trip Sheet PDF and notes here.
     driveFolder: trip.driveFolder?.id ? clean({ id: trip.driveFolder.id, name: trip.driveFolder.name, url: trip.driveFolder.url }) : undefined,
     ideasCount: ideasOf(trip, items).length,
-    bookings: (trip.bookings || []).map((b) => clean({ id: b.id, kind: b.kind, title: b.title, ref: b.ref, from: b.from, to: b.to, date: b.date, start: b.start, end: b.end })),
+    bookings: (trip.bookings || []).map((b) => clean({ id: b.id, kind: b.kind, title: b.title, ref: b.ref, from: b.from, to: b.to, date: b.date, start: b.start, end: b.end, cost: b.cost, currency: b.currency, itemId: b.itemId })),
     tripNotes: (trip.tripNotes || []).map((n) => clean({ id: n.id, text: n.text, by: nameOf(n.by), done: n.done })),
     extras: trip.extras || [],
+    budgetSummary: budgetView(trip),
+    toBook: toBookList(trip, items),
+    openTodos: (trip.checklist || []).filter((x) => x && x.group !== "pack" && !x.done).map((x) => clean({ id: x.id, text: x.text, who: x.who })),
+    documents: documentsOf(trip, items),
     checklist: trip.checklist,
     prefs: trip.prefs,
   };

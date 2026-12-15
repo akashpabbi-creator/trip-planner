@@ -6,11 +6,11 @@ const dayOf = (w) => { const m = /^Day (\d+):/.exec(w); return m ? Number(m[1]) 
 const tidy = (s) => { s = String(s || "").trim(); return s ? s[0].toUpperCase() + s.slice(1) : "Change made"; };
 
 // Which app tab shows what a change tool touched.
-const TAB = { add_booking: "kit", update_booking: "kit", remove_booking: "kit", add_todo: "kit", set_todo: "kit", remove_todo: "kit", set_trip_note: "kit", add_trip_note: "kit", add_extra: "budget", remove_extra: "budget" };
+const TAB = { add_booking: "kit", update_booking: "kit", remove_booking: "kit", add_todo: "kit", set_todo: "kit", remove_todo: "kit", set_trip_note: "kit", add_trip_note: "kit", add_extra: "budget", remove_extra: "budget", add_expense: "budget", update_expense: "budget", remove_expense: "budget" };
 
 export const RECEIPT_TOOLS = Object.keys({
   update_item: 1, remove_item: 1, update_day: 1, add_day: 1, remove_day: 1, update_trip: 1,
-  add_booking: 1, update_booking: 1, remove_booking: 1, add_extra: 1, remove_extra: 1, add_todo: 1, set_todo: 1, remove_todo: 1, set_trip_note: 1, add_trip_note: 1,
+  add_booking: 1, update_booking: 1, remove_booking: 1, add_extra: 1, remove_extra: 1, add_expense: 1, update_expense: 1, remove_expense: 1, attach_document: 1, remove_document: 1, mark_to_book: 1, add_todo: 1, set_todo: 1, remove_todo: 1, set_trip_note: 1, add_trip_note: 1,
 });
 
 async function tripId(c, name, query) {
