@@ -1,6 +1,6 @@
 // MCP tools. Every tool runs as the signed-in user, so the Firestore rules still apply.
 // Job 1: read tools. Job 2: capture tools (Ideas only, plus Kit to-dos and trip notes) and undo.
-import { matchTrip, tripSummary, tripView, dayView, stop, ideasOf, onDay, memberNameOf } from "./view.js";
+import { matchTrip, tripSummary, tripView, dayView, stop, ideasOf, onDay, memberNameOf, isBackup, inBackupDay } from "./view.js";
 import { newId, record, stamp, undo } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
 
@@ -108,15 +108,17 @@ export const TOOLS = [
       const nameOf = memberNameOf(trip);
       const q = String(a.query || "").toLowerCase().split(/\s+/).filter(Boolean);
       const out = [];
-      for (const it of await c.fs.items(trip.id)) {
+      const all = await c.fs.items(trip.id);
+      for (const it of all) {
         const d = onDay(trip, it);
         if (a.category && it.category !== a.category) continue;
+        const where = d >= 0 ? `day ${d + 1}` : inBackupDay(trip, it) ? "backup day" : isBackup(trip, all, it) ? "backup" : "ideas";
         if (a.day !== undefined && a.day !== "") {
-          if (String(a.day).toLowerCase() === "ideas" ? d >= 0 : d !== Number(a.day) - 1) continue;
+          if (String(a.day).toLowerCase() === "ideas" ? where !== "ideas" : d !== Number(a.day) - 1) continue;
         }
         const hay = [it.title, it.location, it.notes, it.description].join(" ").toLowerCase();
         if (!q.every((w) => hay.includes(w))) continue;
-        out.push({ ...stop(trip, it, nameOf), where: d >= 0 ? `day ${d + 1}` : "ideas" });
+        out.push({ ...stop(trip, it, nameOf), where });
         if (out.length >= 50) break;
       }
       return out;

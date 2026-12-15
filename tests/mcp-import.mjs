@@ -157,7 +157,7 @@ const pantheon = (await itemsNow()).filter((i) => i.title === "Pantheon");
 ok(pantheon.length === 1 && pantheon[0].id === "pre1", "Pantheon already in Ideas was MOVED to day 2, not copied");
 ok(imp.v.days[1].moved?.[0]?.startsWith("Pantheon"), "the answer says it was moved");
 ok((await tool(T, "get_day", { trip: "Rome", day: "ideas" })).v.ideas.map((i) => i.title).join() === "Borghese Gallery", "ideas list holds only the Borghese idea");
-ok((imp.v.warnings || []).some((w) => /Trattoria Da Enzo/.test(w) && /vegetarian/.test(w)), "a veg warning comes back for the food stop with no veg info");
+ok(!(imp.v.warnings || []).some((w) => /Trattoria Da Enzo/.test(w)), "no veg warning for a food stop that is simply unchecked");
 ok((imp.v.warnings || []).some((w) => /no rest block/.test(w)) , "pace/rest rules come back as warnings, never blocks");
 ok(JSON.stringify(imp.v.unpinned || {}).includes("Unpinned wine bar") && day1.v.schedule.length === 5, "the stop without coordinates is kept and listed as unpinned");
 ok(((await trip()).checklist?.arrayValue?.values || []).map((v) => v.mapValue.fields.text.stringValue).sort().join() === "Book Borghese Gallery,Book Vatican Museums", "booking tips become Kit to-dos");

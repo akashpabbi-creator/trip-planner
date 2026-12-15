@@ -2,16 +2,16 @@
 // (apply_changes) and say how to get to a stop (set_travel). Everything applies at once as ONE Activity entry and ONE undo_change.
 // Nothing is written until the whole call has worked: the writes are collected and sent to Firestore in a single atomic commit,
 // which also keeps the number of requests small (the Worker's free plan allows few per call).
-import { matchTrip, onDay } from "./view.js";
+import { matchTrip, onDay, isBackup } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
-import { CONTROL, dayIndex, findItem, dayItemsOf, warnFor, setOrder, patchItem, dayTag, hhmm, tripWarnings } from "./control.js";
+import { MODES, travelDoc, TRAVEL_PROPS, stopDoc } from "./stopdoc.js";
+import { BACKUPS, BACKUP_DAY_PROPS, attachBackup, upsertBackupDay } from "./backups.js";
+import { CONTROL, refuseBackup, dayIndex, findItem, dayItemsOf, warnFor, setOrder, patchItem, dayTag, hhmm, tripWarnings } from "./control.js";
 
-export const MODES = ["walk", "transit", "bus", "train", "car", "rental", "taxi", "bike", "ferry", "flight"];
 const MAX_DAYS = 14, MAX_STOPS = 12, MAX_IDEAS = 40, MAX_OPS = 25, MAX_WRITES = 480;
 const BOOK = /\bbook(ing)?\b|reserv|tickets?\b|pre-?book/i;
-const MAPS = /^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i;
 
 /* ------------------------------------------------------------ staged Firestore: collect writes, send them once */
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -65,23 +65,6 @@ export async function stageFor(c, tripRef) {
 }
 
 /* ------------------------------------------------------------ set_travel */
-export function travelDoc(p, old = {}) {
-  if (!MODES.includes(p.mode)) throw new Error(`mode must be one of: ${MODES.join(", ")}.`);
-  const t = { ...old, mode: p.mode, auto: false };
-  if (p.minutes !== undefined) t.minutes = Math.min(1440, Math.round(num(p.minutes)));
-  if (p.cost !== undefined) t.cost = num(p.cost);
-  if (p.notes !== undefined) t.notes = str(p.notes, 160);
-  if (p.fromPrevDay !== undefined) { if (p.fromPrevDay) t.fromPrevDay = true; else delete t.fromPrevDay; }
-  return Object.fromEntries(Object.keys(t).sort().map((k) => [k, t[k]])); // stored in sorted key order so a repeat import compares equal
-}
-const TRAVEL_PROPS = {
-  mode: { type: "string", enum: MODES, description: "How they get to this stop: walk, transit (metro/tram/public transport), bus, train, car (own), rental (hired car), taxi (taxi or ride-share), bike (bike/scooter), ferry, flight." },
-  minutes: { type: "integer", description: "Door-to-door minutes for this leg." },
-  cost: { type: "number", description: "Fare for the two of them, in the trip's currency." },
-  notes: { type: "string", description: "Short, e.g. \"line 2 to Termini, then walk 5 min\"." },
-  fromPrevDay: { type: "boolean", description: "True on the first stop of a day when the leg starts from where they stayed (hotel) or the day before." },
-};
-
 const setTravel = {
   name: "set_travel",
   description: "Set how they get to a stop: mode of transport (walk, transit, bus, train, car, rental, taxi, bike, ferry, flight), minutes, fare and a note. It shows on the stop's \"Getting here\" leg in the app and counts in the day's timings and budget. Applies at once with Undo.",
@@ -113,24 +96,12 @@ const STOP_PROPS = {
   travel: { type: "object", properties: TRAVEL_PROPS, required: ["mode"], description: "How they get to this stop from the previous one (first stop: from the hotel, or the day before with fromPrevDay)." },
 };
 
-function stopDoc(p, c, warn, where) {
-  const q = p.rest ? { title: "Rest & recharge", category: "other", durationMin: 90, ...p } : p;
-  if (q.category && !CATEGORIES.includes(q.category)) q.category = undefined;
-  const d = ideaDoc(q, c);
-  const lat = Number(p.lat), lng = Number(p.lng);
-  const pinned = p.lat != null && p.lng != null && p.lat !== "" && p.lng !== "" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-  if (!pinned) { delete d.data.lat; delete d.data.lng; if (p.lat != null || p.lng != null) warn.push(`${where}: “${d.data.title}” has coordinates that don't make sense, so it was kept without a pin.`); }
-  if (p.mapsUrl) { if (MAPS.test(str(p.mapsUrl, 500))) d.data.mapsUrl = str(p.mapsUrl, 500); else warn.push(`${where}: the map link for “${d.data.title}” isn't a Google Maps link, so it was left out.`); }
-  if (p.placeId) d.data.placeId = str(p.placeId, 200);
-  if (p.rest) d.data.rest = true;
-  if (hhmm(p.time)) d.data.time = hhmm(p.time);
-  return { ...d, pinned: !!d.data.lat || d.data.lat === 0, explicit: { time: hhmm(p.time), durationMin: p.durationMin != null && p.durationMin !== "" ? Math.min(900, Math.max(5, Math.round(num(p.durationMin)) || 60)) : undefined, cost: p.cost != null && p.cost !== "" ? num(p.cost) : undefined } };
-}
-
 async function importPlan(a, c) {
   const days = Array.isArray(a.days) ? a.days : [];
+  const bdays = Array.isArray(a.backupDays) ? a.backupDays : [];
   const ideas = Array.isArray(a.ideas) ? a.ideas : [];
-  if (!days.length && !ideas.length) throw new Error("Pass at least one day (or some ideas).");
+  if (!days.length && !ideas.length && !bdays.length) throw new Error("Pass at least one day (or some ideas or backup days).");
+  if (bdays.length > 5) throw new Error("At most 5 backup days per call.");
   if (days.length > MAX_DAYS) throw new Error(`At most ${MAX_DAYS} days per call. Send the rest in a second call.`);
   if (ideas.length > MAX_IDEAS) throw new Error(`At most ${MAX_IDEAS} ideas per call.`);
   for (const d of days) if ((Array.isArray(d.stops) ? d.stops.length : 0) > MAX_STOPS) throw new Error(`Day ${d.day} has ${d.stops.length} stops. At most ${MAX_STOPS} a day.`);
@@ -145,9 +116,9 @@ async function importPlan(a, c) {
 
   // Find the place already in the trip: explicit item, a rest block on the day, else same name / same spot.
   const match = (s, d, day) => {
-    if (s.item) return findItem(items, s.item, trip);
+    if (s.item) { const f = findItem(items, s.item, trip); refuseBackup(trip, items, f); return f; }
     if (s.rest) return items.find((x) => x.rest && x.dayId === day.id && (!s.title || sameTitle(x.title, s.title) || /rest/i.test(x.title))) || null;
-    return findDup(items, d.data);
+    return findDup(items.filter((x) => !isBackup(trip, items, x)), d.data); // a backup is never "the same place" as a stop of the plan
   };
 
   for (const dd of days) {
@@ -155,7 +126,7 @@ async function importPlan(a, c) {
     if (named.has(di)) throw new Error(`Day ${dd.day} appears twice.`);
     named.add(di);
     const day = trip.days[di], where = `Day ${di + 1}`;
-    const rep = { day: di + 1, added: [], moved: [], alreadyThere: [], updated: [] };
+    const rep = { day: di + 1, added: [], moved: [], alreadyThere: [], updated: [], backups: [] };
     const stops = Array.isArray(dd.stops) ? dd.stops : [];
     // Day details
     const edit = dayEdits[di];
@@ -216,6 +187,17 @@ async function importPlan(a, c) {
     for (const n of creates) n.order = list.indexOf(n.id);
     for (const n of creates) { b.create(`trips/${trip.id}/items/${n.id}`, (({ id, ...rest }) => rest)(n)); ops.push({ op: "deleteItem", id: n.id, force: true }); }
     setOrder(b, c, trip, items, day.id, list, ops);
+    // Backups (plan B) of this day's stops: kept off the timeline, linked with backupFor. A repeat finds them and adds nothing.
+    for (const f of fresh) {
+      const bl = Array.isArray(f.s.backups) ? f.s.backups.slice(0, 3) : [];
+      if (!bl.length || f.it.rest) { if (bl.length) warn.push(`${where}: a rest block can't have backups, so they were skipped.`); continue; }
+      for (const bp of bl) {
+        let r;
+        try { r = attachBackup(b, c, trip, items, f.it, bp, ops, warn, where + " backup"); } catch (e) { warn.push(`${where}: a backup for “${f.it.title}” was skipped (${e.message})`); continue; }
+        if (r.status === "skipped") warn.push(`${where}: ${r.msg}`);
+        else rep.backups.push(`${r.it.title} (for ${f.it.title})${r.status === "already" ? " already" : ""}`);
+      }
+    }
     // close the gaps left on days we took stops from
     for (const p of prepared) if (p.hit) { /* handled below */ }
     report.push(rep);
@@ -224,6 +206,16 @@ async function importPlan(a, c) {
   for (let i = 0; i < trip.days.length; i++) if (!named.has(i)) {
     const rest = dayItemsOf(items, trip.days[i].id);
     if (rest.some((x, k) => (x.order || 0) !== k)) setOrder(b, c, trip, items, trip.days[i].id, rest.map((x) => x.id), ops);
+  }
+
+  // Whole plan-B days
+  const cs = { ...c, fs: st.fs };
+  const bdReport = [];
+  for (const spec of bdays) {
+    try {
+      const r = await upsertBackupDay(b, cs, trip, items, spec, ops, warn);
+      bdReport.push({ title: r.bd.title || r.bd.base, ...(r.created ? { created: true } : {}), ...(r.added.length ? { added: r.added } : {}), ...(r.already.length ? { alreadyThere: r.already } : {}) });
+    } catch (e) { warn.push(`A backup day was skipped: ${e.message}`); }
   }
 
   // Ideas only (never put on a day)
@@ -275,13 +267,15 @@ async function importPlan(a, c) {
   else await st.fs.patch(`trips/${trip.id}`, stamp(c));
   await st.flush();
   const n = report.reduce((s, r) => s + r.added.length, 0) + ideaReport.added.length;
+  const nb = report.reduce((s, r) => s + r.backups.filter((x) => !/ already$/.test(x)).length, 0) + bdReport.filter((x) => x.created || x.added).length;
   const mv = report.reduce((s, r) => s + r.moved.length, 0);
-  const text = `imported a plan for ${[...named].map((i) => i + 1).sort((x, y) => x - y).map((i) => "day " + i).join(", ") || "Ideas"}: ${n} new place${n === 1 ? "" : "s"}${mv ? `, ${mv} moved` : ""}`;
+  const text = `imported a plan for ${[...named].map((i) => i + 1).sort((x, y) => x - y).map((i) => "day " + i).join(", ") || "Ideas"}: ${n} new place${n === 1 ? "" : "s"}${mv ? `, ${mv} moved` : ""}${nb ? `, ${nb} backup${nb === 1 ? "" : "s"}` : ""}`;
   const entry = await record(c, trip.id, text, ops);
   const warnings = [...new Set([...warnFor(trip, items, [...named]), ...warn])];
   return {
     trip: trip.name, changed: true,
     days: report.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => !(Array.isArray(v) && !v.length)))),
+    ...(bdReport.length ? { backupDays: bdReport } : {}),
     ...(ideas.length ? { ideas: Object.fromEntries(Object.entries(ideaReport).filter(([, v]) => v.length)) } : {}),
     ...(kitIds.length ? { kitTodos: kitIds.length } : {}),
     ...(unpinned.length ? { unpinned: { note: "Kept in the plan but without a map pin. Give lat/lng to pin them.", stops: unpinned } } : {}),
@@ -290,25 +284,28 @@ async function importPlan(a, c) {
   };
 }
 
+const BACKUP_PROPS = { ...IDEA_PROPS, item: { type: "string", description: "Optional: a place already in Ideas (id or exact title) to use as the backup." }, why: { type: "string", description: "Why / when to use it, e.g. \"if it rains\"." } };
+const DAY_STOP_PROPS = { ...STOP_PROPS, backups: { type: "array", maxItems: 3, items: { type: "object", properties: BACKUP_PROPS }, description: "Plan B places for this stop (closed, full, rained out). They are NOT put on the day. A backup lunch spot goes here too." } };
 const importTool = {
   name: "import_plan",
-  description: "Put a whole checked itinerary, or part of one, into the trip in ONE call. Research and check the places first (Google Maps / Search: opening hours, vegetarian, vegan or egg options, exact pin, how to get there), then call this once. Each day lists its stops in order with lat/lng, a Google Maps link, time, duration, cost, notes and how to get there from the previous stop (travel.mode). Places already in the trip (same name or same spot) are moved or updated, never copied, so sending the same plan again changes nothing. Fills only the days named; replace true sends that day's old stops back to Ideas (nothing is deleted). `ideas` are saved to Ideas only. Applies at once as one change with one Undo. Stops without lat/lng are kept and listed as unpinned. Answers with what was added or moved per day and `warnings` (vegetarian options, rest block, too many sights): tell the user every one. Limits: 14 days, 12 stops a day, 40 ideas.",
+  description: "Put a whole checked itinerary, or part of one, into the trip in ONE call. Research and check the places first (Google Maps / Search: opening hours, vegetarian, vegan or egg options, exact pin, how to get there), then call this once. Each day lists its stops in order with lat/lng, a Google Maps link, time, duration, cost, notes and how to get there from the previous stop (travel.mode). Places already in the trip (same name or same spot) are moved or updated, never copied, so sending the same plan again changes nothing. Each stop may carry `backups` (a plan B kept off the day), and `backupDays` adds whole plan-B days; both are deduped on a repeat. Fills only the days named; replace true sends that day's old stops back to Ideas (nothing is deleted). `ideas` are saved to Ideas only. Applies at once as one change with one Undo. Stops without lat/lng are kept and listed as unpinned. Answers with what was added or moved per day and `warnings` (vegetarian options, rest block, too many sights): tell the user every one. Limits: 14 days, 12 stops a day, 40 ideas.",
   inputSchema: { type: "object", properties: { trip: TRIP,
     days: { type: "array", maxItems: MAX_DAYS, items: { type: "object", properties: {
       day: { type: "integer", description: "Day number from 1." }, title: { type: "string" }, base: { type: "string", description: "Where they sleep / base town for the day." },
       startTime: { type: "string", description: "HH:MM the day starts." }, notes: { type: "string" }, replace: { type: "boolean", description: "Send this day's old stops back to Ideas first. Default false." },
-      stops: { type: "array", maxItems: MAX_STOPS, items: { type: "object", properties: STOP_PROPS } } }, required: ["day"] } },
+      stops: { type: "array", maxItems: MAX_STOPS, items: { type: "object", properties: DAY_STOP_PROPS } } }, required: ["day"] } },
+    backupDays: { type: "array", maxItems: 5, items: { type: "object", properties: BACKUP_DAY_PROPS }, description: "Whole plan-B days (rain, closures), kept apart from the dated days; forDay says which day each is for. Same title = same backup day, so a repeat adds nothing." },
     ideas: { type: "array", maxItems: MAX_IDEAS, items: { type: "object", properties: STOP_PROPS, required: ["title"] }, description: "Places for the Ideas list only." },
   } },
   run: importPlan,
 };
 
 /* ------------------------------------------------------------ apply_changes */
-const ALLOWED = () => Object.fromEntries([...CONTROL, setTravel].filter((t) => !t.annotations?.readOnlyHint).map((t) => [t.name, t]));
+const ALLOWED = () => Object.fromEntries([...CONTROL, ...BACKUPS, setTravel].filter((t) => !t.annotations?.readOnlyHint).map((t) => [t.name, t]));
 
 const applyChanges = {
   name: "apply_changes",
-  description: `Run up to ${MAX_OPS} edits in one call, in order, as ONE change with ONE Undo. Each operation names a write tool (plan_day, move_item, update_item, remove_item, update_day, add_day, remove_day, update_trip, add_booking, update_booking, remove_booking, add_extra, remove_extra, add_todo, set_todo, remove_todo, set_trip_note, set_travel) and its arguments (leave out "trip"). Later operations see the effect of earlier ones (add_day, then plan_day on the new day). If any operation fails, NOTHING is applied and the error says which one. Answers with the combined warnings.`,
+  description: `Run up to ${MAX_OPS} edits in one call, in order, as ONE change with ONE Undo. Each operation names a write tool (plan_day, move_item, update_item, remove_item, update_day, add_day, remove_day, update_trip, add_booking, update_booking, remove_booking, add_extra, remove_extra, add_todo, set_todo, remove_todo, set_trip_note, set_travel, add_backup, swap_backup, remove_backup, add_backup_day, swap_day, remove_backup_day) and its arguments (leave out "trip"). Later operations see the effect of earlier ones (add_day, then plan_day on the new day). If any operation fails, NOTHING is applied and the error says which one. Answers with the combined warnings.`,
   inputSchema: { type: "object", properties: { trip: TRIP, operations: { type: "array", minItems: 1, maxItems: MAX_OPS, items: { type: "object", properties: { tool: { type: "string" }, arguments: { type: "object" } }, required: ["tool"] } } }, required: ["operations"] },
   async run(a, c) {
     const opsIn = Array.isArray(a.operations) ? a.operations : [];

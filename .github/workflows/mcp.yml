@@ -30,6 +30,10 @@ jobs:
       - run: node tests/mcp-import.mjs
         env:
           FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
+      # Backups: stops and days, never mistaken for Ideas, swaps with one Undo, import_plan with backups.
+      - run: node tests/mcp-backups.mjs
+        env:
+          FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
 
   deploy:
     needs: test
