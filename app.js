@@ -28,6 +28,7 @@ import * as docsMod from "./docs.js";
 import * as localMod from "./local.js";
 import * as budgetMod from "./budget.js";
 import * as offlineMod from "./offline.js";
+import * as shortcutsMod from "./shortcuts.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
 
@@ -283,6 +284,7 @@ function openTrip(id, opts = {}) {
       }
       S.trip = { days: [], members: [], memberNames: {}, ...t };
       render();
+      if (shortcutsMod.takePendingAdd()) { S.addOpen = true; render(); ideasMod.onAddOpen(ctx); } // "Add idea" shortcut
       emit("trip", S.trip);
       ensureDestination();
     }, (e) => {
@@ -2177,6 +2179,7 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, con
 (async function boot() {
   takeSharedLink();
   takeJoin();
+  shortcutsMod.takeGo();
   try {
     S.store = await createStore();
   } catch (e) {
@@ -2210,8 +2213,14 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, con
         first = false;
         const link = parseTripLink(location.hash), linked = link.trip;
         // A fresh start (the app was closed) opens on Your trips; a reload or a trip link reopens the trip.
-        const want = linked || sessionGet("trip");
-        if (want && trips.some((t) => t.id === want)) openTrip(want, linked ? { link } : {});
+        // An icon shortcut (?go=) picks its own trip and tab; a trip link wins over it.
+        const go = shortcutsMod.peekGo();
+        shortcutsMod.clearGo();
+        const sc = !linked && go ? shortcutsMod.resolve(go, trips, nowDate(), { session: sessionGet("trip"), last: localGet("trip"), opened: shortcutsMod.readOpened() }) : null;
+        if (sc?.home) { sessionSet("trip", ""); if (sc.note) toast(sc.note); }
+        const want = linked || sc?.trip || (sc?.home ? "" : sessionGet("trip"));
+        if (sc?.add) shortcutsMod.setPendingAdd(true);
+        if (want && trips.some((t) => t.id === want)) openTrip(want, linked ? { link } : sc?.tab ? { link: { trip: want, tab: sc.tab, day: 0 } } : {});
         else if (linked) notInvited(linked, u.email);
       }
       if (!S.tripId) render();
