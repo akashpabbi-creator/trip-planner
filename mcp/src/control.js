@@ -7,13 +7,13 @@ import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } fr
 
 const DAY = { type: ["integer", "string"], description: "Day number from 1, or 0 / \"ideas\" for the Ideas list." };
 const ITEM = { type: "string", description: "The place: its id (from get_day / search_items) or its exact or distinctive title." };
-const nrm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
-const hhmm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || "")) ? String(v).padStart(5, "0") : "");
+export const nrm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+export const hhmm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || "")) ? String(v).padStart(5, "0") : "");
 const SIGHTY = new Set(["sight", "nature", "activity"]);
 const MAX_STOPS = 12;
 
 /* ---------------------------------------------------------------- lookups */
-function dayIndex(trip, v, allowIdeas = false) {
+export function dayIndex(trip, v, allowIdeas = false) {
   if (v === 0 || v === "0" || String(v).toLowerCase() === "ideas") {
     if (allowIdeas) return -1;
     throw new Error("Pick a day of the trip (1 to " + trip.days.length + ").");
@@ -22,7 +22,7 @@ function dayIndex(trip, v, allowIdeas = false) {
   if (!Number.isInteger(n) || n < 1 || n > trip.days.length) throw new Error(`Day must be 1 to ${trip.days.length}${allowIdeas ? ", or \"ideas\"" : ""}.`);
   return n - 1;
 }
-function findItem(items, ref, trip) {
+export function findItem(items, ref, trip) {
   const q = nrm(ref);
   if (!q) throw new Error("Which place? Pass its id or title.");
   const byId = items.find((i) => i.id === String(ref));
@@ -35,7 +35,7 @@ function findItem(items, ref, trip) {
   if (!hits.length) throw new Error(`No place matches "${ref}". Use search_items to find it.`);
   throw new Error(`"${ref}" matches several places, use an id: ` + hits.slice(0, 8).map((i) => `${i.title} (${where(i)}, id ${i.id})`).join("; "));
 }
-const dayItemsOf = (items, dayId) => items.filter((i) => i.dayId === dayId).sort((a, b) => (a.order || 0) - (b.order || 0));
+export const dayItemsOf = (items, dayId) => items.filter((i) => i.dayId === dayId).sort((a, b) => (a.order || 0) - (b.order || 0));
 
 /* ---------------------------------------------------------------- warnings */
 // The couple's rules, checked on the server so the assistant can't miss them: vegetarian options, a rest block, pace.
@@ -62,11 +62,11 @@ export function tripWarnings(trip, items) {
   }
   return out;
 }
-const warnFor = (trip, items, idxs) => [...new Set(idxs)].filter((i) => i >= 0).flatMap((i) => dayWarnings(trip, items, i));
+export const warnFor = (trip, items, idxs) => [...new Set(idxs)].filter((i) => i >= 0).flatMap((i) => dayWarnings(trip, items, i));
 
 /* ---------------------------------------------------------------- write helpers */
 // Puts `ids` on a day (dayId null = Ideas) in that order, patching only what changed. Keeps `items` current.
-function setOrder(b, c, trip, items, dayId, ids, ops) {
+export function setOrder(b, c, trip, items, dayId, ids, ops) {
   ids.forEach((id, k) => {
     const it = items.find((x) => x.id === id);
     const order = dayId ? k : 0;
@@ -78,7 +78,7 @@ function setOrder(b, c, trip, items, dayId, ids, ops) {
     Object.assign(it, after);
   });
 }
-function patchItem(b, c, trip, it, changes, ops) {
+export function patchItem(b, c, trip, it, changes, ops) {
   const before = {}, after = {};
   for (const [k, v] of Object.entries(changes)) {
     if (JSON.stringify(it[k] ?? null) === JSON.stringify(v ?? null)) continue;
@@ -90,8 +90,10 @@ function patchItem(b, c, trip, it, changes, ops) {
   Object.assign(it, after);
   return true;
 }
-async function finish(b, c, trip, text, ops, extra = {}) {
+// In apply_changes the call is staged (see import.js): steps only collect their undo steps and text, and one entry is written at the end.
+export async function finish(b, c, trip, text, ops, extra = {}) {
   await b.commit();
+  if (c.collect) { c.collect.ops.push(...ops); c.collect.texts.push(text); return { trip: trip.name, ...extra }; }
   const entry = await record(c, trip.id, text, ops);
   await c.fs.patch(`trips/${trip.id}`, stamp(c));
   return { trip: trip.name, ...extra, undoWith: { tool: "undo_change", entry } };
@@ -100,7 +102,7 @@ const load = async (a, c) => {
   const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
   return { trip, items: await c.fs.items(trip.id) };
 };
-const dayTag = (trip, i) => (i < 0 ? "Ideas" : `day ${i + 1}${trip.days[i].title ? ` (${trip.days[i].title})` : ""}`);
+export const dayTag = (trip, i) => (i < 0 ? "Ideas" : `day ${i + 1}${trip.days[i].title ? ` (${trip.days[i].title})` : ""}`);
 const withWarn = (r, w) => (w.length ? { ...r, warnings: w } : r);
 
 // Trip-level list helper (bookings, extras, checklist, tripNotes): fn mutates a copy and returns what to log and undo.

@@ -68,7 +68,7 @@ export function firestoreClient(env, idToken) {
           writes.push({ update: { name: docName(path), fields: encodeFields(data) }, updateMask: { fieldPaths: keys }, currentDocument: { exists: true } });
         },
         remove(path) { writes.push({ delete: docName(path) }); },
-        async commit() { for (let i = 0; i < writes.length; i += 200) await call("POST", ":commit", { writes: writes.slice(i, i + 200) }); },
+        async commit() { for (let i = 0; i < writes.length; i += 500) await call("POST", ":commit", { writes: writes.slice(i, i + 500) }); },
       };
     },
     async get(path) {
