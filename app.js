@@ -172,9 +172,10 @@ function schedule(dayId) {
     const travel = idx > 0 || it.travel?.fromPrevDay ? Number(it.travel?.minutes) || 0 : 0;
     const fixed = toMin(it.time);
     const start = fixed ?? clock + travel;
+    const clash = fixed != null && idx > 0 && fixed < clock + travel; // a booked time that begins before the stop ahead of it is over
     const end = start + (Number(it.durationMin) || 60);
     clock = end;
-    return { it, start, end, auto: fixed == null };
+    return { it, start, end, auto: fixed == null, clash };
   });
 }
 function costs() {
@@ -657,6 +658,13 @@ function viewAddLink() {
   </div>${typeof S.busy === "string" ? `<p class="muted small busy-line">${esc(S.busy)}</p>` : ""}`;
 }
 
+// Booked when a booking is linked to the stop (booking.itemId); To book, with its deadline, when the stop carries item.toBook.
+function stopTags(it) {
+  if ((S.trip.bookings || []).some((b) => b.itemId === it.id) || (it.docs || []).length) return `<span class="tag booked">Booked</span>`;
+  if (it.toBook) return `<span class="tag tobook">To book${it.toBook.deadline ? " by " + esc(fmtShort(it.toBook.deadline)) : ""}</span>`;
+  return "";
+}
+const fmtShort = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
 // One-tap Google Maps directions to a stop: its coordinates when known, else its place name near the destination.
 function directionsUrl(it) {
   const dest = Number.isFinite(it.lat) && Number.isFinite(it.lng) ? `${it.lat},${it.lng}` : decodeURIComponent(mapsQ(it.location || it.title || ""));
@@ -687,6 +695,7 @@ function card(it, opts = {}) {
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
           ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
+          ${stopTags(it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}
         </div>
       </div>
       <span class="sr-go" aria-hidden="true">${ic("arrow-right")}</span>
@@ -776,7 +785,7 @@ function viewPlan() {
         <header class="day-head">
           <div class="dh-row">
             <div class="date-tile"><small>${date ? date.toLocaleDateString(undefined, { month: "short" }) : "Day"}</small><b>${date ? date.getDate() : i + 1}</b></div>
-            <div class="dh-t">
+            <div class="dh-t" data-action="editDay" data-id="${d.id}" role="button" tabindex="0" title="Edit this day's city and title">
               <div class="day-n">Day ${i + 1}${heading ? ` · ${esc(heading)}` : ""}${i === todayI ? ` <span class="tag today-tag">Today</span>` : ""}</div>
               <div class="day-sub">${sub}${dayWeather(i)}</div>
             </div>
@@ -784,15 +793,25 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
-        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true })}</div>`).join("")}</div>` : `<div class="empty small day-empty"><p>Nothing planned yet. Add something from Ideas, or let the app suggest a plan.</p>${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`}
-        <div class="day-foot"><button class="link" data-action="pickForDay" data-id="${d.id}">+ Add from ideas</button><button class="link" data-action="newItem" data-day="${d.id}">+ New stop</button><button class="link" data-action="addOpen">+ Link or place</button>${slot("dayFoot", d, i)}</div>
+        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash })}</div>`).join("")}</div>` : `${emptyDayHtml(d, canFill, fillBtns)}`}
+        ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
+        <div class="day-add"><button class="btn-s" data-action="addStop" data-id="${d.id}">${ic("plus")} Add a stop</button></div>
+        <div class="day-foot">${slot("dayFoot", d, i)}</div>
       </section>`;
     })())).join("")}
     </div>
-    <div class="day-controls">
-      <button data-action="addDay">+ Add a day</button>
-      ${t.days.length ? `<button data-action="removeLastDay">− Remove last day</button>` : ""}
-    </div>`;
+    ${t.days.length ? "" : `<div class="empty"><p>No days yet.</p><button class="btn-s primary" data-action="addDay">${ic("plus")} Add a day</button></div>`}`;
+}
+// An empty day: what to do next. Assistants (Akash only) are opened in their own app; the connector does the writing.
+function emptyDayHtml(d, canFill, fillBtns) {
+  const waiting = ideas();
+  const fresh = ideasMod.newOnes({ S }, waiting).length;
+  const allEmpty = S.trip.days.every((x) => !dayItems(x.id).length);
+  return `<div class="empty small day-empty"><p><b>Nothing planned yet</b></p>
+    ${S.aiUser && allEmpty ? `<div class="empty-links"><a class="btn-s" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini</a><a class="btn-s" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
+    <div class="empty-links"><button class="btn-s" data-action="addStop" data-id="${d.id}">Add a stop myself</button></div>
+    ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
+    ${canFill ? `<div class="fill-btns">${fillBtns}</div>` : ""}</div>`;
 }
 
 // Ideas (ideas.js): quiet cards, Book ahead with real dates, New marks, and Top picks (moved here from Discover).
@@ -1888,9 +1907,10 @@ function editDay(id) {
     </div>
     <label>Notes<textarea name="notes" rows="2">${esc(d.notes || "")}</textarea></label>
     <div class="row">
-      <button type="button" data-insert>Insert a day after</button>
+      <button type="button" data-insert-before>Add a day before</button>
+      <button type="button" data-insert>Add a day after</button>
       <button type="button" data-clear ${dayItems(id).length ? "" : "disabled"}><svg class=i aria-hidden=true><use href=icons.svg#broom /></svg> Clear this day</button>
-      <button type="button" class="danger" data-remove>Remove this day</button>
+      <button type="button" class="danger" data-remove>Remove this day${dayItems(id).length ? ` (${dayItems(id).length} stop${dayItems(id).length === 1 ? "" : "s"} go back to Ideas)` : ""}</button>
     </div>`,
     async (f) => {
       await S.store.txTrip(S.tripId, (cur) => ({
@@ -1899,22 +1919,13 @@ function editDay(id) {
       }));
       await log(`updated Day ${i + 1}${f.title ? " (" + f.title.trim() + ")" : ""}`);
     });
-  $form.querySelector("[data-insert]").onclick = async () => {
-    $modal.close();
-    await S.store.txTrip(S.tripId, (cur) => {
-      const days = [...cur.days];
-      days.splice(days.findIndex((x) => x.id === id) + 1, 0, { id: uid(), title: "", base: "", notes: "" });
-      return { days, ...stampMe() };
-    });
-    await log(`inserted a new day after Day ${i + 1} (now ${S.trip.days.length + 1} days)`);
-  };
+  $form.querySelector("[data-insert-before]").onclick = async () => { $modal.close(); await addDayAt(i); };
+  $form.querySelector("[data-insert]").onclick = async () => { $modal.close(); await addDayAt(i + 1); };
   $form.querySelector("[data-clear]").onclick = async () => {
     $modal.close();
     await clearDay(id, i);
   };
   $form.querySelector("[data-remove]").onclick = async () => {
-    const n = dayItems(id).length;
-    if (n && !confirm(`Day ${i + 1} has ${n} stop(s). They'll go back to Ideas. Remove the day?`)) return;
     $modal.close();
     await removeDay(id, i);
   };
@@ -1931,11 +1942,87 @@ async function clearDay(id, i) {
   await log(`cleared Day ${i + 1}${back.length ? ` (${back.length} back to ideas)` : ""}`);
   toast(`Day ${i + 1} is empty. Fill it from Ideas or the Plan buttons.`);
 }
+// Add an empty day at position `at` (0 = before Day 1). Dates follow the position, so later days move one date later.
+async function addDayAt(at) {
+  const id = uid();
+  await S.store.txTrip(S.tripId, (cur) => {
+    const days = [...cur.days];
+    days.splice(Math.max(0, Math.min(at, days.length)), 0, { id, title: "", base: "", notes: "" });
+    return { days, ...stampMe() };
+  });
+  await log(`added a day at position ${at + 1} (now ${S.trip.days.length} days)`);
+  S.stripDay = Math.max(0, Math.min(at, S.trip.days.length - 1));
+  render();
+}
+// Remove a day: its stops (not rest blocks) go back to Ideas. Undo brings back the day, in its place, with the stops on it.
 async function removeDay(id, i) {
-  const back = dayItems(id).filter((it) => !it.rest);
+  const day = JSON.parse(JSON.stringify(S.trip.days[i]));
+  const list = dayItems(id);
+  const back = list.filter((it) => !it.rest);
+  const rest = list.filter((it) => it.rest).map((it) => JSON.parse(JSON.stringify(it)));
+  const before = back.map((it) => [it.id, { dayId: id, order: it.order, time: it.time || "" }]);
   await releaseDays([id]);
   await S.store.txTrip(S.tripId, (cur) => ({ days: cur.days.filter((x) => x.id !== id), ...stampMe() }));
-  await log(`removed Day ${i + 1}${back.length ? ` (${back.length} stop(s) moved back to ideas)` : ""}, now ${S.trip.days.length - 1} days`);
+  const what = `removed Day ${i + 1}${back.length ? ` (${back.length} stop(s) moved back to ideas)` : ""}, now ${S.trip.days.length} days`;
+  await log(what);
+  S.stripDay = Math.max(0, Math.min(i, S.trip.days.length - 1));
+  render();
+  stopsMod.undoBar(`Day ${i + 1} removed${back.length ? `. ${back.length} stop${back.length === 1 ? "" : "s"} back in Ideas` : ""}`, async () => {
+    await S.store.txTrip(S.tripId, (cur) => (cur.days.some((x) => x.id === day.id) ? null : { days: (() => { const d = [...cur.days]; d.splice(Math.min(i, d.length), 0, day); return d; })(), ...stampMe() }));
+    await stopsMod.restoreOrder(before, `removed Day ${i + 1}`)();
+    for (const doc of rest) await stopsMod.restoreDeleted(doc)();
+    await log(`undid: removed Day ${i + 1}`);
+  });
+}
+// Drag a whole day to a new position in All days. Its stops go with it (they belong to the day), dates follow positions. Undo puts the order back.
+async function moveDay(from, to) {
+  const ids = S.trip.days.map((d) => d.id);
+  if (from === to || !ids[from]) return;
+  await S.store.txTrip(S.tripId, (cur) => {
+    const days = [...cur.days];
+    const k = days.findIndex((d) => d.id === ids[from]);
+    if (k < 0) return null;
+    const [m] = days.splice(k, 1);
+    days.splice(Math.min(to, days.length), 0, m);
+    return { days, ...stampMe() };
+  });
+  await log(`moved Day ${from + 1} to position ${to + 1}`);
+  render();
+  stopsMod.undoBar(`Moved Day ${from + 1} to position ${to + 1}`, async () => {
+    await S.store.txTrip(S.tripId, (cur) => {
+      const days = [...cur.days];
+      const k = days.findIndex((d) => d.id === ids[from]);
+      if (k < 0) return null;
+      const [m] = days.splice(k, 1);
+      days.splice(from, 0, m);
+      return { days, ...stampMe() };
+    });
+    await log(`undid: moved Day ${from + 1}`);
+  });
+}
+// Drop a stop onto another day's chip in the strip: it goes to the end of that day; fixed times stay and may now clash.
+async function moveStopToDay(id, dayIdx) {
+  const it = S.items.find((x) => x.id === id), nd = S.trip.days[dayIdx];
+  if (!it || !nd || it.dayId === nd.id) return;
+  const before = [[id, { dayId: it.dayId, order: it.order }]];
+  await S.store.updateItem(S.tripId, id, { dayId: nd.id, order: nextOrder(nd.id), userEdited: true, ...stampMe() });
+  const what = `moved “${it.title}” to ${dayLabel(nd.id)}`;
+  await log(what);
+  await touchTrip();
+  render();
+  stopsMod.undoBar(`Moved “${it.title}” to Day ${dayIdx + 1}`, stopsMod.restoreOrder(before, what));
+}
+// One "Add a stop" button per day: pick from Ideas, type a new one, or paste a link or place.
+function addStopSheet(dayId) {
+  const n = ideas().length;
+  openModal(`<h3>Add a stop to ${dayLabel(dayId)}</h3>
+    <div class="grid2 add-stop-opts">
+      <button type="button" data-from-ideas data-action="pickForDay" data-id="${dayId}" ${n ? "" : "disabled"}>From Ideas${n ? ` (${n})` : ""}</button>
+      <button type="button" data-new data-action="newItem" data-day="${dayId}">Type a new stop</button>
+      <button type="button" data-link>Paste a link or place</button>
+    </div>`, () => {});
+  $form.querySelector("button[value=ok]")?.remove();
+  $form.querySelector("[data-link]").onclick = () => { $modal.close(); S.addOpen = true; render(); ideasMod.onAddOpen(ctx); };
 }
 function pickDay(itemId) {
   const it = S.items.find((i) => i.id === itemId);
@@ -2442,15 +2529,8 @@ document.addEventListener("click", async (e) => {
       case "pickForDay": return pickForDay(id);
       case "up": return move(id, -1);
       case "down": return move(id, 1);
-      case "addDay":
-        await S.store.txTrip(S.tripId, (cur) => ({ days: [...cur.days, { id: uid(), title: "", base: "", notes: "" }], ...stampMe() }));
-        return log(`added a day (now ${S.trip.days.length + 1} days)`);
-      case "removeLastDay": {
-        const last = S.trip.days[S.trip.days.length - 1];
-        const n = dayItems(last.id).length;
-        if (n && !confirm(`The last day has ${n} stop(s). They'll go back to Ideas. Remove it?`)) return;
-        return removeDay(last.id, S.trip.days.length - 1);
-      }
+      case "addDay": return addDayAt(S.trip.days.length);
+      case "addStop": return addStopSheet(b.dataset.id);
       case "addExtra": {
         const label = document.getElementById("extraLabel").value.trim();
         const cost = +document.getElementById("extraCost").value || 0;
@@ -2579,7 +2659,7 @@ const ctx = {
   untouched, waitFor, planSnapshot, planInputs, finishDraft, profileOf, profileText, aiToItem, card, runAnalyse,
   CATEGORIES, MODES, CURRENCIES,
   openTrip, invite, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,
-  today, directionsUrl,
+  today, directionsUrl, moveDay, moveStopToDay,
   // Gemini and Claude belong to AI users only; their key and Claude link live in the private doc, never on the trip.
   aiKey: () => (S.aiUser ? S.priv?.ai?.key || "" : ""),
   bridgeToken: () => (S.aiUser ? S.priv?.bridges?.[S.tripId]?.token || "" : ""),

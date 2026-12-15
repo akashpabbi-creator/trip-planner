@@ -168,8 +168,13 @@ function startDrag(p) {
   document.body.classList.add("stop-dragging");
   navigator.vibrate?.(12);
 }
-function moveDrag(y) {
+function moveDrag(y, x) {
   const d = drag;
+  // Over a day chip in the strip? Let go there to move the stop to that day.
+  const chip = x != null ? document.elementsFromPoint(x, y).map((el) => el.closest?.(".dchip[data-i]")).find(Boolean) || null : null; // the dragged row is under the finger, so look through the stack
+  document.querySelectorAll(".dchip.drop").forEach((c) => c !== chip && c.classList.remove("drop"));
+  d.overDay = chip ? +chip.dataset.i : null;
+  chip?.classList.add("drop");
   const dy = y - d.y0;
   d.stop.style.transform = `translateY(${dy}px)`;
   const mid = d.rects[d.idx].top + d.rects[d.idx].height / 2 + dy;
@@ -189,6 +194,12 @@ function endDrag(commit) {
   d.stops.forEach((s) => { s.style.transform = ""; s.classList.remove("dragging", "drag-shift"); });
   document.body.classList.remove("stop-dragging");
   lastClick = Date.now();
+  document.querySelectorAll(".dchip.drop").forEach((c) => c.classList.remove("drop"));
+  const over = d.overDay;
+  if (commit && over != null && C.S.trip.days[over]?.id !== d.stop.closest(".day").dataset.day) {
+    C.moveStopToDay(d.stop.querySelector(".stop-row")?.dataset.id, over).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
+    return;
+  }
   if (commit && d.to !== d.idx) reorder(d.stop.closest(".day").dataset.day, d.idx, d.to).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
 }
 // Move the stop at position `from` to position `to`; the day's existing order numbers are handed out again in the new sequence.
@@ -273,7 +284,7 @@ export function init(ctx) {
     pend = p;
   });
   document.addEventListener("pointermove", (e) => {
-    if (drag) { e.preventDefault(); moveDrag(e.clientY); return; }
+    if (drag) { e.preventDefault(); moveDrag(e.clientY, e.clientX); return; }
     if (pend && (Math.abs(e.clientY - pend.y0) > 9 || Math.abs(e.clientX - pend.x0) > 9)) clear(); // it is a scroll or a swipe, not a hold
   }, { passive: false });
   document.addEventListener("pointerup", () => { clear(); endDrag(true); });

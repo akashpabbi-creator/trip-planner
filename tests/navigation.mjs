@@ -30,6 +30,7 @@ await p.fill("#demoName", "Akash");
 await p.click("[data-action=signin]");
 
 const home = () => p.$(".trip-card, [data-action=newTrip]").then(async () => (await p.$(".tab-body")) === null);
+const openAdd = async () => { await p.click("[data-action=addStop]"); await p.click("#modalForm [data-link]"); await p.waitForTimeout(150); };
 const inTrip = async () => !!(await p.$(".tab-body"));
 // The app registers a history entry for a sheet or dialog from a 0ms timer (syncLayers in app.js). A Back sent before that timer
 // ran pops the trip entry instead of the sheet, which a person can never do but a script can (on CI it happened in most runs).
@@ -53,7 +54,7 @@ try {
 
   // Back from a dialog closes only the dialog.
   console.log("  dbg before add:", await p.evaluate(() => JSON.stringify({ tab: window.__tripCtx.S.tab, hash: location.hash, wrap: !!document.querySelector(".add-wrap"), vw: innerWidth, txt: document.querySelector("#app").innerText.slice(0, 80) })));
-  await p.click("[data-action=addOpen]");
+  await openAdd();
   await p.waitForSelector(".add-wrap.open", { timeout: 5000 }).catch(async () => console.log("  dbg after add:", await p.evaluate(() => JSON.stringify({ tab: window.__tripCtx.S.tab, hash: location.hash, addOpen: window.__tripCtx.S.addOpen, wrap: !!document.querySelector(".add-wrap"), txt: document.querySelector("#app").innerText.slice(0, 80) }))));
   ok(await p.$eval(".add-wrap", (e) => e.classList.contains("open")), "Add sheet opens");
   await back();
@@ -70,7 +71,8 @@ try {
   ok((await tab()) === "trip", "the back link returns to the Trip hub");
   await p.click(".tabs-bar [data-tab=plan]");
 
-  await p.click("section.day [data-action=newItem]");
+  await p.click("section.day [data-action=addStop]");
+  await p.click("#modalForm [data-new]");
   await p.waitForTimeout(300);
   const modalOpen = await p.$eval("#modal", (e) => e.open);
   if (modalOpen) {
@@ -80,7 +82,7 @@ try {
   if (await p.$eval("#modal", (e) => e.open)) await p.click("#modalForm [data-close]");
 
   // Cancel button leaves no stray history entry: one Back goes home.
-  await p.evaluate(() => document.querySelector("[data-action=addOpen]").click());
+  await openAdd();
   await p.evaluate(() => document.querySelector("[data-action=addClose]").click());
   await p.waitForTimeout(250);
   await back();
@@ -90,7 +92,7 @@ try {
   // Forward then home via the logo, with a sheet open.
   await p.click(".trip-card, [data-action=openTrip]");
   await p.waitForSelector(".tab-body");
-  await p.click("[data-action=addOpen]");
+  await openAdd();
   await p.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await p.waitForTimeout(300);
   ok(!(await inTrip()), "the logo goes to Your trips from inside a trip with a sheet open");

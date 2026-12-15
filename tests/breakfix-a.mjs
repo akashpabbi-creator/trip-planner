@@ -136,7 +136,10 @@ try {
   ok((await toastText(a)) === "Give it a name" && (await modalOpen(a)) && (await trip(a)).name === "Goa", "edit trip with a blank name is refused and nothing changes");
   await closeModal(a);
   await a.click(".add-plus").catch(() => {});
-  await a.evaluate(() => document.querySelector("[data-action=newItem]").click());
+  await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
+  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
+  await a.waitForSelector("#modalForm [data-new]");
+  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "   ");
   await a.click("#modalForm button[value=ok]");
@@ -191,12 +194,14 @@ try {
   await addStop(a, { title: "Late dinner", dayId: d2, order: 1, time: "20:00" });
   await addStop(a, { title: "Rest & recharge", dayId: d2, order: 2, time: "15:00", rest: true, sample: true, suggestedBy: "plan" });
   await a.waitForTimeout(200);
-  await a.click("[data-action=removeLastDay]");
+  await a.click("[data-action=planAll]:not(.on)").catch(() => {});
+  await a.click("#ovList .ov-item:last-child .ov-more");
+  await a.click("#modalForm [data-remove]");
   await a.waitForFunction(() => window.__tripCtx.S.trip.days.length === 2);
   await a.waitForTimeout(300);
   const after2 = await items(a);
   const ld = after2.find((i) => i.title === "Late dinner");
-  ok(ld && ld.dayId === null && ld.order === 0 && ld.time === "" && !after2.some((i) => i.rest), "Remove last day clears the time, sends the stop to Ideas and deletes the rest block");
+  ok(ld && ld.dayId === null && ld.order === 0 && ld.time === "" && !after2.some((i) => i.rest), "Removing the last day clears the time, sends the stop to Ideas and deletes the rest block");
 
   /* ---- 4. stale forms */
   console.log("4. stale edit forms keep the partner's changes");
@@ -246,7 +251,10 @@ try {
     S.store.addItem = async (...x) => { await new Promise((r) => setTimeout(r, 500)); return o(...x); };
   });
   const before5 = (await items(a)).length;
-  await a.evaluate(() => document.querySelector("[data-action=newItem]").click());
+  await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
+  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
+  await a.waitForSelector("#modalForm [data-new]");
+  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "Dolphin trip");
   await a.selectOption("#modalForm [name=dayId]", ""); // the day's "+ New stop" opens the form on that day; this test wants an idea
@@ -351,7 +359,10 @@ try {
   a.autoDialog = false;
   a.dialogs.length = 0;
   const n10 = (await items(a)).length;
-  await a.evaluate(() => document.querySelector("[data-action=newItem]").click());
+  await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
+  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
+  await a.waitForSelector("#modalForm [data-new]");
+  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "  baga   BEACH ");
   await a.click("#modalForm button[value=ok]");

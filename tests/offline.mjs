@@ -87,6 +87,7 @@ try {
 
   // (b) txTrip edit offline
   const nDays = await p.evaluate(() => window.__tripCtx.S.trip.days.length);
+  await p.click(".dchip.all:not(.on)").catch(() => {});
   await p.click("[data-action=addDay]");
   await p.waitForFunction((n) => window.__tripCtx.S.trip.days.length === n + 1, nDays, { timeout: 3000 });
   ok(true, "add day (txTrip) works offline and shows");

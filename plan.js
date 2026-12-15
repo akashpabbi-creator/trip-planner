@@ -39,28 +39,114 @@ export function stripHtml(h) {
   }).join("")}</nav>`;
 }
 
-// All days: one quiet row per day. Tap a row to open that day.
+// All days: one row per day (date, base city, summary, weather, drag handle). Tap a row to open that day; the three dots add or
+// remove a day; hold the handle and drag to move the whole day. Empty days are in the warning colour.
 export function overviewHtml(h) {
   const S = h.S, t = S.trip, ti = h.today();
-  return `<div class="ov-list">${t.days.map((d, i) => {
+  return `<div class="ov-list" id="ovList">${t.days.map((d, i) => {
     const sch = h.schedule(d.id);
     const dt = h.dayDate(i);
     const st = dayStatus(h, i);
     const cost = h.dayCost(d.id);
     const titles = sch.slice(0, 3).map((s) => h.esc(s.it.title || "Untitled")).join(" · ") + (sch.length > 3 ? ` · +${sch.length - 3}` : "");
     const head = d.title || d.base || "";
-    return `<button class="ov-row st-${st} ${i === ti ? "today" : ""}" data-action="dayJump" data-i="${i}" aria-label="Open Day ${i + 1}, ${STATUS_TXT[st]}">
+    return `<div class="ov-item" data-day="${d.id}" data-i="${i}">
+    <button class="ov-grip" type="button" aria-label="Move Day ${i + 1}: press and drag" title="Press and drag to move this day">${h.ic("grip")}</button>
+    <button class="ov-row st-${st} ${i === ti ? "today" : ""}" data-action="dayJump" data-i="${i}" aria-label="Open Day ${i + 1}, ${STATUS_TXT[st]}">
       <span class="date-tile"><small>${dt ? dt.toLocaleDateString(undefined, { month: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b></span>
       <span class="ov-t"><b>Day ${i + 1}${head ? ` · ${h.esc(head)}` : ""}${i === ti ? ` <span class="tag today-tag">Today</span>` : ""}</b>
-        <small>${sch.length ? `${sch.length} stop${sch.length === 1 ? "" : "s"}${cost ? " · " + h.money(cost) : ""}${h.dayWeather(i) ? " ·" + h.dayWeather(i) : ""}` : "Nothing planned yet"}</small>
+        <small class="${sch.length ? "" : "ov-empty"}">${sch.length ? `${sch.length} stop${sch.length === 1 ? "" : "s"}${cost ? " · " + h.money(cost) : ""}${h.dayWeather(i) ? " ·" + h.dayWeather(i) : ""}` : "Nothing planned yet"}</small>
         ${titles ? `<small class="ov-stops">${titles}</small>` : ""}</span>
-      <i class="sdot" aria-hidden="true"></i><span class="ov-go">${h.ic("arrow-right")}</span>
-    </button>`;
-  }).join("")}</div>`;
+    </button>
+    <button class="ov-more" type="button" data-action="editDay" data-id="${d.id}" aria-label="Day ${i + 1} options: add or remove a day" title="Add or remove a day">${h.ic("more")}</button>
+    </div>`;
+  }).join("")}</div>
+  <div class="ov-add"><button type="button" class="btn-s" data-action="addDay">${h.ic("plus")} Add a day</button></div>`;
+}
+
+// Google Maps directions for the whole day, in order: first stop is the start, last is the end, up to 9 in between (the URL limit).
+export function dayMapsUrl(h, dayId) {
+  const pts = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest).map((it) => {
+    if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) return `${it.lat},${it.lng}`;
+    const q = [it.location || it.title, h.S.trip.destination].filter(Boolean).join(", ");
+    return q;
+  }).filter(Boolean);
+  if (!pts.length) return "";
+  const q = new URLSearchParams({ api: "1", destination: pts[pts.length - 1] });
+  if (pts.length > 1) q.set("origin", pts[0]);
+  if (pts.length > 2) q.set("waypoints", pts.slice(1, -1).slice(0, 9).join("|"));
+  return "https://www.google.com/maps/dir/?" + q.toString();
+}
+
+const CSS = `
+.ov-item { display: flex; align-items: stretch; gap: 4px; position: relative; }
+.ov-item .ov-row { flex: 1; min-width: 0; }
+.ov-grip, .ov-more { flex: none; width: 36px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 12px; touch-action: none; }
+.ov-more { touch-action: auto; }
+.ov-grip { cursor: grab; }
+.ov-grip .i, .ov-more .i { width: 20px; height: 20px; }
+.ov-empty { color: var(--t-check, #c2410c) !important; font-weight: 600; }
+.ov-item.dragging { z-index: 30; }
+.ov-item.dragging .ov-row { box-shadow: 0 12px 32px rgba(0,0,0,.28); transform: scale(1.02); }
+.ov-item.drag-shift { transition: transform .15s; }
+.ov-add { display: flex; justify-content: center; margin: 4px 0 18px; }
+.ov-add .btn-s { border-style: dashed; min-height: 44px; padding: 0 18px; }
+.dchip.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.day-maps { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0 56px; font-weight: 600; font-size: 13.5px; min-height: 44px; }
+.day-add { margin: 12px 0 0 56px; }
+.day-add .btn-s { min-height: 44px; padding: 0 18px; }
+.day-empty .empty-links { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.day-empty .waiting-row { display: block; width: 100%; text-align: left; margin-top: 8px; }
+.tag.tobook { background: var(--tip-bg, #FFE2A8); color: var(--tip-ink, #3a2a00); }
+.tag.booked { background: var(--booked-bg, #cfeedb); color: var(--booked-ink, #0f3d1f); }
+.tag.clash { background: var(--warn-bg); color: var(--warn); }
+.tz-note { margin: 4px 0 0; }
+body.drop-day .dstrip { box-shadow: 0 0 0 2px var(--accent) inset; }
+`;
+
+// Hold the grip of an All days row, drag it up or down, let go: the whole day (and its stops) move to that place.
+function dragDays(ctx) {
+  const S = ctx.S;
+  let d = null;
+  document.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest?.(".ov-grip");
+    if (!g || e.button > 0 || !S.planAll) return;
+    const me = g.closest(".ov-item");
+    const rows = [...document.querySelectorAll("#ovList .ov-item")];
+    d = { me, rows, idx: rows.indexOf(me), to: rows.indexOf(me), y0: e.clientY, rects: rows.map((r) => r.getBoundingClientRect()), id: e.pointerId };
+    try { g.setPointerCapture(e.pointerId); } catch {}
+    me.classList.add("dragging");
+    rows.forEach((r) => r !== me && r.classList.add("drag-shift"));
+    navigator.vibrate?.(12);
+    e.preventDefault();
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    e.preventDefault();
+    const dy = e.clientY - d.y0;
+    d.me.style.transform = `translateY(${dy}px)`;
+    const mid = d.rects[d.idx].top + d.rects[d.idx].height / 2 + dy;
+    let to = d.idx;
+    d.rects.forEach((r, k) => { if (k < d.idx && mid < r.top + r.height / 2) to = Math.min(to, k); if (k > d.idx && mid > r.top + r.height / 2) to = Math.max(to, k); });
+    d.to = to;
+    const hh = d.rects[d.idx].height + 8;
+    d.rows.forEach((r, k) => { if (k !== d.idx) r.style.transform = d.to < d.idx && k >= d.to && k < d.idx ? `translateY(${hh}px)` : d.to > d.idx && k <= d.to && k > d.idx ? `translateY(${-hh}px)` : ""; });
+  }, { passive: false });
+  const end = (commit) => {
+    if (!d) return;
+    const x = d;
+    d = null;
+    x.rows.forEach((r) => { r.style.transform = ""; r.classList.remove("dragging", "drag-shift"); });
+    if (commit && x.to !== x.idx) ctx.moveDay(x.idx, x.to).catch((e) => { console.error(e); ctx.toast("Couldn't move that day."); });
+  };
+  document.addEventListener("pointerup", () => end(true));
+  document.addEventListener("pointercancel", () => end(false));
 }
 
 export function init(ctx) {
   const S = ctx.S;
+  document.head.append(Object.assign(document.createElement("style"), { id: "css-plan", textContent: CSS }));
+  dragDays(ctx);
   ctx.action("planAll", () => {
     S.planAll = !S.planAll;
     ctx.render();
