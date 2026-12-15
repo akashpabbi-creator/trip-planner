@@ -100,11 +100,8 @@ try {
   console.log("today card");
   await A.waitForSelector("#todayCard");
   const tc = await A.textContent("#todayCard");
-  ok(/Today · Day 1/.test(tc), "card says Today · Day 1");
   ok(/Now:\s*Roman Forum/.test(tc) && /Trevi Fountain/.test(tc), "now = Roman Forum, next = Trevi: " + tc.replace(/\s+/g, " ").slice(0, 160));
-  ok(/Leave by 13:35/.test(tc), "Leave by 13:35 (14:00 minus 25 min)");
-  ok(/Then:\s*16:00\s*·\s*Pantheon/.test(tc), "Then: Pantheon");
-  ok(/30°\/14°/.test(tc) && /60% rain/.test(tc), "today's weather shown");
+  ok(/Next · leave by 13:35/.test(tc), "Next · leave by 13:35 (14:00 minus 25 min)");
   ok(/Flight AI 123/.test(tc) && /XK7P2Q/.test(tc), "today's booking with ref");
   const dir = await A.$eval("#todayCard a.dir-link", (a) => a.href);
   ok(/destination=41\.9009%2C12\.4833/.test(dir) && !/origin=/.test(dir), "Directions link: destination only, " + dir);

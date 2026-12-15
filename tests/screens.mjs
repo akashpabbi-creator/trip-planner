@@ -67,6 +67,20 @@ for (const [vname, viewport, mobile] of VIEWS) {
     const tabs = ["plan", "map", "ideas", "trip", "settings", "discover", "kit", "budget", "itinerary", "changes"];
     for (const id of tabs) { await tab(id); await snap("tab-" + id); if (mobile) overflow.push(...(await p.evaluate((id) => (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? [`${id}: ${document.documentElement.scrollWidth} > ${document.documentElement.clientWidth}`] : []), id))); }
     await tab("plan");
+    // Today: reopen with the clock set to the first trip day, 10:00
+    await p.goto(`http://127.0.0.1:${PORT}/?today=2026-12-30&now=10:00`);
+    if (await p.$("#demoName")) { await p.fill("#demoName", "Akash"); await p.click("[data-action=signin]"); }
+    await p.waitForSelector(".trip-card, .tab-body");
+    if (await p.$(".trip-card")) await p.click(".trip-card");
+    await p.waitForSelector("#todayCard");
+    await snap("today");
+    if (mobile) overflow.push(...(await p.evaluate(() => (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? [`today: ${document.documentElement.scrollWidth}`] : []))));
+    await p.goto(`http://127.0.0.1:${PORT}/`);
+    if (await p.$("#demoName")) { await p.fill("#demoName", "Akash"); await p.click("[data-action=signin]"); }
+    await p.waitForSelector(".trip-card, .tab-body");
+    if (await p.$(".trip-card")) await p.click(".trip-card");
+    await p.waitForSelector(".tab-body");
+    await tab("plan");
     // the Ask screen
     await tab("trip");
     await p.click(".hub-ai > summary").catch(() => {});
