@@ -78,7 +78,8 @@ export function view(h) {
     <section class="hub-head">
       <h2>${esc(t.name)}</h2>
       <p>${t.startDate ? `${h.shortDay(h.dayDate(0))} to ${h.shortDay(end)} · ${plural(t.days.length, "day")}` : `<button class="link" data-action="editTrip">Set dates</button> · ${plural(t.days.length, "day")}`}</p>
-      ${w.length ? `<p class="muted small">${t.weather.kind === "forecast" ? "Forecast" : "Usually"} ${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C</p>` : ""}
+      ${S.curWx && S.curWx.tripId === S.tripId ? `<p class="hub-now" title="Weather right now at ${esc(t.destination || "the destination")}">${h.wxIcon(S.curWx.icon)} <b>${S.curWx.temp}°C now</b>${t.destination ? ` in ${esc(t.destination)}` : ""}</p>` : ""}
+      ${w.length ? `<p class="muted small">${t.weather.kind === "forecast" ? "Forecast" : "Usually (about)"} ~${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C on your dates</p>` : ""}
     </section>
     <nav class="hub-list" aria-label="Trip">
       ${row(h, { icon: "people", label: "People", status: people, attrs: 'data-action="invite"' })}

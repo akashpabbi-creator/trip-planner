@@ -24,7 +24,14 @@ const CSS = `
 .mp-tog button:hover { border: 0; color: var(--ink); }
 .mp-pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .45); display: grid; place-items: center; color: #fff; font-family: var(--font); font-weight: 700; font-size: 13px; }
 .mp-pin span { transform: rotate(45deg); }
-.mp-pin.idea { width: 20px; height: 20px; border-radius: 50%; transform: none; opacity: .95; }
+.mp-w { position: relative; width: 30px; height: 30px; }
+.mp-lbl { position: absolute; left: 34px; top: 4px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11.5px/1.2 var(--font); color: var(--ink); background: color-mix(in srgb, var(--panel) 90%, transparent); border-radius: 8px; padding: 2px 6px; box-shadow: 0 1px 4px rgba(15, 23, 42, .25); pointer-events: none; }
+.mp-w.ring .mp-lbl { left: 24px; top: 0; }
+.mp-pin.idea { width: 20px; height: 20px; border-radius: 50%; transform: none; background: var(--panel) !important; border: 3px solid var(--muted); box-shadow: 0 1px 4px rgba(15, 23, 42, .35); }
+.mp-pin.done { background: #8a918c !important; opacity: .6; }
+.mp-w.done .mp-lbl { text-decoration: line-through; opacity: .7; }
+.mp-pin.bk { opacity: .55; width: 22px; height: 22px; border-style: dashed; font-size: 11px; }
+.mp-w.bk .mp-lbl { left: 26px; top: 0; opacity: .8; font-weight: 500; }
 .mp .leaflet-control-zoom { border: 0; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
 .mp .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; font-size: 20px; background: var(--panel); color: var(--ink); border-bottom-color: var(--line); }
 .mp .leaflet-control-zoom a:hover { background: var(--accent-soft); color: var(--accent-soft-ink); }
@@ -37,6 +44,7 @@ const CSS = `
 .mp .leaflet-popup-content b { display: block; margin-bottom: 2px; font-family: var(--display); font-size: 16px; }
 .mp .leaflet-popup-content .muted { margin: 0 0 8px; }
 .mp-pop-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mp-pop-acts .btn-s.on { background: var(--accent-soft); color: var(--accent-soft-ink); }
 .mp-pop-more { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .mp-pop-more button { padding: 2px 9px; font-size: 12px; }
 .mp .leaflet-popup-content a.btn-s { text-decoration: none; color: var(--ink); }
@@ -75,6 +83,14 @@ export function init(ctx) {
   ctx.action("mapList", () => { M.list = !M.list; ctx.render(); });
   ctx.action("mapFind", () => ctx.runAnalyse());
   ctx.action("mapFocus", (btn, id) => focus(id));
+  ctx.action("mapDone", async (btn, id) => {
+    const it = ctx.S.items.find((x) => x.id === id);
+    if (!it) return;
+    M.map?.closePopup();
+    await ctx.S.store.updateItem(ctx.S.tripId, id, { done: !it.done, ...ctx.stampMe() });
+    await ctx.log(`${it.done ? "unticked" : "ticked off"} “${it.title}”`);
+    await ctx.touchTrip();
+  });
   ctx.action("mapAdd", async (btn, id) => {
     const { S } = ctx, it = S.items.find((x) => x.id === id), day = S.trip.days[Number(btn.dataset.day)];
     if (!it || !day) return;
@@ -114,7 +130,7 @@ function view(ctx) {
     <div class="mp-bar">
       ${unmapped.length
         ? `<p class="muted small">${unmapped.length} place${unmapped.length > 1 ? "s aren't" : " isn't"} on the map yet. ${S.analysing ? esc(S.analysing) : canFind ? `<button class="link" data-action="mapFind">Find them</button>` : "Edit their location to fix it."}</p>`
-        : none ? `<p class="muted small">${M.sel === "all" ? "Nothing to show yet. Add places and they appear here." : "Nothing on the map for this day yet."}</p>` : `<p class="muted small">Tap a pin to add it to a day or get directions.</p>`}
+        : none ? `<p class="muted small">${M.sel === "all" ? "Nothing to show yet. Add places and they appear here." : "Nothing on the map for this day yet."}</p>` : `<p class="muted small">Tap any pin to go there from where you are, tick it off, or add it to a day.</p>`}
       <div class="mp-tog">
         <button class="btn-s ${M.ideas ? "on" : ""}" data-action="mapIdeas" aria-pressed="${M.ideas}"><svg class=i aria-hidden=true><use href=icons.svg#ideas /></svg> Ideas</button>
         <button class="btn-s ${M.list ? "on" : ""}" data-action="mapList" aria-pressed="${M.list}"><svg class=i aria-hidden=true><use href=icons.svg#note /></svg> ${M.list ? "Hide list" : "Show list"}</button>
@@ -172,15 +188,20 @@ function sync(ctx) {
   draw(ctx);
 }
 
-const pinIcon = (n, color) => M.L.divIcon({ className: "", html: `<div class="mp-pin" style="background:${color}"><span>${n}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] });
-const ideaIcon = () => M.L.divIcon({ className: "", html: `<div class="mp-pin idea" style="background:${IDEA}"></div>`, iconSize: [20, 20], iconAnchor: [10, 10], popupAnchor: [0, -10] });
+// A short name for the label beside a pin: the first words of the title, never more than 22 characters.
+const short = (t) => { const x = String(t || "").replace(/\s+/g, " ").trim(); return x.length <= 22 ? x : x.slice(0, 21).replace(/\s\S*$/, "") + "…"; };
+const lbl = (t) => `<span class="mp-lbl">${String(short(t)).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))}</span>`;
+const pinIcon = (n, color, it) => M.L.divIcon({ className: "", html: `<div class="mp-w ${it.done ? "done" : ""}"><div class="mp-pin ${it.done ? "done" : ""}" style="background:${color}"><span>${n}</span></div>${lbl(it.title)}</div>`, iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] });
+// Ideas are hollow rings; backups are lighter, dashed pins with no number.
+const ideaIcon = (it) => M.L.divIcon({ className: "", html: `<div class="mp-w ring"><div class="mp-pin idea"></div>${lbl(it.title)}</div>`, iconSize: [20, 20], iconAnchor: [10, 10], popupAnchor: [0, -10] });
+const backupIcon = (it, color) => M.L.divIcon({ className: "", html: `<div class="mp-w bk"><div class="mp-pin bk" style="background:${color}"><span>↻</span></div>${lbl(it.title)}</div>`, iconSize: [22, 22], iconAnchor: [11, 22], popupAnchor: [0, -20] });
 
 // Redraws pins and lines only when what they show has changed.
 function draw(ctx) {
   const { S } = ctx;
   const { shown, ideas } = data(ctx);
-  const pick = (it) => [it.id, it.title, it.lat, it.lng, it.dayId, it.order, it.category];
-  const sig = JSON.stringify([M.sel, M.ideas, S.trip.days.map((d) => d.id), shown.map((x) => x.stops.map(pick)), ideas.map(pick)]);
+  const pick = (it) => [it.id, it.title, it.lat, it.lng, it.dayId, it.order, it.category, !!it.done, it.backupFor || 0];
+  const sig = JSON.stringify([M.sel, M.ideas, S.trip.days.map((d) => d.id), shown.map((x) => x.stops.map(pick)), ideas.map(pick), backs(ctx).map((b) => pick(b.it))]);
   if (sig === M.sig) return;
   M.sig = sig;
   const L = M.L;
@@ -189,7 +210,7 @@ function draw(ctx) {
   const bounds = [];
   for (const g of ideas) {
     if (!has(g)) continue;
-    const m = L.marker([g.lat, g.lng], { icon: ideaIcon(), title: g.title }).bindPopup(() => popup(ctx, g, null)).addTo(M.layer);
+    const m = L.marker([g.lat, g.lng], { icon: ideaIcon(g), title: g.title }).bindPopup(() => popup(ctx, g, null)).addTo(M.layer);
     M.markers.set(g.id, m);
     bounds.push([g.lat, g.lng]);
   }
@@ -198,10 +219,15 @@ function draw(ctx) {
     const pts = x.stops.filter(has);
     if (pts.length > 1) L.polyline(pts.map((p) => [p.lat, p.lng]), { color, weight: 4, opacity: 0.8 }).addTo(M.layer);
     pts.forEach((p, k) => {
-      const m = L.marker([p.lat, p.lng], { icon: pinIcon(k + 1, color), title: p.title, zIndexOffset: 100 }).bindPopup(() => popup(ctx, p, x.i)).addTo(M.layer);
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(k + 1, color, p), title: p.title, zIndexOffset: 100 }).bindPopup(() => popup(ctx, p, x.i)).addTo(M.layer);
       M.markers.set(p.id, m);
       bounds.push([p.lat, p.lng]);
     });
+  }
+  for (const b of backs(ctx)) {
+    const m = L.marker([b.it.lat, b.it.lng], { icon: backupIcon(b.it, colorOf(b.day)), title: b.it.title + " (backup)" }).bindPopup(() => popup(ctx, b.it, b.day, b.main)).addTo(M.layer);
+    M.markers.set(b.it.id, m);
+    bounds.push([b.it.lat, b.it.lng]);
   }
   const key = String(M.sel) + (M.ideas ? "i" : "") + ":" + S.tripId;
   if (bounds.length && key !== M.fitKey) {
@@ -211,18 +237,50 @@ function draw(ctx) {
   }
 }
 
-function popup(ctx, it, dayIdx) {
+// Backup stops that have a place on the map and whose main stop is on a shown day. Lighter pins; they never join the route line.
+function backs(ctx) {
+  const { S } = ctx;
+  const out = [];
+  for (const it of S.items) {
+    if (!it.backupFor || !has(it)) continue;
+    const main = S.items.find((x) => x.id === it.backupFor);
+    const day = main ? S.trip.days.findIndex((d) => d.id === main.dayId) : -1;
+    if (day < 0 || (M.sel !== "all" && M.sel !== day)) continue;
+    out.push({ it, day, main });
+  }
+  return out;
+}
+
+// Google Maps directions from where you are now through the rest of the day (this stop onward, done stops skipped).
+// With no origin Google starts from the phone's current location. At most 9 stops between (the URL limit).
+export function restOfDayUrl(ctx, it) {
+  const day = ctx.S.trip.days.find((d) => d.id === it.dayId);
+  if (!day) return "";
+  const list = ctx.dayItems(day.id).filter((x) => !x.rest && !x.done);
+  const from = Math.max(0, list.findIndex((x) => x.id === it.id));
+  const pts = list.slice(from).map((x) => (has(x) ? `${x.lat},${x.lng}` : [x.location || x.title, ctx.S.trip.destination].filter(Boolean).join(", ")));
+  if (!pts.length) return "";
+  const q = new URLSearchParams({ api: "1", destination: pts[pts.length - 1] });
+  if (pts.length > 1) q.set("waypoints", pts.slice(0, -1).slice(0, 9).join("|"));
+  return "https://www.google.com/maps/dir/?" + q.toString();
+}
+
+function popup(ctx, it, dayIdx, mainStop) {
   const { S, esc } = ctx;
   const cat = ctx.CATEGORIES[it.category] || ctx.CATEGORIES.other;
   const days = S.trip.days;
-  const where = dayIdx == null ? "In your ideas" : `Day ${dayIdx + 1}`;
+  const isBk = !!it.backupFor;
+  const where = isBk ? `Backup for ${esc(mainStop?.title || "a stop")} · Day ${dayIdx + 1}` : dayIdx == null ? "In your ideas" : `Day ${dayIdx + 1}`;
+  const onDay = dayIdx != null && !isBk;
+  const rest = onDay ? restOfDayUrl(ctx, it) : "";
   const want = typeof M.sel === "number" ? M.sel : nearestDay(ctx, it);
   const add = dayIdx == null && days.length
     ? `<button class="btn-s primary" data-action="mapAdd" data-id="${it.id}" data-day="${want}">Add to Day ${want + 1}</button>` : "";
   const others = dayIdx == null && days.length > 1
     ? `<div class="mp-pop-more">or ${days.map((d, i) => (i === want ? "" : `<button class="btn-s" data-action="mapAdd" data-id="${it.id}" data-day="${i}">Day ${i + 1}</button>`)).join("")}</div>` : "";
   return `<b>${esc(it.title)}</b><p class="muted small">${cat.icon} ${cat.label} · ${where}</p>
-    <div class="mp-pop-acts">${add}<a class="btn-s" href="${esc(ctx.directionsUrl(it))}" target="_blank" rel="noopener">Directions</a></div>${others}`;
+    <div class="mp-pop-acts">${add}<a class="btn-s ${add ? "" : "primary"}" data-go href="${esc(ctx.directionsUrl(it))}" target="_blank" rel="noopener">Go here now</a>${onDay ? `<button class="btn-s ${it.done ? "on" : ""}" data-action="mapDone" data-id="${it.id}">${it.done ? "Done ✓ (undo)" : "Done"}</button>` : ""}</div>
+    ${rest && !it.done ? `<div class="mp-pop-more"><a class="btn-s" data-rest href="${esc(rest)}" target="_blank" rel="noopener">Route the rest of today from here</a></div>` : ""}${others}`;
 }
 
 // The day whose stops are closest to a place (for the suggested "Add to Day N").

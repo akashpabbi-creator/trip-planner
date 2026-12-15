@@ -35,7 +35,7 @@ export function stripHtml(h) {
     const dt = h.dayDate(i);
     const st = dayStatus(h, i);
     const on = !S.planAll && i === act;
-    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(d.base || "")}</span><i class="sdot" aria-hidden="true"></i></button>`;
+    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(d.base || "")}</span>${h.wxShort ? h.wxShort(i) : ""}<i class="sdot" aria-hidden="true"></i></button>`;
   }).join("")}</nav>`;
 }
 
@@ -101,6 +101,10 @@ const CSS = `
 .tag.tobook { background: var(--tip-bg, #FFE2A8); color: var(--tip-ink, #3a2a00); }
 .tag.booked { background: var(--booked-bg, #cfeedb); color: var(--booked-ink, #0f3d1f); }
 .tag.clash { background: var(--warn-bg); color: var(--warn); }
+.dchip .wxs { display: block; font-style: normal; font-size: 11px; color: var(--muted); font-weight: 600; }
+.dchip .wxs svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
+.hub-now { margin: 4px 0 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.hub-now svg { width: 18px; height: 18px; }
 .tz-note { margin: 4px 0 0; }
 body.drop-day .dstrip { box-shadow: 0 0 0 2px var(--accent) inset; }
 `;

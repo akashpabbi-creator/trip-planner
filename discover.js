@@ -292,6 +292,15 @@ export async function fetchWeather(lat, lng, startDate, nDays) {
   };
 }
 
+// Weather right now at a place (Open-Meteo, free, no key). Returns { temp, icon, at } or throws.
+export async function fetchCurrent(lat, lng) {
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code&timezone=auto`);
+  if (!r.ok) throw new Error("weather " + r.status);
+  const c = (await r.json()).current || {};
+  if (!Number.isFinite(c.temperature_2m)) throw new Error("no current weather");
+  return { temp: Math.round(c.temperature_2m), icon: WMO(c.weather_code), at: Date.now() };
+}
+
 /* ------------------------------------------------------------ Wikivoyage */
 const TYPE_CAT = { see: "sight", do: "activity", eat: "food", drink: "food", sleep: "stay", buy: "shopping" };
 
