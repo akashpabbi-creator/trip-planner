@@ -7,6 +7,8 @@
 //   { op: "patchListed", field, id, before, after }  undoes editing one entry of such a list (guarded like patchItem)
 //   { op: "restoreItem", id, data }              undoes deleting an item
 //   { op: "patchItem", id, before, after }       undoes edits/moves of an item; left alone if someone changed those fields since
+//   { op: "deleteTrip", id }                    undoes create_trip, only while the trip is still empty (then the whole undo ends: its feed is deleted with it)
+//   { op: "deleteJoin", code }                  undoes making an invite link
 //   { op: "restoreFields", before, after }       undoes edits of plain trip fields or the days list, with the same guard
 import { onDay } from "./view.js";
 
@@ -92,6 +94,18 @@ async function run(c, trip, op) {
     });
     return said;
   }
+  if (op.op === "deleteJoin") { await c.fs.remove("joins/" + op.code).catch(() => {}); return "removed the invite link"; }
+  if (op.op === "deleteTrip") {
+    const cur = await c.fs.get(`trips/${op.id}`);
+    if (!cur) return "already gone";
+    const used = (await c.fs.items(op.id)).length || ["extras", "bookings", "tripNotes", "checklist", "papers", "backupDays"].some((k) => (cur[k] || []).length)
+      || (cur.days || []).some((d) => d.title || d.base || d.notes || d.startTime) || (cur.members || []).length > 1;
+    if (used) throw new Error("The trip has been filled in since it was made, so it was left alone. Trips with plans in them can't be deleted from here.");
+    for (const r of await c.fs.activity(op.id, 100)) await c.fs.remove(`trips/${op.id}/activity/${r.id}`).catch(() => {});
+    if (cur.join?.code) await c.fs.remove("joins/" + cur.join.code).catch(() => {});
+    await c.fs.remove(`trips/${op.id}`);
+    return `removed the empty trip “${cur.name}”`;
+  }
   throw new Error("Unknown undo step " + op.op);
 }
 
@@ -103,7 +117,9 @@ export async function undo(c, trip, entryId) {
   if (!row.undo) throw new Error("That change can't be undone from here.");
   if (row.undone) throw new Error("That change was already undone.");
   const said = [];
-  for (const op of JSON.parse(row.undo).reverse()) said.push(await run(c, trip, op));
+  const ops = JSON.parse(row.undo).reverse();
+  for (const op of ops) said.push(await run(c, trip, op));
+  if (ops.some((o) => o.op === "deleteTrip")) return { undid: row.text, result: said }; // the trip and its feed are gone
   await c.fs.patch(`trips/${trip.id}/activity/${row.id}`, { undone: true });
   await record(c, trip.id, `undid: ${row.text}`);
   return { undid: row.text, result: said };
