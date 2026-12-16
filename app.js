@@ -106,7 +106,7 @@ const firstName = (n) => String(n || "").split(/[\s@]/)[0];
 function money(n, cur = S.trip?.currency || "INR") {
   const v = Number(n) || 0;
   try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: v % 1 ? 2 : 0 }).format(v);
+    return new Intl.NumberFormat(cur === "INR" ? "en-IN" : undefined, { style: "currency", currency: cur, maximumFractionDigits: v % 1 ? 2 : 0 }).format(v);
   } catch {
     return cur + " " + v.toLocaleString();
   }
@@ -174,7 +174,8 @@ function schedule(dayId) {
   return dayItems(dayId).map((it, idx) => {
     const travel = idx > 0 || it.travel?.fromPrevDay ? Number(it.travel?.minutes) || 0 : 0;
     const fixed = toMin(it.time);
-    const start = fixed ?? clock + travel;
+    // Estimated starts are shown to the nearest 5 minutes (12:27 reads as 12:25); a time somebody typed, and the day's own start, stay exact.
+    const start = fixed ?? (idx === 0 && !travel ? clock : Math.round((clock + travel) / 5) * 5);
     const clash = fixed != null && idx > 0 && fixed < clock + travel; // a booked time that begins before the stop ahead of it is over
     const end = start + (Number(it.durationMin) || 60);
     clock = end;
@@ -618,7 +619,7 @@ function viewNav(tabs, cur, counts) {
     if (!x) return "";
     const on = id === "trip" ? cur?.id === "trip" || hubMod.isChild(cur?.id) : cur?.id === id;
     const fresh = id === "ideas" ? ideasMod.newOnes({ S }, ideas()).length : 0; // what the other person added since you last looked
-    const n = id === "trip" ? smartList().filter((y) => y.level === "fix").length + (ctx.pendingChanges?.() || 0) : id === "ideas" ? fresh || counts.get("ideas") : 0;
+    const n = id === "trip" ? smartList().length + (ctx.pendingChanges?.() || 0) : id === "ideas" ? fresh || counts.get("ideas") : 0;
     return `<button class="${on ? "on" : ""}" data-action="tab" data-tab="${id}"><span class="t-ic">${NAV_SVG[id] || x.icon}</span><span class="t-l">${esc(x.label)}</span>${n ? `<span class="count ${id === "trip" ? "warnc" : fresh ? "newc" : ""}" ${fresh ? `aria-label="${fresh} new"` : ""}>${n}</span>` : ""}</button>`;
   }).join("");
   return `<nav class="tabs tabs-desk" aria-label="Trip">${items}</nav>
@@ -2164,7 +2165,7 @@ ctx.tab({ id: "discover", icon: "<svg class=i aria-hidden=true><use href=icons.s
 ctx.tab({ id: "itinerary", icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", label: "Itinerary", view: viewItinerary, order: 80, more: true });
 ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#trip /></svg>", label: "Trip", order: 100, view: () => (ensureCurrentWx(), hubMod.view({
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
-  smartCount: () => smartList().filter((x) => x.level === "fix").length,
+  smartCount: () => smartList().length, // every card on Things to check that is not dismissed: badge, hub row and heading agree
   pendingChanges: () => ctx.pendingChanges?.() || 0,
   docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });

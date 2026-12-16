@@ -22,7 +22,7 @@ const CSS = `
 .dc-head h2 { margin: 4px 0 2px; font-size: 22px; }
 .dc-filters { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 10px; }
 .dc-filters button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-weight: 600; }
-.dc-filters button.on { background: var(--accent); color: var(--on-accent, #fff); border-color: var(--accent); }
+.dc-filters button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .dc-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .dc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .doc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2, var(--panel)); color: var(--ink); font-size: 13px; font-weight: 600; max-width: 100%; }
@@ -30,7 +30,8 @@ const CSS = `
 .doc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
 .doc-chip small { color: var(--muted); font-weight: 500; }
 .doc-chip.off small { color: var(--t-check, #b45309); }
-.doc-add { min-height: 36px; }
+.doc-add { min-height: 36px; white-space: nowrap; flex: none; min-width: max-content; }
+@media (pointer: coarse) { .dc-filters button, .doc-add { min-height: 44px; } }
 .dc-group { margin: 14px 0 0; }
 .dc-stop { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .dc-stop b { display: block; }

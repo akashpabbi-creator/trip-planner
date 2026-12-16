@@ -84,6 +84,7 @@ const CSS = `
 .ov-item .ov-row { flex: 1; min-width: 0; }
 .ov-grip, .ov-more { flex: none; width: 36px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 12px; touch-action: none; }
 .ov-more { touch-action: auto; }
+@media (pointer: coarse) { .ov-more { width: 44px; min-height: 44px; } }
 .ov-grip { cursor: grab; }
 .ov-grip .i, .ov-more .i { width: 20px; height: 20px; }
 .ov-empty { color: var(--t-check, #c2410c) !important; font-weight: 600; }
@@ -101,7 +102,8 @@ const CSS = `
 .tag.tobook { background: var(--tip-bg, #FFE2A8); color: var(--tip-ink, #3a2a00); }
 .tag.booked { background: var(--booked-bg, #cfeedb); color: var(--booked-ink, #0f3d1f); }
 .tag.clash { background: var(--warn-bg); color: var(--warn); }
-.dchip .wxs { display: block; font-style: normal; font-size: 11px; color: var(--muted); font-weight: 600; }
+.dchip .wxs { display: block; font-style: normal; font-size: 12px; color: var(--muted); font-weight: 600; }
+.dchip.on .wxs { color: var(--accent-ink); opacity: .9; }
 .dchip .wxs svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
 .hub-now { margin: 4px 0 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .hub-now svg { width: 18px; height: 18px; }
