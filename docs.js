@@ -464,7 +464,8 @@ export function init(ctx) {
   // The documents of one booking or stop (also drawn on the stop sheet).
   ctx.docsRow = (kind, pid, opts = {}) => {
     const list = docsOf(kind, pid);
-    return `<div class="dc-row">${list.map(chip).join("")}<button type="button" class="btn-s doc-add" data-action="docAdd" data-parent="${kind}:${esc(pid)}">${ic("plus")} ${list.length || opts.label === false ? "Add" : "Add document"}</button></div>`;
+    if (opts.noAdd && !list.length) return "";
+    return `<div class="dc-row">${list.map(chip).join("")}${opts.noAdd ? "" : `<button type="button" class="btn-s doc-add" data-action="docAdd" data-parent="${kind}:${esc(pid)}">${ic("plus")} ${list.length || opts.label === false ? "Add" : "Add document"}</button>`}</div>`;
   };
   // For Use offline: how many documents are fully on this phone, and how big they are.
   ctx.docOffline = () => { const seen = new Map(); for (const e of all()) seen.set(e.d.id, e.d); const ds = [...seen.values()]; const have = ds.filter((d) => complete(d)); return { total: ds.length, have: have.length, bytes: have.reduce((s, d) => s + (Number(d.size) || 0), 0) }; };
@@ -515,16 +516,21 @@ export function init(ctx) {
   ctx.tab({ id: "tobook", icon: ic("check-circle"), label: "To book and to do", view: tobookView, order: 63, more: true });
 
   /* ---------------------------------------------------------------- the stop sheet */
+  // What is attached to the stop (documents, a To book note). The buttons to add more live in the sheet's one Add menu (slot "stopAdd").
+  const onDay = (it) => S.trip.days.some((d) => d.id === it.dayId);
   ctx.slot("stopSheet", (it) => {
-    if (!S.trip.days.some((d) => d.id === it.dayId)) return "";
+    if (!onDay(it)) return "";
     const booked = (S.trip.bookings || []).some((b) => b.itemId === it.id);
-    return `<section class="d-sec ss-docs" id="stop-docs"><div class="d-head"><h3>${ic("paperclip")} Booking and documents</h3></div>
-      ${it.toBook && !(it.docs || []).length && !booked ? `<p class="small"><span class="tag tobook">To book${it.toBook.deadline ? " by " + esc(niceD(it.toBook.deadline)) : ""}</span> ${it.toBook.note ? esc(it.toBook.note) : ""}</p>` : ""}
-      ${ctx.docsRow("stop", it.id)}
-      <div class="dc-row">
-        <button class="btn-s" data-action="tbBook" data-id="${esc(it.id)}">Add a booking</button>
-        ${it.toBook ? `<button class="btn-s" data-action="tbMark" data-id="${esc(it.id)}">Change deadline</button><button class="btn-s" data-action="tbClear" data-id="${esc(it.id)}">Not needed</button>` : !(it.docs || []).length && !booked ? `<button class="btn-s" data-action="tbMark" data-id="${esc(it.id)}">Mark to book</button>` : ""}
-      </div></section>`;
+    const docs = ctx.docsRow("stop", it.id, { noAdd: true });
+    const note = it.toBook && !(it.docs || []).length && !booked ? `<p class="small"><span class="tag tobook">To book${it.toBook.deadline ? " by " + esc(niceD(it.toBook.deadline)) : ""}</span> ${it.toBook.note ? esc(it.toBook.note) : ""}</p>` : "";
+    return docs || note ? `<section class="d-sec ss-docs" id="stop-docs"><div class="d-head"><h3>${ic("paperclip")} Booking and documents</h3></div>${note}${docs}</section>` : "";
+  });
+  ctx.slot("stopAdd", (it) => {
+    if (!onDay(it)) return "";
+    const booked = (S.trip.bookings || []).some((b) => b.itemId === it.id);
+    return `<button type="button" data-action="docAdd" data-parent="stop:${esc(it.id)}">${ic("paperclip")} A document or ticket</button>
+      <button type="button" data-action="tbBook" data-id="${esc(it.id)}">${ic("ticket")} A booking</button>
+      ${it.toBook ? `<button type="button" data-action="tbMark" data-id="${esc(it.id)}">${ic("clock")} Change the book-by date</button><button type="button" data-action="tbClear" data-id="${esc(it.id)}">${ic("x")} Not needed to book</button>` : !(it.docs || []).length && !booked ? `<button type="button" data-action="tbMark" data-id="${esc(it.id)}">${ic("clock")} Mark as to book</button>` : ""}`;
   });
   function markStep(id) {
     const it = S.items.find((x) => x.id === id); if (!it) return;

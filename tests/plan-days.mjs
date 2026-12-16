@@ -52,7 +52,7 @@ try {
 
   console.log("day view");
   await C(() => { const c = window.__tripCtx; c.S.planAll = false; c.S.stripDay = 1; c.render(); });
-  ok((await p.$$("[data-action=addStop]")).length === 1, "one Add a stop button on a day with stops");
+  ok((await p.$$("form[data-dayadd]")).length === 1, "one Add a stop box on a day with stops");
   ok(!(await p.$("[data-action=pickForDay]")) && !(await p.$("[data-action=removeLastDay]")), "the three small links and Remove last day are gone");
   const href = await p.getAttribute(".day-maps", "href");
   ok(/maps\/dir\/\?api=1/.test(href) && /destination=Spice\+Farm/.test(href) && /origin=Beach\+Shack/.test(href), "Start this day in Google Maps link has origin and destination: " + href);
@@ -61,13 +61,18 @@ try {
   await p.waitForTimeout(300);
   ok(!!(await p.$(".day .tag.clash")), "a fixed time that begins before the stop ahead of it ends shows a clash tag");
   await C(async () => { const c = window.__tripCtx, S = c.S; const it = S.items.find((x) => x.title === "Spice Farm"); await S.store.updateItem(S.tripId, it.id, { time: "" }); });
-  await p.click("[data-action=addStop]");
-  ok((await p.$$("#modalForm [data-from-ideas], #modalForm [data-new], #modalForm [data-link]")).length === 3, "Add a stop offers Ideas, a new stop, a link or place");
-  await p.click("#modalForm [data-close]");
+  const n1 = (await stopsOn(1)).length;
+  await p.fill("form[data-dayadd] [name=q]", "Gelato stop");
+  await p.press("form[data-dayadd] [name=q]", "Enter");
+  await p.waitForTimeout(400);
+  ok((await stopsOn(1)).includes("Gelato stop") && (await stopsOn(1)).length === n1 + 1, "typing a name in the Add a stop box adds it to that day");
+  ok(!(await p.$eval("#modal", (e) => e.open)), "no sheet opened for it");
+  await C(async () => { const c = window.__tripCtx, S = c.S; await S.store.deleteItem(S.tripId, S.items.find((x) => x.title === "Gelato stop").id); });
+  await p.waitForTimeout(300);
 
   console.log("empty day");
   await p.click(".dchip[data-i='3']");
-  ok(/Nothing planned yet/.test(await p.textContent(".day-empty")) && !!(await p.$(".day-empty [data-action=addStop]")), "empty day says Nothing planned yet and offers Add a stop myself");
+  ok(/Nothing planned yet/.test(await p.textContent(".day-empty")) && !!(await p.$("form[data-dayadd]")), "empty day says Nothing planned yet and still has the Add a stop box");
   ok(/1 idea waiting/.test(await p.textContent(".day-empty .waiting-row")), "the ideas-waiting row is there");
 
   console.log("All days: add and remove days");

@@ -680,6 +680,7 @@ function card(it, opts = {}) {
   const badge = { instagram: "Instagram", facebook: "Facebook", maps: "Maps", youtube: "YouTube", tiktok: "TikTok" }[src] || "";
   if (opts.inDay && !opts.full) { // on the Plan: a quiet row; the stop sheet (stops.js) holds every action
     return `<article class="card stop-row ${S.flash.has(it.id) ? "flash" : ""} ${it.mustDo ? "must" : ""} ${it.rest ? "rest" : ""} ${it.done ? "done" : ""}" data-id="${it.id}" data-action="openStop" role="button" tabindex="0" aria-label="Open ${esc(it.title || "stop")}">
+      <span class="sr-grip" aria-hidden="true" title="Press and hold, then drag to move">${ic("grip")}</span>
       <div class="c-body">
         <div class="c-top">
           <span class="c-title">${esc(it.title || "Untitled")}</span>
@@ -724,8 +725,8 @@ function card(it, opts = {}) {
         <a class="btn-s dir-link" href="${directionsUrl(it)}" target="_blank" rel="noopener" title="Directions in Google Maps">Directions</a>
         ${safeUrl(it.url) ? `<a class="btn-s c-out" href="${esc(it.url)}" target="_blank" rel="noopener" title="Open the original link">Link ↗</a>` : ""}
         <span class="c-actions">
-          ${opts.inDay ? `<button class="btn-s ic-b" data-action="up" data-id="${it.id}" title="Move earlier" aria-label="Move earlier">↑</button><button class="btn-s ic-b" data-action="down" data-id="${it.id}" title="Move later" aria-label="Move later">↓</button>` : `<button class="btn-s primary" data-action="schedule" data-id="${it.id}">Add to day</button>`}
-          <button class="btn-s ic-b" data-action="editItem" data-id="${it.id}" title="Edit" aria-label="Edit"><svg class=i aria-hidden=true><use href=icons.svg#edit /></svg></button>
+          ${opts.inDay ? `<button class="btn-s lab-b" data-action="up" data-id="${it.id}" title="Move earlier in the day" aria-label="Move earlier">↑ Earlier</button><button class="btn-s lab-b" data-action="down" data-id="${it.id}" title="Move later in the day" aria-label="Move later">↓ Later</button>` : ""}
+          <button class="btn-s lab-b" data-action="editItem" data-id="${it.id}" title="Edit" aria-label="Edit"><svg class=i aria-hidden=true><use href=icons.svg#edit /></svg> Edit</button>
         </span>
       </div>
       <div class="c-foot">
@@ -783,7 +784,11 @@ function viewPlan() {
         </header>
         ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d)}`}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
-        <div class="day-add"><button class="btn-s" data-action="addStop" data-id="${d.id}">${ic("plus")} Add a stop</button></div>
+        <form class="day-add day-addbox" data-dayadd="${d.id}" autocomplete="off">
+          <input name="q" type="text" enterkeyhint="done" placeholder="Add a stop: type a name or paste a link" aria-label="Add a stop to Day ${i + 1}">
+          <button type="submit" class="primary">Add</button>
+          <button type="button" class="btn-s ic-b" data-action="newItem" data-day="${d.id}" title="Add with details (time, cost, notes)" aria-label="Add with details">${ic("edit")}</button>
+        </form>
         <div class="day-foot">${slot("dayFoot", d, i)}</div>
       </section>`;
     })())).join("")}
@@ -797,7 +802,6 @@ function emptyDayHtml(d) {
   const allEmpty = S.trip.days.every((x) => !dayItems(x.id).length);
   return `<div class="empty small day-empty"><p><b>Nothing planned yet</b></p>
     ${S.aiUser && allEmpty ? `<div class="empty-links"><a class="btn-s" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini</a><a class="btn-s" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
-    <div class="empty-links"><button class="btn-s" data-action="addStop" data-id="${d.id}">Add a stop myself</button></div>
     ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
   </div>`;
 }
@@ -1561,18 +1565,47 @@ async function moveStopToDay(id, dayIdx) {
   render();
   stopsMod.undoBar(`Moved “${it.title}” to Day ${dayIdx + 1}`, stopsMod.restoreOrder(before, what));
 }
-// One "Add a stop" button per day: pick from Ideas, type a new one, or paste a link or place.
-function addStopSheet(dayId) {
-  const n = ideas().length;
-  openModal(`<h3>Add a stop to ${dayLabel(dayId)}</h3>
-    <div class="grid2 add-stop-opts">
-      <button type="button" data-from-ideas data-action="pickForDay" data-id="${dayId}" ${n ? "" : "disabled"}>From Ideas${n ? ` (${n})` : ""}</button>
-      <button type="button" data-new data-action="newItem" data-day="${dayId}">Type a new stop</button>
-      <button type="button" data-link>Paste a link or place</button>
-    </div>`, () => {});
-  $form.querySelector("button[value=ok]")?.remove();
-  $form.querySelector("[data-link]").onclick = () => { $modal.close(); S.addOpen = true; render(); ideasMod.onAddOpen(ctx); };
+// One "Add a stop" box per day: type a name and it becomes a stop on that day at once; paste a link and it is read, then placed on the day.
+// "Add with details" (the pencil) opens the full form for time, cost and notes.
+let quickBusy = false;
+async function addStopQuick(dayId, raw) {
+  const text = String(raw || "").trim();
+  if (!text) return toast("Type a name or paste a link.");
+  if (quickBusy || !S.trip.days.some((d) => d.id === dayId)) return;
+  quickBusy = true;
+  try {
+    if (extractUrl(text)) {
+      const added = await addLink(text);
+      const loose = (added || []).filter((x) => !x.merged && x.where?.dayIndex == null);
+      if (loose.length) {
+        let o = nextOrder(dayId);
+        await S.store.batchUpdateItems(S.tripId, loose.map((x) => [x.id, { dayId, order: o++, ...stampMe() }]));
+        await log(`added ${loose.map((x) => "“" + x.title + "”").join(", ")} to ${dayLabel(dayId)}`);
+        await touchTrip();
+        S.tab = "plan"; S.planAll = false; focusDay(dayId);
+        toast(`Added ${loose.length === 1 ? "“" + loose[0].title + "”" : loose.length + " places"} to ${dayLabel(dayId)}.`);
+        render();
+      }
+      return;
+    }
+    const title = text.slice(0, 120);
+    const dup = S.items.find((x) => sameTitle(x.title, title));
+    if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return;
+    await S.store.addItem(S.tripId, {
+      image: "", description: "", title, location: "", category: "sight", dayId, time: "", durationMin: 60, cost: 0, mustDo: false, url: "", notes: "",
+      order: nextOrder(dayId), addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
+    });
+    await log(`added “${title}” to ${dayLabel(dayId)}`);
+    await touchTrip();
+    toast(`Added “${title}” to ${dayLabel(dayId)}. Tap it to add details.`);
+  } finally { quickBusy = false; }
 }
+document.addEventListener("submit", (e) => {
+  const f = e.target.closest?.("form[data-dayadd]");
+  if (!f) return;
+  e.preventDefault();
+  addStopQuick(f.dataset.dayadd, new FormData(f).get("q")).catch((err) => { console.error(err); toast("Couldn't add that."); });
+});
 function pickDay(itemId) {
   const it = S.items.find((i) => i.id === itemId);
   if (!S.trip.days.length) return toast("Add a day first.");
@@ -1584,19 +1617,6 @@ function pickDay(itemId) {
       await S.store.updateItem(S.tripId, itemId, { dayId: f.dayId, order: nextOrder(f.dayId), userEdited: true, ...stampMe() });
       focusDay(f.dayId);
       await log(`scheduled “${it.title}” on ${dayLabel(f.dayId)}`);
-      await touchTrip();
-    });
-}
-function pickForDay(dayId) {
-  const list = ideas();
-  if (!list.length) return toast("No ideas waiting. Paste a link first.");
-  openModal(`<h3>Add to ${dayLabel(dayId)}</h3>
-    <div class="pick-days">${list.map((it) => `<label class="pick"><input type="checkbox" name="i_${it.id}"> ${CATEGORIES[it.category]?.icon || ""} ${esc(it.title)} <span class="muted small">· ${esc(who(it.addedBy))}${it.mustDo ? " · must-do" : ""}</span></label>`).join("")}</div>`,
-    async (f) => {
-      const ids = Object.keys(f).filter((k) => k.startsWith("i_")).map((k) => k.slice(2));
-      let o = nextOrder(dayId);
-      await S.store.batchUpdateItems(S.tripId, ids.map((id) => [id, { dayId, order: o++, ...stampMe() }]));
-      if (ids.length) await log(`added ${ids.map((id) => "“" + S.items.find((i) => i.id === id)?.title + "”").join(", ")} to ${dayLabel(dayId)}`);
       await touchTrip();
     });
 }
@@ -1735,7 +1755,8 @@ async function addLink(raw) {
       : placedOn.some(([, w]) => w?.far) ? `Saved to Ideas. It looks far from ${t.destination}.` : placedOn.length > 1 ? `Saved ${placedOn.length} places to Ideas.` : m.ok && !places[0]?.unread ? "Saved to Ideas." : `Saved to Ideas. ${m.ok ? "I couldn't find the places in that page" : "That site blocked the link reader"}.`;
     toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to the Kit.` : "") + (kit.note ? " Tips are in the Kit notes." : ""), 6000);
     if (days.length ? S.tab !== "ideas" && S.tab !== "plan" : S.tab !== "ideas") S.tab = days.length ? "plan" : "ideas";
-    if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !days.length) editItem(firstId);
+    if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !days.length && !quickBusy) editItem(firstId);
+    return added;
   } finally {
     S.busy = false;
     render();
@@ -2030,11 +2051,9 @@ document.addEventListener("click", async (e) => {
       case "editLeg": return editLeg(id);
       case "editDay": return editDay(id);
       case "schedule": return pickDay(id);
-      case "pickForDay": return pickForDay(id);
       case "up": return move(id, -1);
       case "down": return move(id, 1);
       case "addDay": return addDayAt(S.trip.days.length);
-      case "addStop": return addStopSheet(b.dataset.id);
       case "print": return window.print();
       case "home": return goHome();
       case "discFilter":

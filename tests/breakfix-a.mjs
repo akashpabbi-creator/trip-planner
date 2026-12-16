@@ -137,9 +137,7 @@ try {
   await closeModal(a);
   await a.click(".add-plus").catch(() => {});
   await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
-  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
-  await a.waitForSelector("#modalForm [data-new]");
-  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
+  await a.evaluate(() => document.querySelector("section.day [data-action=newItem]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "   ");
   await a.click("#modalForm button[value=ok]");
@@ -252,9 +250,7 @@ try {
   });
   const before5 = (await items(a)).length;
   await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
-  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
-  await a.waitForSelector("#modalForm [data-new]");
-  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
+  await a.evaluate(() => document.querySelector("section.day [data-action=newItem]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "Dolphin trip");
   await a.selectOption("#modalForm [name=dayId]", ""); // the day's "+ New stop" opens the form on that day; this test wants an idea
@@ -312,9 +308,7 @@ try {
   a.dialogs.length = 0;
   const n10 = (await items(a)).length;
   await a.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
-  await a.evaluate(() => document.querySelector("[data-action=addStop]").click());
-  await a.waitForSelector("#modalForm [data-new]");
-  await a.evaluate(() => document.querySelector("#modalForm [data-new]").click());
+  await a.evaluate(() => document.querySelector("section.day [data-action=newItem]").click());
   await a.waitForSelector("#modalForm [name=title]");
   await a.fill("#modalForm [name=title]", "  baga   BEACH ");
   await a.click("#modalForm button[value=ok]");

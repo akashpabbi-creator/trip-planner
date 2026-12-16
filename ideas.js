@@ -221,9 +221,7 @@ export function html(h) {
   return `<div class="ideas">
     <div class="ideas-head"><h2>Ideas</h2><p class="muted small">${esc(sub)}</p></div>
     <button type="button" class="ideas-add" data-action="addOpen" aria-label="Add a link or place">${ic("link")}<span>Paste a link or type a place</span><b>Add</b></button>
-    ${h.stats ? `<div class="stats">${h.stats}</div>` : ""}
     ${h.bar}
-    ${waiting ? `<p class="ideas-note">Links, screenshots and notes you both share land here. Move them to a day when you are ready.</p>` : ""}
     ${bookAheadHtml(h)}
     ${cards ? `<div class="icards">${cards}</div>` : empty}
     ${tp}

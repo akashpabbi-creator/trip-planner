@@ -30,7 +30,7 @@ await p.fill("#demoName", "Akash");
 await p.click("[data-action=signin]");
 
 const home = () => p.$(".trip-card, [data-action=newTrip]").then(async () => (await p.$(".tab-body")) === null);
-const openAdd = async () => { await p.click("[data-action=addStop]"); await p.click("#modalForm [data-link]"); await p.waitForTimeout(150); };
+const openAdd = async () => { await p.evaluate(() => { const c = window.__tripCtx; c.S.tab = "ideas"; c.render(); }); await p.click(".ideas-add"); await p.waitForTimeout(150); };
 const inTrip = async () => !!(await p.$(".tab-body"));
 // The app registers a history entry for a sheet or dialog from a 0ms timer (syncLayers in app.js). A Back sent before that timer
 // ran pops the trip entry instead of the sheet, which a person can never do but a script can (on CI it happened in most runs).
@@ -71,8 +71,7 @@ try {
   ok((await tab()) === "trip", "the back link returns to the Trip hub");
   await p.click(".tabs-bar [data-tab=plan]");
 
-  await p.click("section.day [data-action=addStop]");
-  await p.click("#modalForm [data-new]");
+  await p.click("section.day [data-action=newItem]");
   await p.waitForTimeout(300);
   const modalOpen = await p.$eval("#modal", (e) => e.open);
   if (modalOpen) {
