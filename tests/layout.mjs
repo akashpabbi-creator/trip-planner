@@ -66,7 +66,7 @@ try {
     ok(await p.evaluate(() => ["home", "search"].every((a) => !!document.querySelector(`.thead [data-action=${a}]`)) && !document.querySelector(".thead [data-action=ask]")), "back and search are in the header, no Ask");
     ok(await p.evaluate(() => getComputedStyle(document.querySelector(".topbar")).display === "none"), "the old top bar is hidden inside a trip");
     // other tabs: no giant buttons, no overflow
-    for (const id of ["trip", "budget", "changes", "kit", "discover", "ideas", "map"]) {
+    for (const id of ["trip", "budget", "changes", "notes", "discover", "ideas", "map"]) {
       await goTab(p, id, true);
       await p.waitForTimeout(150);
       const o = await p.evaluate(() => ({

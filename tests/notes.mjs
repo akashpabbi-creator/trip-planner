@@ -1,4 +1,4 @@
-// Trip notes (notes.js) in demo mode: Kit composer, + sheet, drafts, edit/done/delete, parallel writes.
+// Trip notes (notes.js) in demo mode: Notes composer, + sheet, drafts, edit/done/delete, parallel writes.
 // Run: node tests/notes.mjs   (copies the repo to a temp dir in demo mode and serves it itself; SHOTS=dir saves screenshots)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
@@ -21,7 +21,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let fails = 0;
 const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + msg); };
 const openAdd = async (p) => { if (await p.isVisible(".add-plus") && !(await p.$(".add-wrap.open"))) await p.click("[data-action=addOpen]"); };
-const kit = async (p) => { await p.evaluate(() => window.__tripCtx.openTab("kit")); await p.waitForSelector("#kit-notes"); };
+const kit = async (p) => { await p.evaluate(() => window.__tripCtx.openTab("notes")); await p.waitForSelector("#kit-notes"); };
 const openNotes = (p) => p.evaluate(() => (window.__tripCtx.S.trip.tripNotes || []).filter((n) => !n.done));
 const b = await chromium.launch();
 const errors = [];
@@ -51,10 +51,10 @@ try {
   await kit(p);
   ok(/No notes yet\. Jot down ideas, wishes or reminders here; both of you see them live\./.test(await p.textContent("#kit-notes")), "empty state copy");
   ok(/Trip notes/.test(await p.textContent("#kit-notes h3")), "section title");
-  ok((await p.$eval(".kit", (k) => k.firstElementChild.id)) === "kit-notes", "notes come first on the Kit tab");
+  ok((await p.$eval(".kit", (k) => k.firstElementChild.id)) === "kit-notes", "notes come first on the Notes screen");
   ok(!(await p.$(".nt-plan")) && !(await p.$("[data-action=notePlanClaude]")), "no Plan buttons (notes are not sent to an AI from the app)");
 
-  console.log("add from the Kit composer");
+  console.log("add from the Notes composer");
   await p.fill("#ntNew", "Day 2 should be slow\nbook the <b>train</b>");
   await p.click("[data-action=noteAdd]");
   await p.waitForSelector(".nt-row");
@@ -68,7 +68,7 @@ try {
 
   console.log("no Note tile in the + sheet");
   await openAdd(p);
-  ok(!(await p.$("[data-action=noteQuick]")), "the add sheet has no note tile (notes are added on the Kit tab)");
+  ok(!(await p.$("[data-action=noteQuick]")), "the add sheet has no note tile (notes are added on the Notes screen)");
   await p.evaluate(() => { window.__tripCtx.S.addOpen = false; window.__tripCtx.render(); });
   await p.fill("#ntNew", "Pack a rain jacket");
   await p.click("[data-action=noteAdd]");

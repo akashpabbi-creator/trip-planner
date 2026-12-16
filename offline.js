@@ -80,7 +80,7 @@ export function init(ctx) {
     const n = waiting(), off = offline();
     if (n === lastN && off === lastOff) return;
     lastN = n; lastOff = off;
-    if (S.trip && ["plan", "kit", "packing", "budget"].includes(S.tab) && !ctx.$modal.open) ctx.render();
+    if (S.trip && ["plan", "tobook", "packing", "budget"].includes(S.tab) && !ctx.$modal.open) ctx.render();
   };
   window.addEventListener("online", () => { refreshBar(); warm(); });
   window.addEventListener("offline", refreshBar);

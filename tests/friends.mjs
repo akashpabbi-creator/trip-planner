@@ -78,7 +78,7 @@ try {
   ok(await f.evaluate(() => window.__tripCtx.bridgeToken() === "" && window.__tripCtx.aiKey === undefined), "bridgeToken() is empty for a non-AI user and there is no aiKey()");
   const tabs = await f.$$eval(".tabs-desk button[data-tab]", (els) => els.map((e) => e.dataset.tab));
   ok(tabs.join(",") === "plan,ideas,map,trip", "the side menu has the same four tabs: " + tabs);
-  for (const t of [...tabs, "discover", "kit", "budget", "itinerary", "changes", "settings"]) {
+  for (const t of [...tabs, "discover", "notes", "drive", "tobook", "budget", "itinerary", "changes", "settings"]) {
     if (t === "map") continue; // needs map tiles from the network
     await f.evaluate((t) => window.__tripCtx.openTab(t), t);
     await f.waitForTimeout(150);
@@ -100,7 +100,7 @@ try {
   if (await fp.$(".trip-card")) await fp.click(".trip-card"); // a fresh start opens on Your trips
   await fp.waitForSelector(".tab-body");
   await fp.click(".tabs-bar [data-tab=trip]");
-  const more = await fp.textContent(".hub-list");
+  const more = await fp.textContent(".hub");
   ok(!AI_WORDS.test(more) && /Things to check/.test(more), "Trip hub: no Connect Claude, no Gemini or Claude text");
   await fp.keyboard.press("Escape");
   await fp.click(".tabs-bar [data-tab=plan]");

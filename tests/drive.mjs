@@ -71,12 +71,12 @@ try {
   await p.fill("[name=startDate]", "2026-11-10");
   await p.click("#modalForm button[value=ok]");
   await p.waitForSelector(".tab-body");
-  const kit = async () => { await p.evaluate(() => window.__tripCtx.openTab("kit")); await p.waitForSelector("#drive-folder"); };
+  const kit = async () => { await p.evaluate(() => window.__tripCtx.openTab("drive")); await p.waitForSelector("#drive-folder"); };
   const tripFolder = () => p.evaluate(() => window.__tripCtx.S.trip.driveFolder || null);
 
   console.log("gating");
   await p.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });
-  await p.evaluate(() => window.__tripCtx.openTab("kit"));
+  await p.evaluate(() => window.__tripCtx.openTab("drive"));
   await p.waitForSelector(".kit");
   ok(!(await p.$("#drive-folder")), "a friend (not an AI user) sees no folder card when none is set");
   await p.evaluate(() => { window.__tripCtx.S.aiUser = true; window.__tripCtx.render(); });

@@ -115,7 +115,7 @@ export function init(ctx) {
   }
 
   /* ------------------------------------------------------------------ wiring */
-  ctx.slot("kitTop", section);
+  ctx.tab({ id: "notes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", label: "Notes", order: 64, view: () => `<div class="kit">${section()}</div>`, more: true });
   ctx.action("noteAdd", add);
   ctx.action("noteEdit", edit);
   ctx.action("noteTick", tick);

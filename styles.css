@@ -846,6 +846,9 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .hub-head .link { padding: 0; min-height: 44px; }
 .hub-row.sub { min-height: 52px; }
 .hub-ai[open] > summary { border-bottom: 0; }
+.hub-block { margin: 14px 4px 0; font: 700 13px/1.2 var(--t-font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.hub-head .tcover { margin: 0 0 8px; }
+.hub-edit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px !important; }
 .tcover { height: 120px; border-radius: var(--t-r-card); background: var(--t-hero); margin: 4px 0 8px; }
 .tcover.has-img { background: var(--cover) center 40% / cover; }
 #trip-details .hub-list { margin-top: 0; }

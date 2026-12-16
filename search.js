@@ -100,7 +100,7 @@ export function init(ctx) {
     ov.querySelector("input").focus();
   }
 
-  const TAB = { idea: "ideas", stop: "plan", booking: "docs", kit: "kit", note: "kit" };
+  const TAB = { idea: "ideas", stop: "plan", booking: "docs", kit: "tobook", note: "notes" };
   const SEL = { idea: ".icard", stop: ".card", booking: ".bk-card" };
   function go(kind, id) {
     close();
