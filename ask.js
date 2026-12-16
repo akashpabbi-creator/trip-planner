@@ -7,12 +7,10 @@ export function checksHtml(h) {
   const { S, esc, ic } = h;
   const list = h.smartList();
   const hidden = h.smartAll().length - list.length;
-  const fixes = list.filter((x) => x.level === "fix" && x.changes.length);
   return `<section class="ask-card" id="ask-checks">
-    <h3>${ic("alert")} Things to check${list.length ? ` <span class="count ${fixes.length ? "warnc" : ""}">${list.length}</span>` : ""}</h3>
-    <p class="muted small">Suggestions update as either of you edits. Times are estimates: check exact times and fares with Directions. Pace, getting around and finish-by are in Trip, Settings.</p>
+    <h3>${ic("alert")} Things to check${list.length ? ` <span class="count warnc">${list.length}</span>` : ""}</h3>
+    <p class="muted small">Suggestions update as either of you edits. Times are estimates: check exact times and fares with Directions.</p>
     <div class="smart-actions">
-      ${fixes.length > 1 ? `<button class="btn-s" data-action="applyAll">Apply all ${fixes.length} fixes</button>` : ""}
       ${hidden ? `<button class="link" data-action="undismiss">Show ${hidden} dismissed</button>` : ""}
     </div>
     ${list.length ? list.map((x) => `<article class="sug ${x.level}">
@@ -22,7 +20,6 @@ export function checksHtml(h) {
           ${x.detail ? `<div class="sug-detail">${esc(x.detail).replace(/\n/g, "<br>")}</div>` : ""}
         </div>
         <div class="sug-act">
-          ${x.changes.length ? `<button class="btn-s primary" data-action="applySug" data-id="${esc(x.id)}">Apply</button>` : ""}
           <button class="btn-s" data-action="dismissSug" data-id="${esc(x.id)}">Dismiss</button>
         </div>
       </article>`).join("") : `<p class="empty">${ic("check-circle")} The plan looks good. Nothing to fix right now.</p>`}

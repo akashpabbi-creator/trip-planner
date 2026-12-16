@@ -60,14 +60,14 @@ try {
   await p.waitForSelector(".hub-list");
   ok(await p.$eval(".hub-head h2", (e) => /Goa getaway/.test(e.textContent)), "the trip page opens");
   await p.click(".hub-list [data-tab=settings]");
-  await p.waitForSelector("[data-pref=pace]");
-  const vals = await p.$$eval("[data-pref]", (els) => Object.fromEntries(els.map((e) => [e.dataset.pref, e.value])));
-  ok(vals.pace === "relaxed" && vals.travel === "transit" && vals.dayEnd === "21:00", "the Settings screen shows the connector's pace, getting around and finish time: " + JSON.stringify(vals));
+  await p.waitForSelector("#trip-details");
+  const prefs = await p.evaluate(() => window.__tripCtx.S.trip.prefs);
+  ok(prefs.pace === "relaxed" && prefs.travel === "transit" && prefs.dayEnd === "21:00" && !(await p.$("[data-pref]")), "the connector's pace, getting around and finish time stay saved on the trip; Settings no longer shows them: " + JSON.stringify(prefs));
   const cover = await p.$eval(".tcover", (e) => ({ img: e.classList.contains("has-img"), css: e.getAttribute("style") || "" }));
   ok(cover.img && cover.css.includes("cover-test.jpg"), "the trip page shows the new cover");
   const prof = await p.evaluate(() => window.__tripCtx.S.trip.profile);
   ok(prof.home === "Bengaluru" && prof.rest === false && prof.pace === "slow", "the preferences carry the connector's profile fields");
-  await p.evaluate(() => window.__tripCtx.openTab("kit"));
+  await p.evaluate(() => window.__tripCtx.openTab("drive"));
   await p.waitForSelector("#drive-folder");
   ok(/Goa - Nov 2027/.test(await p.textContent("#drive-folder")) && !!(await p.$("#drive-folder a[href^='https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrSt']")), "the Drive folder shows with its name and link");
   await p.click("[data-action=home]");

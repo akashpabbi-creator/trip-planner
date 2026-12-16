@@ -93,7 +93,6 @@ try {
   const A = await newPage(bctx, "Akash", "?today=2026-11-10&now=11:00");
   await makeTrip(A, "2026-11-10");
   await seed(A);
-  await A.evaluate(() => window.__tripCtx.slot("kit", () => `<section class="d-sec" id="otherKit"><h3>Bookings</h3></section>`));
   await A.evaluate(() => window.__tripCtx.render());
 
   /* ------------------------------------------------------------ Today card */
@@ -137,23 +136,28 @@ try {
   await Bp.waitForSelector("[data-action=open], .tab-body");
   if (await Bp.$("[data-action=open]")) await Bp.click("[data-action=open]");
   await Bp.waitForSelector(".tab-body");
-  await tabClick(A, "kit");
-  await tabClick(Bp, "kit");
+  await tabClick(A, "packing");
+  await tabClick(Bp, "packing");
   await A.waitForSelector("#kit-pack");
-  ok(await A.isVisible("#otherKit"), "kit slot section renders");
-  const order = await A.$$eval(".kit > *", (els) => els.map((e) => e.id || e.className));
-  ok(order.indexOf("otherKit") < order.indexOf("kit-pack") && order.indexOf("kit-pack") < order.indexOf("kit-todo"), "slot sections first, then Packing, then To-dos: " + order.join(","));
+  ok(!(await A.$("#kit-todo")) && !(await A.$("#kit-notes")) && !(await A.$("#drive-folder")), "Packing holds packing only");
   ok(/Nothing to pack yet/.test(await A.textContent("#kit-pack")), "empty state explains");
   await A.fill("#kAdd-pack", "Passport");
   await A.press("#kAdd-pack", "Enter");
   await Bp.waitForSelector("#kit-pack .k-row");
   ok(/Passport/.test(await Bp.textContent("#kit-pack")), "B sees A's item live");
+  await tabClick(A, "tobook");
+  await tabClick(Bp, "tobook");
+  await Bp.waitForSelector("#kit-todo");
+  ok(!(await Bp.$("#kit-pack")), "To book and to do shows to-dos, not packing");
   await Bp.fill("#kAdd-todo", "Book airport taxi");
   await Bp.selectOption("#kWho", "akash@demo");
   await Bp.click("[data-action=kAdd][data-id=todo]");
   await A.waitForSelector("#kit-todo .k-row");
   ok(/for You/.test(await A.textContent("#kit-todo")), "to-do shows who it is for");
   ok((await A.$$("#kit-todo .k-x")).length === 0, "A has no delete button on B's item");
+  await tabClick(A, "packing");
+  await tabClick(Bp, "packing");
+  await A.waitForSelector("#kit-pack");
   await Bp.click("#kit-pack input[type=checkbox]");
   await A.waitForFunction(() => /ticked by Priya/.test(document.querySelector("#kit-pack")?.textContent || ""));
   ok(await A.isChecked("#kit-pack input[type=checkbox]"), "B ticks, A sees it checked with 'ticked by Priya'");

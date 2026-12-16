@@ -64,7 +64,7 @@ for (const [vname, viewport, mobile] of VIEWS) {
     await snap("your-trips");
     await p.click(".trip-card");
     await p.waitForSelector(".tab-body");
-    const tabs = ["plan", "map", "ideas", "trip", "settings", "discover", "kit", "budget", "itinerary", "changes"];
+    const tabs = ["plan", "map", "ideas", "trip", "settings", "discover", "notes", "budget", "itinerary", "changes"];
     for (const id of tabs) { await tab(id); await snap("tab-" + id); if (mobile) overflow.push(...(await p.evaluate((id) => (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? [`${id}: ${document.documentElement.scrollWidth} > ${document.documentElement.clientWidth}`] : []), id))); }
     await tab("plan");
     // Today: reopen with the clock set to the first trip day, 10:00

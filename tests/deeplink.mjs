@@ -54,9 +54,9 @@ try {
   ok(s.hash === "#trip=" + id, "address settles again");
 
   await p.evaluate((id) => { location.hash = `#trip=${id}&tab=kit`; }, id);
-  await p.waitForFunction(() => window.__tripCtx.S.tab === "kit", null, { timeout: 5000 }).catch(() => {});
+  await p.waitForFunction(() => window.__tripCtx.S.tab === "tobook", null, { timeout: 5000 }).catch(() => {});
   s = await state();
-  ok(s.tab === "kit", "tab=kit opens the Kit (" + s.tab + ")");
+  ok(s.tab === "tobook", "an old tab=kit link opens To book and to do (" + s.tab + ")");
 
   console.log("bad values");
   await p.evaluate((id) => { location.hash = `#trip=${id}&tab=nonsense&day=99`; }, id);

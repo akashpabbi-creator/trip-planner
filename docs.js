@@ -502,17 +502,15 @@ export function init(ctx) {
   const todayYmd = () => ymd(new Date());
   function tobookView() {
     const tb = toBookList();
-    const todos = (S.trip.checklist || []).filter((x) => x.group === "todo");
-    return `<div class="docs"><div class="dc-head"><h2>To book and to do</h2><p class="muted small">Stops that need a booking first, soonest deadline on top, then your to-dos.</p></div>
+    return `<div class="docs">${ctx.renderSlot("kitTop")}<div class="dc-head"><h2>To book and to do</h2><p class="muted small">Stops that need a booking first, soonest deadline on top, then your to-dos.</p></div>
       <section class="d-sec"><div class="d-head"><h3>${ic("ticket")} To book</h3></div>
       ${tb.length ? tb.map((it) => { const i = S.trip.days.findIndex((d) => d.id === it.dayId); const late = it.toBook.deadline && it.toBook.deadline < todayYmd();
         return `<div class="tb-row ${late ? "late" : ""}" data-id="${esc(it.id)}"><span><b>${esc(it.title)}</b><span class="muted small">Day ${i + 1}${it.toBook.deadline ? ` · book by ${esc(niceD(it.toBook.deadline))}${late ? " (past)" : ""}` : ""}${it.toBook.note ? ` · ${esc(it.toBook.note)}` : ""}</span></span>
           <span class="dc-row"><button class="btn-s" data-action="tbBook" data-id="${esc(it.id)}">Add booking</button><button class="btn-s" data-action="tbDoc" data-id="${esc(it.id)}">Add document</button><button class="btn-s" data-action="tbClear" data-id="${esc(it.id)}">Not needed</button></span></div>`; }).join("")
         : `<p class="empty small">Nothing waiting to be booked. Mark a stop “To book” from its sheet.</p>`}
       </section>
-      <section class="d-sec dc-group"><div class="d-head"><h3>${ic("check-circle")} To do</h3><span class="muted small">${todos.filter((x) => x.done).length} of ${todos.length} done</span></div>
-      ${todos.length ? `<ul class="k-list">${todos.map((x) => `<li class="k-row ${x.done ? "done" : ""}"><label><input type="checkbox" data-action="kTick" data-id="${esc(x.id)}" ${x.done ? "checked" : ""}><span class="k-t">${esc(x.text)}</span></label></li>`).join("")}</ul>` : `<p class="empty small">No to-dos. Add them in the Kit.</p>`}
-      <p><button class="btn-s" data-action="tab" data-tab="kit" data-scroll="kit-todo">Add or edit to-dos</button></p></section></div>`;
+      ${ctx.checklistSection("todo", "To-dos", "No to-dos yet. Visas, tickets and things to book before you go can live here.", "Add a to-do")}
+    </div>`;
   }
   ctx.tab({ id: "tobook", icon: ic("check-circle"), label: "To book and to do", view: tobookView, order: 63, more: true });
 

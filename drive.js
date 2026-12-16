@@ -232,7 +232,7 @@ export function init(ctx) {
     const list = Array.isArray(it.driveFiles) ? it.driveFiles.filter((x) => ctx.safeUrl(x?.url)) : [];
     return list.length ? `<a class="btn-s" href="${esc(list[0].url)}" target="_blank" rel="noopener" title="Open the screenshot in Google Drive"><svg class=i aria-hidden=true><use href=icons.svg#paperclip /></svg> Screenshot${list.length > 1 ? ` (+${list.length - 1})` : ""}</a>` : "";
   });
-  ctx.slot("kitTop", section);
+  ctx.tab({ id: "drive", icon: "<svg class=i aria-hidden=true><use href=icons.svg#folder /></svg>", label: "Drive folder", order: 65, view: () => `<div class="kit">${section() || `<section class="drv-card" id="drive-none"><h3><svg class=i aria-hidden=true><use href=icons.svg#folder /></svg> Trip folder</h3><p class="muted small">No folder is set for this trip.</p></section>`}</div>`, more: true });
   ctx.action("driveSetup", setup);
   ctx.action("driveMake", () => choose(true));
   ctx.action("drivePick", () => choose(false));

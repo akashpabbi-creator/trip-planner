@@ -244,6 +244,7 @@ export function parseTripLink(hash) {
 }
 function applyLink(id, link) {
   if (!link) return;
+  if (link.tab === "kit") link.tab = "tobook"; // the Kit tab is gone: its to-dos live on To book and to do
   if (link.tab === "smart" || link.tab === "ask") { // the old Smart tab is the Things to check screen now
     S.askOpen = true;
     S.askScroll = 0;
@@ -1129,33 +1130,6 @@ function orderForTime(dayId, time) {
   if (k < 0) return nextOrder(dayId);
   return k === 0 ? list[0].order - 1 : (list[k - 1].order + list[k].order) / 2;
 }
-async function applySuggestions(ids) {
-  const all = smartAll().filter((x) => ids.includes(x.id) && x.changes.length);
-  if (!all.length) return;
-  const updates = new Map();
-  const merge = (id, patch) => updates.set(id, { ...(updates.get(id) || {}), ...patch, ...stampMe() });
-  for (const sug of all)
-    for (const c of sug.changes) {
-      if (c.type === "order") c.ids.forEach((id, k) => merge(id, { order: k + 1 }));
-      else if (c.type === "add") await S.store.addItem(S.tripId, { ...c.item, order: orderForTime(c.item.dayId, c.item.time), suggestedBy: "plan", addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe() });
-      else if (c.type === "item") {
-        const patch = { ...c.patch };
-        if (patch.order === 1e6) patch.order = nextOrder(patch.dayId) + updates.size;
-        merge(c.id, patch);
-      }
-    }
-  await S.store.batchUpdateItems(S.tripId, [...updates.entries()]);
-  for (const sug of all) await log(`applied a smart suggestion: ${sug.title}`);
-  // Reordering or moving stops changes which legs exist, so refresh travel estimates afterwards.
-  if (all.some((x) => x.kind !== "legs")) {
-    await new Promise((r) => setTimeout(r, 300));
-    const legs = smartAll().filter((x) => x.kind === "legs");
-    if (legs.length) await S.store.batchUpdateItems(S.tripId, legs.flatMap((x) => x.changes.map((c) => [c.id, { ...c.patch, ...stampMe() }])));
-  }
-  await touchTrip();
-  toast(all.length > 1 ? `Applied ${all.length} suggestions.` : "Applied.");
-}
-
 /* ------------------------------------------------------------------ modals */
 function openModal(html, onSubmit) {
   $form.innerHTML = html + `<div class="m-actions"><button type="button" value="cancel" data-close>Cancel</button><button class="primary" value="ok">Save</button></div>`;
@@ -2076,8 +2050,6 @@ document.addEventListener("click", async (e) => {
         toast("Added to Ideas.");
         return touchTrip();
       }
-      case "applySug": return applySuggestions([id]);
-      case "applyAll": return applySuggestions(smartList().filter((x) => x.level === "fix" && x.changes.length).map((x) => x.id));
       case "dismissSug": {
         const k = "dismiss-" + S.tripId;
         const set = new Set(JSON.parse(localGet(k) || "[]"));

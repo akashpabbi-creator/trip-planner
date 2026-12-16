@@ -65,7 +65,7 @@ for (const scheme of ["light", "dark"]) for (const [name, w, h, nav] of SIZES) {
     ok(!(await vis(".bar-plus")) || !barShown, "no bottom bar");
     ok(await vis(".tabs-desk [data-tab=map]"), "side menu lists Map");
   }
-  for (const t of ["ideas", "map", "kit", "budget", "changes"]) { await p.evaluate((t) => { const c = window.__tripCtx; c.S.tab = t; c.render(); }, t); await p.waitForTimeout(250); await noScroll(t); }
+  for (const t of ["ideas", "map", "notes", "budget", "changes"]) { await p.evaluate((t) => { const c = window.__tripCtx; c.S.tab = t; c.render(); }, t); await p.waitForTimeout(250); await noScroll(t); }
   // touch targets on the plan
   await p.evaluate(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.render(); });
   await p.waitForTimeout(250);

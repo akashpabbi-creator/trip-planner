@@ -1,5 +1,5 @@
-// kit: Exports (day route link, .kml), Packing + To-dos. Expenses moved to budget.js; delSpend and the rate fixer stay for older Kit expenses.
-// Other modules add their sections to the Kit tab through the "kit" slot (shown first); "kitTop" sits above even those.
+// kit: Packing screen, the shared checklist code (To-dos show on To book and to do), Exports (day route link, .kml), Packing + To-dos. Expenses moved to budget.js; delSpend and the rate fixer stay for older Kit expenses.
+// "kitTop" is the quiet offline bar above the Packing and To book screens.
 let ctx, S;
 const TRANSIT = new Set(["transit", "bus", "train", "ferry"]);
 const drafts = {}; // typed-but-unsent input values, kept across re-renders
@@ -31,7 +31,7 @@ export function init(c) {
   document.head.append(Object.assign(document.createElement("style"), { id: "css-kit", textContent: CSS }));
 
   ctx.tab({ id: "packing", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Packing", order: 51, view: viewPacking, more: true });
-  ctx.tab({ id: "kit", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Kit", order: 50, view: viewKit });
+  ctx.checklistSection = checklistSection; // the To-dos list lives on the To book and to do screen
   ctx.slot("dayHead", routeLink);
   ctx.slot("itinActions", exportButtons);
 
@@ -110,18 +110,11 @@ function routeLink(day) {
   return `<a class="btn-s k-route" href="${ctx.esc(routeUrl(stops))}" target="_blank" rel="noopener" title="The whole day as one route in Google Maps">Route</a>`;
 }
 
-/* ----------------------------------------------------------------- Kit tab */
-function viewKit() {
-  return `<div class="kit">
-    ${ctx.renderSlot("kitTop")}
-    ${ctx.renderSlot("kit")}
-    ${checklistSection("pack", "Packing", "Nothing to pack yet. Add the things you need.", "Add something to pack")}
-    ${checklistSection("todo", "To-dos", "No to-dos yet. Visas, tickets and things to book before you go can live here.", "Add a to-do")}
-  </div>`;
-}
+/* ------------------------------------------------------- Packing screen */
 function viewPacking() {
   const items = list("pack"), done = items.filter((x) => x.done).length, pct = items.length ? Math.round((done / items.length) * 100) : 0;
   return `<div class="kit packing">
+    ${ctx.renderSlot("kitTop")}
     ${items.length ? `<div class="k-sum"><span><span class="muted small">Packed</span><br><b>${done} of ${items.length}</b></span>${done === items.length ? `<span class="good"><b>All packed</b></span>` : ""}</div>
     <div class="bd-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
     ${checklistSection("pack", "Packing", `Nothing to pack yet. Add the things you need${S.aiUser ? ", or ask Gemini or Claude to suggest a list for the weather" : ""}.`, "Add something to pack")}

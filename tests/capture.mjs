@@ -251,7 +251,7 @@ try {
   });
   await ph.waitForFunction(() => window.__tripCtx.S.trip.bookings?.length === 3);
   await ph.click(".tabs-bar [data-tab=trip]");
-  await ph.click(".hub-list [data-tab=kit]");
+  await ph.click(".hub-list [data-tab=packing]");
   await ph.waitForTimeout(300);
   await ph.screenshot({ path: join(dir, "kit-phone.png"), fullPage: true });
   const overflow = await ph.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

@@ -67,6 +67,7 @@ try {
   ok(!(await p.$(".ask-screen [data-action=buildSample]")) && !(await p.$(".ask-screen [data-action=claudePlan]")) && !(await p.$(".ask-screen [data-action=geminiPlan]")), "no Fill empty days or Plan with Gemini or Claude");
   ok(!(await p.$("[data-action=analyse]")) && !(await p.$(".ask-screen [data-pref]")) && !(await p.$(".ask-screen [data-action=aiReview], .ask-screen [data-action=aiSettings], .ask-screen #ask-review, .ask-screen [data-action=copyForClaude]")), "no Analyse plan, pace menus, review or Copy plan for Claude here");
   ok(await p.isVisible(".ask-screen .sug") && !!(await p.$(".ask-screen .sug [data-action=dismissSug]")), "Things to check lists suggestions with Dismiss");
+  ok(!(await p.$(".ask-screen [data-action=applySug], .ask-screen [data-action=applyAll]")), "no rule-based Apply or Apply all buttons");
   ok(!!(await p.$(".ask-screen [data-action=tab][data-tab=changes]")), "a link to Activity");
   ok(!(await p.$(".tabs-bar")) && (await p.textContent(".thead h1")) === "Things to check", "it is a page of its own (no bottom bar)");
   // dismiss + bring back
@@ -75,15 +76,12 @@ try {
   ok((await p.$$(".ask-screen .sug")).length === n0 - 1 && !!(await p.$(".ask-screen [data-action=undismiss]")), "Dismiss hides one and offers to bring it back");
   await p.click(".ask-screen [data-action=undismiss]");
   ok((await p.$$(".ask-screen .sug")).length === n0, "Show dismissed brings it back");
-  // the pace / transport / finish-by settings live in Trip, Settings
+  // pace / transport / finish-by were removed from Settings
   await p.click("[data-action=askClose]");
   await gone(p);
   await p.evaluate(() => window.__tripCtx.openTab("settings"));
-  await p.waitForSelector("#trip-settings [data-pref=pace]");
-  ok(!!(await p.$("#trip-settings [data-pref=travel]")) && !!(await p.$("#trip-settings [data-pref=dayEnd]")), "Settings has pace, getting around and finish by");
-  await p.selectOption("#trip-settings [data-pref=pace]", "relaxed");
-  await p.waitForFunction(() => window.__tripCtx.S.trip.prefs?.pace === "relaxed");
-  ok(true, "the pace setting saves");
+  await p.waitForSelector("#trip-details");
+  ok(!(await p.$("[data-pref]")) && !(await p.$("#trip-settings")), "Settings no longer has pace, getting around or finish by");
   await open(p);
 
   console.log("closing");
