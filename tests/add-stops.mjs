@@ -184,7 +184,7 @@ try {
   await p.context().close();
 
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v67"/.test(sw), "CACHE is trips-shell-v67");
+  ok(/const CACHE = "trips-shell-v68"/.test(sw), "CACHE is trips-shell-v68");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);
