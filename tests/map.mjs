@@ -152,7 +152,7 @@ try {
   ok((await d.$$(".mp-row")).length === 3 && /Pitti Palace/.test(await d.textContent(".mp-list")), "Show list lists the day's stops and the ideas under the map");
   await d.click(".mp-row");
   await d.waitForSelector(".leaflet-popup");
-  ok(/Pitti Palace/.test(await d.textContent(".leaflet-popup-content")), "tapping a list row opens that pin");
+  ok(/Pitti Palace/.test(await d.textContent(".leaflet-popup-content")), "tapping a list row opens that pin: " + (await d.textContent(".leaflet-popup-content")).slice(0, 80) + " rows=" + (await d.$$eval(".mp-row", (r) => r.map((x) => x.textContent.trim().slice(0, 20)).join("/"))));
   await d.click("[data-action=mapList]");
   await d.click(".mp-chips .chip:first-child");
   await d.waitForTimeout(700);
