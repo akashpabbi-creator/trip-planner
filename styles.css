@@ -882,6 +882,8 @@ body.at-home .toast[hidden] { display: none; }
 .day-addbox input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; padding: 0 16px; border-radius: 99px; }
 .day-add.day-addbox .primary { min-height: 44px; padding: 0 20px; border-radius: 99px; }
 .day-add.day-addbox .ic-b { width: 44px; height: 44px; min-width: 44px; flex: none; border-radius: 99px; }
+/* phones: the add box uses the full width so its placeholder is never cut */
+@media (max-width: 480px) { .day .day-add.day-addbox { margin-left: 0; } .day-addbox input { padding: 0 14px; } }
 
 /* ---------------- tablet and laptop layout (device review, job 4) ---------------- */
 /* Plan side panel from 760 px: the day map and the ideas waiting. A laptop shows it beside the side menu; an upright tablet puts it in a second column. */
@@ -918,3 +920,5 @@ body.at-home .toast[hidden] { display: none; }
   .home { max-width: 1120px; }
   .trip-cards { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 }
+/* laptop and tablet side panel: a short screen gets a shorter map so the panel fits; anything left over scrolls inside it */
+@media (min-width: 760px) and (max-height: 860px) { .side-map { height: 190px; } .side-card { margin-bottom: 10px; } }

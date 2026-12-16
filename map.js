@@ -16,6 +16,7 @@ const CSS = `
 .mp-host { position: relative; isolation: isolate; height: clamp(380px, calc(100dvh - 340px), 780px); border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--accent-soft); box-shadow: var(--shadow); }
 .mp-host .mp-load { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-size: 14px; }
 .mp-canvas { position: absolute; inset: 0; }
+.mp-note { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 500; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--muted); font-size: 12.5px; text-align: center; pointer-events: none; }
 .mp-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
 .mp-bar .muted { margin: 0; flex: 1 1 200px; }
 .mp-tog { display: inline-flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -67,6 +68,7 @@ const M = {
 };
 
 export function init(ctx) {
+  window.__tripMaps = { main: () => M.map, mini: () => MINI.map }; // read by tests/real-use.mjs
   M.ctx = ctx;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-map", textContent: CSS }));
   ctx.tab({ id: "map", icon: "<svg class=i aria-hidden=true><use href=icons.svg#map /></svg>", label: "Map", order: 20, view: () => view(ctx) });
@@ -107,6 +109,38 @@ export function init(ctx) {
 const popOpts = () => ({ maxWidth: Math.max(180, Math.min(300, (M.el?.clientWidth || window.innerWidth) - 56)), autoPanPadding: [12, 12] });
 const has = (it) => Number.isFinite(it.lat) && Number.isFinite(it.lng);
 const colorOf = (i) => COLORS[i % COLORS.length];
+
+
+// Where to look when a day has nothing pinned: that day's stay (the day's base town or the hotel booked for its date), else the trip's own place,
+// else every pinned stop in the trip. Returns { pts, zoom } (pts: [lat, lng] list) or null.
+function emptyView(ctx, sel) {
+  const { S } = ctx, t = S.trip;
+  const all = S.items.filter((it) => has(it) && !it.rest);
+  const norm = (x) => String(x || "").toLowerCase();
+  if (sel !== "all" && t.days[sel]) {
+    const d = t.days[sel];
+    const names = [d.base];
+    let dt = null;
+    try { dt = ctx.dayDate?.(sel); } catch {}
+    const ymd = dt ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}` : "";
+    for (const b of t.bookings || []) {
+      if (b.kind !== "hotel" || !ymd || !b.start || !b.end || !(b.start.slice(0, 10) <= ymd && ymd < b.end.slice(0, 10) || b.start.slice(0, 10) === ymd)) continue;
+      names.push(b.title, String(b.address || "").split(",").pop());
+    }
+    const keys = names.map((n) => norm(n).trim()).filter((n) => n.length > 2);
+    const stays = all.filter((it) => it.category === "stay" && keys.some((k) => norm(it.title + " " + it.location).includes(k)));
+    const near = stays.length ? stays : all.filter((it) => keys.some((k) => norm(it.location + " " + it.title).includes(k) || (norm(it.location).length > 2 && k.includes(norm(it.location)))));
+    if (near.length) return { pts: near.map((it) => [it.lat, it.lng]), zoom: stays.length ? 14 : 12 };
+  }
+  if (t.place && Number.isFinite(Number(t.place.lat)) && Number.isFinite(Number(t.place.lng)) && t.place.lat !== null && t.place.lng !== null) return { pts: [[Number(t.place.lat), Number(t.place.lng)]], zoom: 11 };
+  if (all.length) return { pts: all.map((it) => [it.lat, it.lng]), zoom: 12 };
+  return null;
+}
+function fitView(map, v, pad, maxZoom) {
+  if (!v) return;
+  if (v.pts.length === 1) map.setView(v.pts[0], v.zoom);
+  else map.fitBounds(v.pts, { padding: [pad, pad], maxZoom });
+}
 
 // What is on the map right now: per shown day its stops, plus ideas.
 function data(ctx) {
@@ -179,10 +213,11 @@ function syncMini(ctx) {
   const L = M.L;
   const sel = host.dataset.day === "all" ? "all" : Number(host.dataset.day) || 0;
   const days = S.trip.days.map((d, i) => ({ i, pts: ctx.dayItems(d.id).filter(has) })).filter((x) => sel === "all" || x.i === sel);
-  if (!days.some((x) => x.pts.length)) { host.innerHTML = `<div class="mp-load">Pins show up here as stops get a place.</div>`; return; }
+  const empty = !days.some((x) => x.pts.length);
   host.innerHTML = "";
   if (!MINI.el) { MINI.el = document.createElement("div"); MINI.el.className = "mp-canvas"; }
   host.append(MINI.el);
+  if (empty) host.insertAdjacentHTML("beforeend", `<div class="mp-note">Pins show up here as stops get a place.</div>`);
   if (!MINI.map) {
     MINI.map = L.map(MINI.el, { zoomControl: false, attributionControl: true }).setView([20, 0], 2);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' }).addTo(MINI.map);
@@ -190,7 +225,8 @@ function syncMini(ctx) {
     MINI.sig = "";
   }
   MINI.map.invalidateSize();
-  const sig = JSON.stringify([S.tripId, sel, days.map((x) => x.pts.map((p) => [p.id, p.lat, p.lng, !!p.done]))]);
+  const fb = empty ? emptyView(ctx, sel) : null;
+  const sig = JSON.stringify([S.tripId, sel, days.map((x) => x.pts.map((p) => [p.id, p.lat, p.lng, !!p.done])), fb]);
   if (sig === MINI.sig) return;
   MINI.sig = sig;
   MINI.layer.clearLayers();
@@ -203,7 +239,8 @@ function syncMini(ctx) {
       bounds.push([p.lat, p.lng]);
     });
   }
-  if (bounds.length === 1) MINI.map.setView(bounds[0], 14);
+  if (empty) fitView(MINI.map, fb, 28, 13);
+  else if (bounds.length === 1) MINI.map.setView(bounds[0], 14);
   else MINI.map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
 }
 
@@ -275,8 +312,11 @@ function draw(ctx) {
     M.markers.set(b.it.id, m);
     bounds.push([b.it.lat, b.it.lng]);
   }
-  const key = String(M.sel) + (M.ideas ? "i" : "") + ":" + S.tripId;
-  if (bounds.length && key !== M.fitKey) {
+  const key = String(M.sel) + (M.ideas ? "i" : "") + ":" + S.tripId + (bounds.length ? "" : "-empty");
+  if (!bounds.length && key !== M.fitKey) {
+    M.fitKey = key;
+    fitView(M.map, emptyView(ctx, M.sel), 36, 13);
+  } else if (bounds.length && key !== M.fitKey) {
     M.fitKey = key;
     if (bounds.length === 1) M.map.setView(bounds[0], 13);
     else M.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });

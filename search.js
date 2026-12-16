@@ -1,4 +1,4 @@
-// Trip search: one box that looks through Ideas, every day's stops, Bookings, Kit to-dos and packing, and Trip notes.
+// Trip search: one box that looks through Ideas, every day's stops, Bookings, To book to-dos and packing, and Trip notes.
 // Runs on the phone from what the trip already holds (offline too, no AI). Also exports the matcher the Ideas tab filter uses.
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const words = (q) => fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -71,7 +71,7 @@ export function init(ctx) {
     add("Ideas", idea.filter((i) => itemMatches(i, q, cat(i).label)).map((i) => itemHit(i)));
     add("Bookings", (t.bookings || []).filter((b) => matchText([b.title, b.ref, b.from, b.to, b.address, b.notes, b.kind], q))
       .map((b) => ({ kind: "booking", id: b.id, title: b.title || b.kind || "Booking", sub: snippet([b.ref, b.address, b.notes, [b.from, b.to].filter(Boolean).join(" → ")], q) || (b.start || "").slice(0, 10), icon: "<svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg>" })));
-    add("Kit", (t.checklist || []).filter((x) => matchText([x.text], q))
+    add("To book and to do", (t.checklist || []).filter((x) => matchText([x.text], q))
       .map((x) => ({ kind: "kit", id: x.id, title: x.text, sub: x.group === "pack" ? "Packing" : "To-do", icon: x.group === "pack" ? "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>" : "<svg class=i aria-hidden=true><use href=icons.svg#check-circle /></svg>" })));
     add("Trip notes", (Array.isArray(t.tripNotes) ? t.tripNotes : []).filter((n) => matchText([n.text], q))
       .map((n) => ({ kind: "note", id: n.id, title: String(n.text).split("\n")[0].slice(0, 80), sub: snippet([String(n.text).split("\n").slice(1).join(" ")], q), icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>" })));
@@ -80,7 +80,7 @@ export function init(ctx) {
 
   function paint() {
     const q = ov.querySelector("input").value, box = ov.querySelector(".srch-res");
-    if (!words(q).length) return void (box.innerHTML = `<p class="empty">Type to search names, notes, addresses and tips across Plan, Ideas, Bookings, Kit and Trip notes.</p>`);
+    if (!words(q).length) return void (box.innerHTML = `<p class="empty">Type to search names, notes, addresses and tips across Plan, Ideas, Bookings, To book and Trip notes.</p>`);
     const groups = run(q);
     box.innerHTML = groups.length
       ? groups.map((g) => `<div class="srch-g">${esc(g.label)} · ${g.hits.length}</div>${g.hits.map((h) => `<button type="button" class="srch-r" data-action="searchGo" data-kind="${h.kind}" data-id="${esc(h.id)}"><b>${h.icon} ${mark(h.title, q)}</b>${h.sub ? `<small>${mark(h.sub, q)}</small>` : ""}</button>`).join("")}`).join("")

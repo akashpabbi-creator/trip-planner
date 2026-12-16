@@ -751,12 +751,12 @@ function legView(prev, it, dayIdx) {
 
 function viewPlan() {
   const t = S.trip;
-  const ch = checks().filter((c) => c.level !== "info").slice(0, 4);
   const todayI = today();
-  // A calm stack: Today first, then the drafted-plan banner, and quiet extras last.
-  const checkBox = !ch.length ? "" : ch.length === 1
-    ? `<div class="check ${ch[0].level}">${esc(ch[0].text)}</div>`
-    : `<details class="checks"><summary class="${ch.some((c) => c.level === "bad") ? "bad" : "warn"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${ch.length} things to check</span><b>See</b></summary>${ch.map((c) => `<div class="check ${c.level}">${esc(c.text)}</div>`).join("")}</details>`;
+  // One number everywhere: the same count as the Trip badge and Things to check. The banner lists the top few and links to the rest.
+  const all = smartList();
+  const ch = all.slice(0, 4);
+  const lvl = (x) => (x.level === "fix" ? "warn" : "info");
+  const checkBox = !all.length ? "" : `<details class="checks"><summary class="${all.some((x) => x.level === "fix") ? "warn" : "info"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${all.length} thing${all.length === 1 ? "" : "s"} to check</span><b>See</b></summary>${ch.map((x) => `<div class="check ${lvl(x)}">${esc(x.title)}</div>`).join("")}<button type="button" class="link" data-action="ask">See all ${all.length}</button></details>`;
   const selI = planMod.selected(planH());
   const asstInner = `
     ${slot("planTop")}
@@ -789,7 +789,7 @@ function viewPlan() {
         ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d)}`}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
         <form class="day-add day-addbox" data-dayadd="${d.id}" autocomplete="off">
-          <input name="q" type="text" enterkeyhint="done" placeholder="Add a stop: type a name or paste a link" aria-label="Add a stop to Day ${i + 1}">
+          <input name="q" type="text" enterkeyhint="done" placeholder="Add a stop or link" aria-label="Add a stop to Day ${i + 1}">
           <button type="submit" class="primary">Add</button>
           <button type="button" class="btn-s ic-b" data-action="newItem" data-day="${d.id}" title="Add with details (time, cost, notes)" aria-label="Add with details">${ic("edit")}</button>
         </form>
@@ -803,9 +803,8 @@ function viewPlan() {
 function emptyDayHtml(d) {
   const waiting = ideas();
   const fresh = ideasMod.newOnes({ S }, waiting).length;
-  const allEmpty = S.trip.days.every((x) => !dayItems(x.id).length);
   return `<div class="empty small day-empty"><p><b>Nothing planned yet</b></p>
-    ${S.aiUser && allEmpty ? `<div class="empty-links"><button type="button" class="btn-s" data-action="openAssistant" data-to="gemini" data-day="${esc(d.id)}">Open Gemini</button><button type="button" class="btn-s" data-action="openAssistant" data-to="claude" data-day="${esc(d.id)}">Open Claude</button><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
+    ${S.aiUser ? `<div class="empty-links"><button type="button" class="btn-s" data-action="openAssistant" data-to="gemini" data-day="${esc(d.id)}">Open Gemini</button><button type="button" class="btn-s" data-action="openAssistant" data-to="claude" data-day="${esc(d.id)}">Open Claude</button><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
     ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
   </div>`;
 }
@@ -1464,6 +1463,7 @@ function editDay(id) {
     </div>
     <label>Notes<textarea name="notes" rows="2">${esc(d.notes || "")}</textarea></label>
     <div class="row">
+      ${S.aiUser ? `<button type="button" data-action="openAssistant" data-to="gemini" data-day="${esc(id)}">Plan this day with Gemini</button><button type="button" data-action="openAssistant" data-to="claude" data-day="${esc(id)}">Plan this day with Claude</button>` : ""}
       <button type="button" data-insert-before>Add a day before</button>
       <button type="button" data-insert>Add a day after</button>
       <button type="button" data-clear ${dayItems(id).length ? "" : "disabled"}><svg class=i aria-hidden=true><use href=icons.svg#broom /></svg> Clear this day</button>

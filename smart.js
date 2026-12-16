@@ -272,23 +272,26 @@ export function analyse(ctx) {
     }
 
   // 7. Must-dos that aren't on a day.
+  const mustCards = [];
   for (const it of ideas().filter((x) => x.mustDo)) {
     const target = bestDayFor(it, days, loadOf, maxMin);
-    out.push({
+    mustCards.push({
       id: `must-${it.id}`, kind: "must", level: "fix",
       title: `Schedule ${who(it.addedBy) === "You" ? "your" : who(it.addedBy) + "'s"} must-do “${it.title}”`,
       detail: target ? `Day ${target.i + 1} has room${target.near ? " and it's close to what's already planned there" : ""}.` : "Every day is full. Add a day or move something.",
       changes: target ? [{ type: "item", id: it.id, patch: { dayId: target.d.id, order: 1e6 } }] : [],
     });
   }
+  out.push(...groupCards(mustCards, "must-all", "must", (n) => `${n} must-dos not on a day yet`));
 
   // 8. Empty days while ideas are waiting: fill with a nearby cluster.
   const waiting = ideas().filter((x) => !x.mustDo);
+  const fillCards = [];
   for (const { d, i, items } of days) {
     if (items.length || !waiting.length) continue;
     const seed = waiting.find(has) || waiting[0];
     const cluster = [seed, ...waiting.filter((x) => x !== seed && (km(seed, x) ?? 999) < 15)].slice(0, 4);
-    out.push({
+    fillCards.push({
       id: `fill-${d.id}`, kind: "fill", level: "tip",
       title: `Day ${i + 1} is empty`,
       detail: `Fill it with ${cluster.map((x) => "“" + x.title + "”").join(", ")}${cluster.length > 1 && has(seed) ? " (close to each other)" : ""}.`,
@@ -296,6 +299,7 @@ export function analyse(ctx) {
     });
     waiting.splice(0, waiting.length, ...waiting.filter((x) => !cluster.includes(x)));
   }
+  out.push(...groupCards(fillCards, "fill-all", "fill", (n) => `${n} days are empty`));
 
   // 9. Fair share: make sure both people's picks make it in.
   const members = trip.members || [];
@@ -351,6 +355,17 @@ export function analyse(ctx) {
 
   const order = { fix: 0, tip: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+// Repeats of one kind of card become a single card that lists them (nothing is removed); one card stays as it is.
+// The grouped card keeps every change, so applying it does all of them.
+function groupCards(cards, id, kind, title) {
+  if (cards.length < 2) return cards;
+  return [{
+    id, kind, level: cards[0].level, title: title(cards.length),
+    detail: cards.map((c) => c.title + (c.detail ? ": " + c.detail : "")).join("\n"),
+    changes: cards.flatMap((c) => c.changes),
+  }];
 }
 
 // Day with the most spare time, preferring one whose stops are near the item.
