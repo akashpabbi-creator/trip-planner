@@ -462,17 +462,19 @@ function renderUser() {
   box.innerHTML = `<button class="avatar-btn" data-action="userMenu" aria-label="Account menu" aria-expanded="${!!S.userMenu}" title="${esc(S.me.email)}">${S.me.photo ? `<img src="${esc(S.me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${ini}</span></button>
     ${S.userMenu ? `<div class="user-menu" role="menu"><div class="um-name">${esc(S.me.name || "")}</div><div class="um-mail">${esc(S.me.email || "")}</div><button class="um-out" role="menuitem" data-action="signout">Sign out</button></div>` : ""}`;
 }
-const wideMQ = typeof matchMedia === "function" ? matchMedia("(min-width: 1100px)") : null;
+// The Plan side panel (day map, ideas waiting) shows from 760 px: a laptop, or a tablet held upright.
+const wideMQ = typeof matchMedia === "function" ? matchMedia("(min-width: 760px)") : null;
 const isWide = () => !!wideMQ?.matches;
 wideMQ?.addEventListener?.("change", () => { if (S.trip) render(); });
-// Plan tab, desktop: the right-hand panel holds the assistant card, weather and the first few ideas.
+// Plan tab, laptop and upright tablet: the right-hand panel holds the assistant card, the day map and the first few ideas (weather is already on the day chips and the day header).
 function sidePanel(asst) {
   const t = S.trip;
-  const w = t.weather?.days || [];
   const list = ideas().slice(0, 5);
+  const selI = planMod.selected(planH());
+  const sel = S.planAll ? "all" : selI;
   return `<aside class="side">
     ${asst}
-    ${w.length ? `<section class="side-card"><h4>Weather</h4><div class="wx-strip">${w.map((d, i) => `<div class="wx-day"><div class="muted small">${dayDate(i) ? dayDate(i).toLocaleDateString(undefined, { weekday: "short" }) : "Day " + (i + 1)}</div><div class="wx-ic">${wxIcon(d.icon)}</div><div><b>${d.max}°</b> <span class="muted">${d.min}°</span></div></div>`).join("")}</div></section>` : ""}
+    <section class="side-card side-map-card"><h4>${S.planAll ? "All days" : "Day " + (selI + 1)} on the map <button class="link" data-action="${S.planAll ? "tab" : "mapDay"}" data-tab="map" data-id="${selI}">Open map</button></h4><div class="side-map" id="sideMap" data-day="${sel}"><div class="mp-load">Loading map…</div></div></section>
     <section class="side-card"><h4>Ideas waiting${ideas().length ? ` <span class="muted">${ideas().length}</span>` : ""}</h4>
       ${list.length ? list.map((it) => `<div class="side-idea"><span class="si-t">${esc(it.title)}</span><button class="btn-s" data-action="schedule" data-id="${it.id}">Add to day</button></div>`).join("") : `<p class="muted small">No ideas waiting. Paste a link to save one.</p>`}
       <button class="link" data-action="tab" data-tab="ideas">See all ideas</button>

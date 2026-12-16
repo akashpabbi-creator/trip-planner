@@ -676,7 +676,7 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
   .side-idea .btn-s { flex: none; }
   .side-card > .link { margin-top: 4px; padding-left: 0; }
 }
-@media (max-width: 1099px) { .side { display: none; } }
+@media (max-width: 759px) { .side { display: none; } }
 .cover-opt span small { display: block; font-size: 9.5px; font-weight: 500; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
 .trip:not(.has-side) { }
 @media (min-width: 1100px) { .trip:not(.has-side) { grid-template-columns: 210px minmax(0, 1040px); } }
@@ -882,3 +882,39 @@ body.at-home .toast[hidden] { display: none; }
 .day-addbox input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; padding: 0 16px; border-radius: 99px; }
 .day-add.day-addbox .primary { min-height: 44px; padding: 0 20px; border-radius: 99px; }
 .day-add.day-addbox .ic-b { width: 44px; height: 44px; min-width: 44px; flex: none; border-radius: 99px; }
+
+/* ---------------- tablet and laptop layout (device review, job 4) ---------------- */
+/* Plan side panel from 760 px: the day map and the ideas waiting. A laptop shows it beside the side menu; an upright tablet puts it in a second column. */
+@media (min-width: 760px) {
+  .side-card { background: var(--panel); border-radius: 20px; box-shadow: var(--shadow); padding: 12px 14px 10px; margin: 0 0 14px; }
+  .side-card h4 { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .side-map-card h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-map-card h4 .link { padding: 0; min-height: 0; font-size: 13px; font-weight: 600; }
+  .side-map { position: relative; isolation: isolate; height: 250px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--accent-soft); }
+  .side-map .mp-load { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  .side-idea { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .side-idea .si-t { font-size: 13.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side-idea .btn-s { flex: none; }
+  .side-card > .link { margin-top: 4px; padding-left: 0; }
+}
+@media (min-width: 760px) and (max-width: 1099px) {
+  main:has(.trip.has-side) { max-width: 1040px; }
+  .trip.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 270px; column-gap: 20px; align-items: start; }
+  .trip.has-side > * { grid-column: 1; min-width: 0; }
+  .trip.has-side > .side { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: calc(var(--tb, 56px) + 16px); max-height: calc(100vh - var(--tb, 56px) - 32px); overflow-y: auto; scrollbar-width: thin; margin-top: 4px; }
+  .side .asst { margin: 0 0 14px; }
+}
+/* denser stop rows wherever there is room: more of the day on screen */
+@media (min-width: 701px) {
+  .day .card { padding: 7px 12px; row-gap: 4px; }
+  .day .card .thumb { width: 44px; height: 44px; }
+  .tm { top: 9px; }
+  .leg { padding: 4px 0 6px 4px; }
+  .day { margin-bottom: 10px; }
+}
+/* laptop: the paste box lives on Plan and Ideas only; the Trip screens and the Map have their own controls */
+@media (min-width: 1100px) {
+  .trip:not(.tab-plan):not(.tab-ideas) .add-wrap { display: none; }
+  .home { max-width: 1120px; }
+  .trip-cards { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+}

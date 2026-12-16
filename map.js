@@ -165,8 +165,51 @@ function loadLeaflet() {
   return M.loading;
 }
 
+// The small day map in the Plan side panel (laptop and upright tablet): its own Leaflet map, same pins, no popups.
+const MINI = { map: null, el: null, layer: null, sig: "" };
+function syncMini(ctx) {
+  const host = document.getElementById("sideMap");
+  const { S } = ctx;
+  if (!host || !S.trip) return;
+  if (!M.L) {
+    if (M.failed) host.innerHTML = `<div class="mp-load">Map not available offline.</div>`;
+    else loadLeaflet().then(() => syncMini(ctx)).catch(() => {});
+    return;
+  }
+  const L = M.L;
+  const sel = host.dataset.day === "all" ? "all" : Number(host.dataset.day) || 0;
+  const days = S.trip.days.map((d, i) => ({ i, pts: ctx.dayItems(d.id).filter(has) })).filter((x) => sel === "all" || x.i === sel);
+  if (!days.some((x) => x.pts.length)) { host.innerHTML = `<div class="mp-load">Pins show up here as stops get a place.</div>`; return; }
+  host.innerHTML = "";
+  if (!MINI.el) { MINI.el = document.createElement("div"); MINI.el.className = "mp-canvas"; }
+  host.append(MINI.el);
+  if (!MINI.map) {
+    MINI.map = L.map(MINI.el, { zoomControl: false, attributionControl: true }).setView([20, 0], 2);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>' }).addTo(MINI.map);
+    MINI.layer = L.layerGroup().addTo(MINI.map);
+    MINI.sig = "";
+  }
+  MINI.map.invalidateSize();
+  const sig = JSON.stringify([S.tripId, sel, days.map((x) => x.pts.map((p) => [p.id, p.lat, p.lng, !!p.done]))]);
+  if (sig === MINI.sig) return;
+  MINI.sig = sig;
+  MINI.layer.clearLayers();
+  const bounds = [];
+  for (const x of days) {
+    const color = colorOf(x.i);
+    if (x.pts.length > 1) L.polyline(x.pts.map((p) => [p.lat, p.lng]), { color, weight: 3, opacity: 0.8 }).addTo(MINI.layer);
+    x.pts.forEach((p, k) => {
+      L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="mp-w"><div class="mp-pin ${p.done ? "done" : ""}" style="background:${color}"><span>${k + 1}</span></div></div>`, iconSize: [30, 30], iconAnchor: [15, 30] }), title: p.title, interactive: false }).addTo(MINI.layer);
+      bounds.push([p.lat, p.lng]);
+    });
+  }
+  if (bounds.length === 1) MINI.map.setView(bounds[0], 14);
+  else MINI.map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+}
+
 function sync(ctx) {
   const { S } = ctx;
+  syncMini(ctx);
   if (S.tab !== "map" || !S.trip) { M.scrolled = false; return; }
   const host = document.getElementById("mapHost");
   if (!host) return;
