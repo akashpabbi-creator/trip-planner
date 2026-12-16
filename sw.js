@@ -1,16 +1,19 @@
 // Minimal service worker: makes the app installable (needed for "Share to Trips" on Android)
 // and keeps the app shell available offline. Data sync is handled by Firestore itself.
 // Bump CACHE on every release: a changed sw.js is what makes open apps show the "New version" refresh notice.
-const CACHE = "trips-shell-v64";
+const CACHE = "trips-shell-v65";
 // Firebase SDK and fonts live on other origins; versioned URLs, so cache-first is safe. Kept across shell bumps.
 const CDN = "trips-cdn-v1";
 const FBJS = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/10.12.2/" + f);
-const CDN_HOSTS = ["https://www.gstatic.com/firebasejs/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
+// Leaflet (map.js) is loaded from the versioned unpkg path, so the Map keeps working offline once it has been opened or installed.
+const LEAF = "https://unpkg.com/leaflet@1.9.4/dist/";
+const LEAFLET = ["leaflet.js", "leaflet.css"].map((f) => LEAF + f);
+const CDN_HOSTS = ["https://www.gstatic.com/firebasejs/", LEAF, "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
 async function cdnFetch(request) {
   const c = await caches.open(CDN);
   const hit = await c.match(request);
   const net = fetch(request).then((r) => {
-    if (r.ok || (r.type === "opaque" && request.url.includes("fonts."))) c.put(request, r.clone());
+    if (r.ok || (r.type === "opaque" && (request.url.includes("fonts.") || request.url.startsWith(LEAF)))) c.put(request, r.clone());
     return r;
   });
   // fonts.googleapis CSS: stale-while-revalidate; everything else cache-first.
@@ -56,6 +59,7 @@ self.addEventListener("install", (e) =>
   e.waitUntil(
     caches.open(CACHE).then((c) => c.addAll(SHELL))
       .then(() => caches.open(CDN).then((c) => Promise.all(FBJS.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })))))).catch(() => {})) // best effort
+      .then(() => caches.open(CDN).then((c) => Promise.all(LEAFLET.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })).catch(() => {}))))).catch(() => {})) // best effort, never fails the install
       .then(() => self.skipWaiting())
   )
 );

@@ -33,11 +33,13 @@ const CSS = `
 .bd-add { position: sticky; bottom: 76px; margin: 14px 0 0; }
 .bd-add button { width: 100%; min-height: 52px; font-size: 16px; }
 .bd-days { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; }
-.bd-days label { flex: none; }
+.bd-days label { flex: none; position: relative; }
 .bd-days input { position: absolute; opacity: 0; pointer-events: none; }
 .bd-days span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); font-weight: 600; background: var(--panel); }
-.bd-days input:checked + span { background: var(--accent); color: var(--on-accent, #1b1b1b); border-color: var(--accent); }
-.bd-amtrow { display: flex; gap: 8px; }
+.bd-days input:checked + span { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.bd-form { min-width: 0; }
+.bd-form > * { min-width: 0; }
+.bd-amtrow { display: flex; gap: 8px; min-width: 0; }
 .bd-amtrow input { flex: 1; min-width: 0; font-size: 22px; }
 .bd-amtrow select { flex: 0 0 96px; }
 .bd-form label.bd-chk { display: flex; align-items: center; gap: 10px; }
@@ -51,8 +53,7 @@ export function init(ctx) {
   const { S, esc, toast, uid } = ctx;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-budget", textContent: CSS }));
   const trip = () => S.trip;
-  const INR = new Intl.NumberFormat("en-IN", { style: "currency", currency: HOME, maximumFractionDigits: 0 });
-  const inr = (n) => INR.format(Math.round(Number(n) || 0));
+  const inr = (n) => ctx.money(Math.round(Number(n) || 0), HOME); // the one money formatter (app.js), Indian grouping for INR
   const days = () => trip()?.days || [];
   const dayIdx = (dayId) => days().findIndex((d) => d.id === dayId);
   const dayYmd = (i) => (ctx.dayDate(i) ? ymd(ctx.dayDate(i)) : "");

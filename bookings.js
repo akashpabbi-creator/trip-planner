@@ -172,6 +172,8 @@ const CSS = `
 .bk-meta a { color: var(--accent); }
 .bk-ref { border: 1px dashed var(--line); background: var(--panel-2); border-radius: 8px; padding: 1px 8px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--ink); }
 .bk-acts { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.bk-card > .dc-row { grid-column: 2 / 4; min-width: 0; }
+.bk-card .btn-s, .bk-acts .btn-s { white-space: normal; text-align: center; flex: 0 1 auto; }
 .bk-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bk-pill { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .bk-warn { font-size: 12px; color: var(--warn); }
@@ -242,7 +244,7 @@ export function init(ctx) {
         ${local || when ? `<span>${local || esc(when)}</span>` : ""}${route ? `<span>${esc(route)}</span>` : ""}
         ${b.ref ? `<button class="bk-ref" data-action="bkCopy" data-id="${esc(b.id)}" title="Tap to copy">${esc(b.ref)}</button>` : ""}
         ${b.address ? `<a href="${esc(mapLink(b.address))}" target="_blank" rel="noopener"><svg class=i aria-hidden=true><use href=icons.svg#pin /></svg> ${esc(b.address)}</a>` : ""}
-        ${Number(b.cost) ? `<span>${esc(b.currency || cur())} ${Number(b.cost).toLocaleString()}</span>` : ""}
+        ${Number(b.cost) ? `<span>${esc(ctx.money(b.cost, (b.currency || cur()).toUpperCase()))}</span>` : ""}
         ${conv === null ? `<span class="bk-warn">Not in the budget (different currency)</span>` : ""}
         ${b.notes ? `<span>${esc(b.notes)}</span>` : ""}
       </div>

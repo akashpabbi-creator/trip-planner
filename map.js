@@ -5,7 +5,8 @@ const COLORS = ["#f2b27a", "#d9622b", "#3a4270", "#a23b8f", "#b88a1c", "#4a8f2f"
 const IDEA = "#8a918c";
 
 const CSS = `
-.mp { display: grid; gap: 10px; }
+.mp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.mp > * { min-width: 0; max-width: 100%; }
 .mp-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .mp-chips::-webkit-scrollbar { display: none; }
 .mp-chips .chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 600; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; }
@@ -40,7 +41,7 @@ const CSS = `
 .mp .leaflet-popup-content-wrapper { background: var(--panel); color: var(--ink); border-radius: 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, .22); }
 .mp .leaflet-popup-tip { background: var(--panel); }
 .mp .leaflet-popup-close-button { width: 36px; height: 36px; font-size: 20px; line-height: 36px; color: var(--muted); }
-.mp .leaflet-popup-content { margin: 12px 14px; font-family: var(--font); font-size: 14px; line-height: 1.35; min-width: 190px; }
+.mp .leaflet-popup-content { margin: 12px 14px; font-family: var(--font); font-size: 14px; line-height: 1.35; min-width: min(190px, 100%); }
 .mp .leaflet-popup-content b { display: block; margin-bottom: 2px; font-family: var(--display); font-size: 16px; }
 .mp .leaflet-popup-content .muted { margin: 0 0 8px; }
 .mp-pop-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -102,6 +103,8 @@ export function init(ctx) {
   });
 }
 
+// Popups never wider than the map minus a margin, so they stay inside it on a phone.
+const popOpts = () => ({ maxWidth: Math.max(180, Math.min(300, (M.el?.clientWidth || window.innerWidth) - 56)), autoPanPadding: [12, 12] });
 const has = (it) => Number.isFinite(it.lat) && Number.isFinite(it.lng);
 const colorOf = (i) => COLORS[i % COLORS.length];
 
@@ -210,7 +213,7 @@ function draw(ctx) {
   const bounds = [];
   for (const g of ideas) {
     if (!has(g)) continue;
-    const m = L.marker([g.lat, g.lng], { icon: ideaIcon(g), title: g.title }).bindPopup(() => popup(ctx, g, null)).addTo(M.layer);
+    const m = L.marker([g.lat, g.lng], { icon: ideaIcon(g), title: g.title }).bindPopup(() => popup(ctx, g, null), popOpts()).addTo(M.layer);
     M.markers.set(g.id, m);
     bounds.push([g.lat, g.lng]);
   }
@@ -219,13 +222,13 @@ function draw(ctx) {
     const pts = x.stops.filter(has);
     if (pts.length > 1) L.polyline(pts.map((p) => [p.lat, p.lng]), { color, weight: 4, opacity: 0.8 }).addTo(M.layer);
     pts.forEach((p, k) => {
-      const m = L.marker([p.lat, p.lng], { icon: pinIcon(k + 1, color, p), title: p.title, zIndexOffset: 100 }).bindPopup(() => popup(ctx, p, x.i)).addTo(M.layer);
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(k + 1, color, p), title: p.title, zIndexOffset: 100 }).bindPopup(() => popup(ctx, p, x.i), popOpts()).addTo(M.layer);
       M.markers.set(p.id, m);
       bounds.push([p.lat, p.lng]);
     });
   }
   for (const b of backs(ctx)) {
-    const m = L.marker([b.it.lat, b.it.lng], { icon: backupIcon(b.it, colorOf(b.day)), title: b.it.title + " (backup)" }).bindPopup(() => popup(ctx, b.it, b.day, b.main)).addTo(M.layer);
+    const m = L.marker([b.it.lat, b.it.lng], { icon: backupIcon(b.it, colorOf(b.day)), title: b.it.title + " (backup)" }).bindPopup(() => popup(ctx, b.it, b.day, b.main), popOpts()).addTo(M.layer);
     M.markers.set(b.it.id, m);
     bounds.push([b.it.lat, b.it.lng]);
   }

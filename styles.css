@@ -161,7 +161,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 4px 16px 96px; }
 .c-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .btn-s { padding: 4px 11px; font-size: 13px; border-radius: 99px; text-decoration: none; border: 1px solid var(--line); background: var(--panel); color: var(--ink); display: inline-block; }
 .btn-s.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--link); }
-.tag { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--link); font-weight: 600; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--link); font-weight: 600; }
 .must-tag { background: var(--bad-bg); color: var(--must); }
 .tag.star, .star { color: var(--star); }
 .tag.star { background: var(--star-bg); }
@@ -252,7 +252,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 4px 16px 96px; }
 /* dialogs */
 dialog { border: 0; border-radius: 22px; padding: 0; width: min(520px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); }
 dialog::backdrop { background: rgba(20, 24, 22, 0.45); backdrop-filter: blur(3px); }
-dialog form { padding: 20px; display: grid; gap: 12px; max-height: 85vh; overflow: auto; }
+dialog form { --fpad: 20px; padding: var(--fpad); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-height: 85vh; overflow: auto; }
 dialog h3 { margin: 0 0 2px; font-weight: 700; font-size: 21px; }
 dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 dialog label input, dialog label select, dialog label textarea { color: var(--ink); font-size: 15px; }
@@ -260,7 +260,7 @@ dialog label input, dialog label select, dialog label textarea { color: var(--in
 .check-row input { width: auto; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-.m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; position: sticky; bottom: 0; z-index: 2; background: var(--panel); padding: 8px 0 var(--fpad, 0px); margin-bottom: calc(-1 * var(--fpad, 0px)); } /* Cancel/Save stay in view when a long sheet scrolls */
 .m-img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 14px; }
 .pick-days { display: grid; gap: 6px; }
 .pick { display: flex !important; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink) !important; font-size: 15px !important; }
@@ -285,7 +285,7 @@ dialog label input, dialog label select, dialog label textarea { color: var(--in
     background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px);
     border-top: 1px solid var(--line); padding: 4px 2px max(6px, env(safe-area-inset-bottom));
   }
-  .tabs-bar button { flex-direction: column; gap: 0; padding: 6px 2px; font-size: 11px; flex: 1; min-width: 0; position: relative; border-radius: 12px; }
+  .tabs-bar button { flex-direction: column; gap: 0; padding: 6px 2px; font-size: 12px; flex: 1; min-width: 0; position: relative; border-radius: 12px; }
   .tabs-bar button.on { box-shadow: none; background: var(--accent-soft); color: var(--link); }
   .t-ic { font-size: 19px; }
   .tabs-bar .count { position: absolute; top: 0; right: 10%; font-size: 10px; padding: 0 5px; }
@@ -433,11 +433,11 @@ main, .trip, .tab-body { min-width: 0; }
 .dstrip { position: sticky; top: var(--tb, 52px); z-index: 15; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 0; padding: 10px 12px; background: color-mix(in srgb, var(--bg) 97%, transparent); backdrop-filter: blur(12px); }
 .dstrip::-webkit-scrollbar { display: none; }
 .dchip { flex: none; width: 58px; padding: 7px 0 8px; border: 0; border-radius: 16px; text-align: center; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); position: relative; display: block; line-height: 1.2; scroll-margin: 0 12px; }
-.dchip small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.dchip small { display: block; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .dchip b { display: block; font-size: 19px; line-height: 1.15; }
-.dchip span { display: block; font-size: 10.5px; color: var(--muted); padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 12px; }
+.dchip span { display: block; font-size: 12px; color: var(--muted); padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
 .dchip.on { background: var(--accent); color: var(--accent-ink); }
-.dchip.on small, .dchip.on span { color: var(--accent-ink); opacity: .8; }
+.dchip.on small, .dchip.on span, .dchip.on .wxs { color: var(--accent-ink); opacity: .9; }
 .dchip.today::after { content: ""; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .dchip.on.today::after { background: var(--accent-ink); }
 
@@ -479,7 +479,7 @@ main, .trip, .tab-body { min-width: 0; }
 .day-head { display: block; margin: 0 2px 10px; }
 .dh-row { display: flex; align-items: center; gap: 12px; }
 .date-tile { width: 48px; flex: none; border-radius: 14px; overflow: hidden; text-align: center; background: var(--panel); box-shadow: var(--shadow); }
-.date-tile small { display: block; background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 2px 0; text-transform: uppercase; }
+.date-tile small { display: block; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; letter-spacing: .06em; padding: 1px 0; text-transform: uppercase; }
 .date-tile b { display: block; font-size: 19px; line-height: 1.3; }
 .day.today .date-tile { outline: 2px solid var(--accent); }
 .dh-t { flex: 1; min-width: 0; }
@@ -521,7 +521,7 @@ main, .trip, .tab-body { min-width: 0; }
 .c-meta > span:not(.tag):not(:first-child)::before { content: "·"; margin-right: 6px; }
 .c-desc { font-size: 12.5px; -webkit-line-clamp: 2; margin-top: 5px; }
 .c-notes { font-size: 12.5px; }
-.tag { font-size: 10.5px; font-weight: 700; padding: 2px 7px; }
+.tag { font-size: 12px; font-weight: 700; padding: 2px 7px; }
 .must-tag { background: var(--warn-bg); }
 .c-by { font-size: 11px; opacity: .8; }
 .c-links .dir-link { margin-left: auto; background: var(--accent-soft); color: var(--link); border-color: transparent; font-weight: 700; }
@@ -544,7 +544,7 @@ main, .trip, .tab-body { min-width: 0; }
 @media (max-width: 700px) {
   main { padding: 0 12px calc(112px + env(safe-area-inset-bottom)); }
   .tabs.tabs-bar { padding: 6px 2px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 94%, transparent); }
-  .tabs-bar button { gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); min-height: 56px; padding: 2px 0; border-radius: 0; }
+  .tabs-bar button { gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); min-height: 56px; padding: 2px 0; border-radius: 0; }
   .tabs-bar button.on { background: none; color: var(--link); box-shadow: none; }
   .tabs-bar .t-ic { width: 56px; height: 30px; border-radius: 99px; display: grid; place-items: center; font-size: 19px; }
   .tabs-bar button.on .t-ic { background: var(--accent-soft); }
@@ -607,7 +607,7 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .tabs .tab-connect { border-radius: 99px; background: var(--accent-soft); color: var(--link); font-weight: 700; }
 @media (max-width: 700px) {
   dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.35); }
-  dialog form { padding: 18px 18px calc(22px + env(safe-area-inset-bottom)); max-height: 88vh; }
+  dialog form { --fpad: calc(22px + env(safe-area-inset-bottom)); padding: 18px 18px var(--fpad); max-height: 88vh; }
   dialog::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 9px; background: var(--line); margin: 10px auto 0; }
 }
 
@@ -864,3 +864,12 @@ body.at-home .toast[hidden] { display: none; }
 }
 @media (min-width: 1100px) { .day-foot [data-action=addOpen] { display: none; } }
 @media (min-width: 1100px) { .tab-trip .add-wrap { display: none; } }
+
+/* Touch: every tap target is at least 44px tall (a mouse keeps the compact look). Leg rows get an invisible hit area so the timeline stays as tall as it was. */
+@media (pointer: coarse) {
+  .btn-s, .chips .chip, .bk-ref, .day-side .bk-pill { min-height: 44px; }
+  .day-side .bk-pill { display: inline-flex; align-items: center; }
+  .day-more, .ov-more { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+  .leg-btn { position: relative; }
+  .leg-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }
+}
