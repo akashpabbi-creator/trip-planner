@@ -63,7 +63,7 @@ const CSS = `
 const M = {
   L: null, loading: null, failed: false,
   map: null, el: null, layer: null, markers: new Map(),
-  sel: "all", ideas: true, list: false, sig: "", fitKey: "", scrolled: false, ctx: null,
+  sel: "all", ideas: false, list: false, sig: "", fitKey: "", scrolled: false, ctx: null,
 };
 
 export function init(ctx) {

@@ -383,6 +383,8 @@ window.addEventListener("popstate", () => {
   if (S.tripId && NAV.tripEntry && !/[#&]trip=/.test(location.hash)) goHome({ fromBack: true });
 });
 $modal.addEventListener("close", syncLayers);
+// Tapping outside a dialog closes it, unless it holds a form being filled in (that would lose what was typed).
+$modal.addEventListener("click", (e) => { if (e.target === $modal && !$modal.querySelector("input:not([type=hidden]), textarea, select")) $modal.close(); });
 // Each trip remembers its tab for the rest of the session.
 function tabMemory() { try { return JSON.parse(sessionStorage.getItem("tp-tabs") || "{}"); } catch { return {}; } }
 function rememberTab(id, tab) { try { sessionStorage.setItem("tp-tabs", JSON.stringify({ ...tabMemory(), [id]: tab })); } catch {} }
@@ -803,7 +805,7 @@ function emptyDayHtml(d) {
   const fresh = ideasMod.newOnes({ S }, waiting).length;
   const allEmpty = S.trip.days.every((x) => !dayItems(x.id).length);
   return `<div class="empty small day-empty"><p><b>Nothing planned yet</b></p>
-    ${S.aiUser && allEmpty ? `<div class="empty-links"><a class="btn-s" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini</a><a class="btn-s" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
+    ${S.aiUser && allEmpty ? `<div class="empty-links"><button type="button" class="btn-s" data-action="openAssistant" data-to="gemini" data-day="${esc(d.id)}">Open Gemini</button><button type="button" class="btn-s" data-action="openAssistant" data-to="claude" data-day="${esc(d.id)}">Open Claude</button><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
     ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
   </div>`;
 }
@@ -1969,6 +1971,15 @@ document.addEventListener("click", async (e) => {
         render();
         if (S.addOpen) ideasMod.onAddOpen(ctx); // the link field is ready; a link on the clipboard fills it
         return;
+      case "openAssistant": {
+        const day = S.trip.days.find((x) => x.id === b.dataset.day);
+        const n = S.trip.days.indexOf(day) + 1;
+        const msg = `I'm planning my trip "${S.trip.name}"${S.trip.destination ? ` (${S.trip.destination})` : ""}${S.trip.startDate ? `, ${S.trip.startDate} to ${S.trip.endDate || S.trip.startDate}` : ""}. Use the Trips connector, open that trip, and help me plan ${day ? `Day ${n}${S.trip.startDate ? ` (${fmtDay(dayDate(n - 1))})` : ""}${day.title ? `, ${day.title}` : ""}` : "my days"}.`;
+        if (b.dataset.to === "claude") { window.open("https://claude.ai/new?q=" + encodeURIComponent(msg), "_blank", "noopener"); return; }
+        try { await navigator.clipboard.writeText(msg); toast("Trip message copied. Paste it in Gemini.", 5000); } catch { toast(msg, 9000); }
+        window.open("https://gemini.google.com/app", "_blank", "noopener");
+        return;
+      }
       case "addClose":
         S.addOpen = false;
         return render();
