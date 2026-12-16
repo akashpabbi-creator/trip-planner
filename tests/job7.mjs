@@ -102,6 +102,7 @@ try {
     await p.selectOption("[name=currency]", "INR");
     await p.fill("[name=amount]", "12600");
     await p.click(`.bd-days label:has(input[value="${days[2]}"])`);
+    await p.evaluate(() => { document.querySelector(".bd-more").open = true; });
     await p.check("[name=whole]", { force: true });
     await p.click("#modalForm button[value=ok]");
     await p.waitForTimeout(400);
@@ -110,6 +111,7 @@ try {
     // paid with points
     await p.click("[data-action=bdAdd]");
     await p.fill("[name=label]", "IndiGo 6E-123, two tickets");
+    await p.evaluate(() => { document.querySelector(".bd-more").open = true; });
     await p.check("[data-bdpts]", { force: true });
     await p.fill("[name=pointsUsed]", "60000");
     await p.fill("[name=programme]", "points");
@@ -124,6 +126,7 @@ try {
     ok(/₹23,840/.test(await text(".bd-big")) && /spent of ₹3,00,000/.test(await text(".bd-top")), "points count only the money paid: 9,240 + 12,600 + 2,000 = ₹23,840: " + (await text(".bd-top")).slice(0, 100));
     await p.click("[data-action=bdAdd]");
     await p.fill("[name=label]", "Hotel on points");
+    await p.evaluate(() => { document.querySelector(".bd-more").open = true; });
     await p.check("[data-bdpts]", { force: true });
     await p.fill("[name=pointsUsed]", "30000");
     await p.click("#modalForm button[value=ok]");
@@ -141,7 +144,8 @@ try {
     await C(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.render(); });
     await p.waitForTimeout(300);
     await C(() => document.querySelector(".tl [data-action=openStop], .tl .row, .tl [data-id]")?.click());
-    await p.waitForSelector(".ssheet [data-action=bdAdd]");
+    await p.waitForSelector(".ssheet .ss-addmenu");
+    await p.click(".ssheet .ss-addmenu summary");
     await p.click(".ssheet [data-action=bdAdd]");
     await p.waitForSelector("[name=amount]");
     ok((await p.inputValue("[name=currency]")) === "EUR" && (await p.inputValue("[name=label]")) === "St Peter's", "Add an expense on a stop: its day, EUR (local money) and the stop's name are preset");

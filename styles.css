@@ -876,3 +876,9 @@ body.at-home .toast[hidden] { display: none; }
   .leg-btn { position: relative; }
   .leg-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }
 }
+
+/* Add a stop box (one per day), job 3 of the device review */
+.day-addbox { display: flex; gap: 8px; align-items: center; }
+.day-addbox input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; padding: 0 16px; border-radius: 99px; }
+.day-add.day-addbox .primary { min-height: 44px; padding: 0 20px; border-radius: 99px; }
+.day-add.day-addbox .ic-b { width: 44px; height: 44px; min-width: 44px; flex: none; border-radius: 99px; }

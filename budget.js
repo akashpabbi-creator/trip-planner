@@ -44,6 +44,8 @@ const CSS = `
 .bd-amtrow select { flex: 0 0 96px; }
 .bd-form label.bd-chk { display: flex; align-items: center; gap: 10px; }
 .bd-form label.bd-chk input { width: 20px; height: 20px; }
+.bd-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--muted); }
+.bd-more[open] > summary { margin-bottom: 4px; }
 .bd-pts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bd-pts .wide { grid-column: 1 / -1; }
 .bd-pts input { width: 100%; min-width: 0; }
@@ -197,6 +199,7 @@ export function init(ctx) {
       <label>Amount<div class="bd-amtrow"><input name="amount" type="number" inputmode="decimal" min="0" step="any" max="${MAX}" value="${esc(e ? (pts ? "" : e.amount ?? e.cost ?? "") : "")}" placeholder="0" autocomplete="off"><select name="currency" aria-label="Currency">${curs.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div></label>
       <label>What for (optional)<input name="label" maxlength="120" value="${esc(e?.label && e.label !== "Whole day" ? e.label : pre.label || "")}" placeholder="e.g. Dinner in Trastevere" autocomplete="off"></label>
       <div>Which day<div class="bd-days"><label><input type="radio" name="day" value="${BEFORE}" ${sel === BEFORE ? "checked" : ""}><span>Before trip</span></label>${days().map((d, i) => `<label><input type="radio" name="day" value="${esc(d.id)}" ${sel === d.id ? "checked" : ""}><span>${esc(ctx.dayDate(i) ? ctx.dayDate(i).toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) : "Day " + (i + 1))}</span></label>`).join("")}</div></div>
+      <details class="bd-more" ${pts || e?.wholeDay ? "open" : ""}><summary>More: whole-day total, paid with points</summary>
       <label class="bd-chk"><input type="checkbox" name="whole" ${e?.wholeDay ? "checked" : ""}> This is the total for the whole day</label>
       <label class="bd-chk"><input type="checkbox" name="points" ${pts ? "checked" : ""} data-bdpts> Paid with points</label>
       <div class="bd-pts" data-bdptsbox ${pts ? "" : "hidden"}>
@@ -207,6 +210,7 @@ export function init(ctx) {
         <label class="wide">Where that price comes from<input name="valueSource" maxlength="120" value="${esc(e?.valueSource || "")}" placeholder="e.g. Google Flights, 14 Dec"></label>
         <p class="muted small wide">Leave the price empty if you have not checked it: it shows as “Value not checked”.</p>
       </div>
+      </details>
       ${e ? `<div><button type="submit" value="del" class="link bad">Delete this expense</button></div>` : `<p class="muted small">Saved in ${HOME} at that day's exchange rate.</p>`}
       </div>`;
   }
@@ -293,7 +297,7 @@ export function init(ctx) {
   });
   ctx.action("bdEdit", (btn, id) => { const e = extras().find((x) => x.id === (id || btn.dataset.id)); if (e) openForm(e); });
   // Add an expense from the stop sheet and from Today, with that day and its local currency already chosen.
-  ctx.slot("stopSheet", (it) => (it.dayId && dayIdx(it.dayId) >= 0 ? `<p class="small"><button class="btn-s" data-action="bdAdd" data-day="${esc(it.dayId)}" data-label="${esc(it.title || "")}">+ Add an expense</button></p>` : ""));
+  ctx.slot("stopAdd", (it) => (it.dayId && dayIdx(it.dayId) >= 0 ? `<button type="button" data-action="bdAdd" data-day="${esc(it.dayId)}" data-label="${esc(it.title || "")}"><svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg> An expense</button>` : ""));
   ctx.slot("planToday", () => (ctx.today() >= 0 ? `<p class="small bd-today"><button class="btn-s" data-action="bdAdd" data-day="${esc(days()[ctx.today()]?.id || "")}">+ Add an expense for today</button></p>` : ""));
   ctx.budget = { totals, rateOn };
 }

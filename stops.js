@@ -35,6 +35,18 @@ body.stop-dragging { cursor: grabbing; }
 .ss-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; padding-top: 10px; border-top: 1px solid var(--line); }
 .ss-actions button { min-height: 44px; }
 .ss-actions .danger { margin-left: auto; }
+.ss-addmenu { position: relative; }
+.ss-addmenu summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
+.ss-addmenu summary::-webkit-details-marker { display: none; }
+.ss-addmenu summary .i { width: 16px; height: 16px; }
+.ss-addlist { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; min-width: 230px; display: grid; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.ss-addlist button { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; min-height: 44px; border: 0; background: none; border-radius: 12px; padding: 0 12px; text-align: left; color: var(--ink); font-weight: 600; }
+.ss-addlist button:hover { background: var(--panel-2); }
+.ss-addlist .i { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.card .lab-b { min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; font-weight: 600; font-size: 14px; }
+.card .lab-b .i { width: 16px; height: 16px; }
+.stop-row .sr-grip { order: 0; flex: none; color: var(--muted); opacity: .7; display: grid; place-items: center; width: 16px; margin-left: -4px; cursor: grab; }
+.stop-row .sr-grip .i { width: 16px; height: 16px; }
 .ss-leg h3 { margin: 2px 0 2px; font-size: 18px; }
 .ss-leg .ss-mode { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; margin: 6px 0; }
 .ss-leg .ss-mode .i { width: 24px; height: 24px; }
@@ -71,7 +83,7 @@ export function html(h) {
       <div class="grab"></div><div class="ss-head"><span class="ss-kick">Idea</span><button class="ss-x" data-action="sheetClose" aria-label="Close">${h.ic("x")}</button></div>
       <div class="ss-body">${h.card(it, { full: true })}</div>
       <div class="ss-actions">
-        <button class="primary" data-action="schedule" data-id="${it.id}">Add to a day</button>
+        <button class="primary" data-action="schedule" data-id="${it.id}">Add to day</button>
         <button class="danger" data-action="stopDelete" data-id="${it.id}">${h.ic("trash")} Delete</button>
       </div>
     </section>`;
@@ -109,11 +121,12 @@ export function html(h) {
     </section>`;
   }
   const time = sch[k] ? h.fromMin(sch[k].start) : "";
-  const last = k === sch.length - 1 && di === S.trip.days.length - 1, first = k === 0 && di === 0;
+  const addItems = h.slot ? h.slot("stopAdd", it) : ""; // documents, a booking, to book, an expense: one Add menu
   return `${back}<section class="ssheet" role="dialog" aria-modal="true" aria-label="Stop: ${h.esc(it.title || "Untitled")}" tabindex="-1">
     ${head(`Day ${di + 1}${time ? " · " + time : ""}`)}
     <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.backups ? h.backups(it) : ""}${h.slot ? h.slot("stopSheet", it) : ""}</div>
     <div class="ss-actions">
+      ${addItems ? `<details class="ss-addmenu"><summary>${h.ic("plus")} Add</summary><div class="ss-addlist" role="menu">${addItems}</div></details>` : ""}
       <button data-action="schedule" data-id="${it.id}">Move to another day</button>
       <button data-action="backToIdeas" data-id="${it.id}">Back to Ideas</button>
       <button class="danger" data-action="stopDelete" data-id="${it.id}">${h.ic("trash")} Delete</button>
@@ -265,6 +278,11 @@ export function init(ctx) {
   ctx.action("sheetClose", () => { S.sheet = null; ctx.render(); });
   ctx.action("backToIdeas", (btn, id) => backToIdeas(id));
   ctx.action("stopDelete", (btn, id) => stopDelete(id));
+  // Choosing something from the Add menu closes it (its action opens a sheet of its own).
+  document.addEventListener("click", (e) => {
+    const m = document.querySelector(".ss-addmenu[open]");
+    if (m && (m.contains(e.target) ? e.target.closest(".ss-addlist button") : true)) m.removeAttribute("open");
+  }, true);
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && S.sheet && !ctx.$modal.open) { S.sheet = null; ctx.render(); return; }
