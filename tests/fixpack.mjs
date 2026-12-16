@@ -57,7 +57,7 @@ async function newPage(viewport, { mobile = viewport.width < 700, scheme = "ligh
     const add = (dayIdx, order, x) => S.store.addItem(S.tripId, { description: "", image: "", siteName: "", location: "Rome", url: "", category: "sight", durationMin: 90, cost: 0, mustDo: false, addedBy: S.me.email, addedByName: "Akash", addedAt: Date.now() - 3600e3, dayId: dayIdx == null ? null : d[dayIdx].id, order, time: "", lat: 41.9 + order / 50, lng: 12.5 + order / 50, ...x });
     await add(0, 1, { title: "St. Peter's Basilica", time: "09:00", mustDo: true });
     await add(0, 2, { title: "Pizzarium Bonci", category: "food", cost: 1800, veg: "good", travel: { mode: "walk", minutes: 17 } });
-    await add(0, 3, { title: "Trastevere evening walk", category: "activity", travel: { mode: "taxi", minutes: 12, cost: 900 } });
+    await add(0, 3, { title: "Trastevere evening walk with a very long name that must not push the map list wider than the phone", category: "activity", travel: { mode: "taxi", minutes: 12, cost: 900 } });
     await add(1, 1, { title: "Colosseum & Roman Forum", cost: 5200, time: "08:30" });
     await add(null, 1, { title: "Trevi Fountain at night" });
     c.render();

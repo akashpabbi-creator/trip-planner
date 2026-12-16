@@ -50,7 +50,7 @@ const CSS = `
 .mp-pop-more button { padding: 2px 9px; font-size: 12px; }
 .mp .leaflet-popup-content a.btn-s { text-decoration: none; color: var(--ink); }
 .mp .leaflet-popup-content a.btn-s.primary { color: var(--accent-ink); }
-.mp-list { display: grid; gap: 8px; }
+.mp-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .mp-list h4 { margin: 10px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .mp-row { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px 8px 10px; text-align: left; width: 100%; min-height: 52px; }
 .mp-row .n { flex: none; width: 30px; height: 30px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
