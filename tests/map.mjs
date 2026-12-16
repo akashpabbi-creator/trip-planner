@@ -106,6 +106,9 @@ try {
   await d.click(".mp-chips .chip:first-child");
   await d.waitForFunction(() => document.querySelectorAll(".mp-pin:not(.idea)").length === 4);
   ok((await pins(d)).join() === "1,2,3,1", "All days: day 1 numbered 1-3, day 2 numbered 1: " + (await pins(d)).join());
+  ok((await d.$$(".mp-pin.idea")).length === 0, "ideas are hidden on the map until switched on");
+  await d.click("[data-action=mapIdeas]");
+  await d.waitForSelector(".mp-pin.idea");
   ok((await d.$$(".mp-pin.idea")).length === 1, "one grey idea pin (Vatican)");
   const lines = await d.$$eval(".leaflet-overlay-pane path", (e) => e.map((x) => x.getAttribute("stroke")));
   ok(lines.length === 1, "day 1 joined by a line (day 2 has a single stop): " + lines.join());
