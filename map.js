@@ -74,6 +74,10 @@ export function init(ctx) {
   ctx.tab({ id: "map", icon: "<svg class=i aria-hidden=true><use href=icons.svg#map /></svg>", label: "Map", order: 20, view: () => view(ctx) });
   ctx.slot("dayHead", (day, i) => `<button class="btn-s" data-action="mapDay" data-id="${i}" title="Show this day on the map">Map</button>`);
   ctx.on("render", () => sync(ctx));
+  // An open pin popup is a layer: Back closes it, and so does a tap anywhere outside the map.
+  const popupOpen = () => !!(M.map && M.el?.isConnected && M.map._popup && M.map._popup.isOpen?.());
+  ctx.layer?.({ isOpen: popupOpen, close: () => M.map?.closePopup() });
+  document.addEventListener("pointerdown", (e) => { if (popupOpen() && !e.target.closest?.(".leaflet-container")) M.map.closePopup(); }, true);
   ctx.on("close", () => { M.sel = "all"; M.sig = ""; M.fitKey = ""; });
   ctx.action("mapDay", (btn, id) => {
     M.sel = Number(id);
@@ -261,6 +265,7 @@ function sync(ctx) {
     M.map = L.map(M.el, { zoomControl: true, attributionControl: true }).setView([20, 0], 2);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(M.map);
     M.layer = L.layerGroup().addTo(M.map);
+    M.map.on("popupopen popupclose", () => M.ctx?.syncLayers?.());
   }
   M.map.invalidateSize();
   // Opening the tab brings the day chips and the map to the top of the screen (the trip header is tall).

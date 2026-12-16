@@ -317,6 +317,7 @@ function openTrip(id, opts = {}) {
 }
 // Back button: one history entry for "inside a trip" and one for each open layer (dialog, Add sheet, More menu), so Back peels them off in order.
 // `ignoreBack` counts popstate events we caused ourselves (history.go) so they are not mistaken for the Back button.
+try { history.scrollRestoration = "manual"; } catch {} // our own history.go() (closing a layer) must not jump the page
 const NAV = { tripEntry: false, layers: 0, ignoreBack: 0, dirty: false };
 function unwind(n) {
   if (n <= 0) return;
@@ -336,7 +337,15 @@ function enterTripEntry(id, { hashEntry } = {}) {
   } else history.pushState({ tp: "trip" }, "", "#trip=" + id);
   NAV.tripEntry = true;
 }
-const layersOpen = () => ($modal.open ? 1 : 0) + (S.sheet ? 1 : 0) + (S.addOpen ? 1 : 0) + (S.moreOpen ? 1 : 0) + (S.askOpen ? 1 : 0);
+// Layer registry: modules (search, map popup, ...) and the app itself (account menu, Trip sub-pages) register { isOpen, close, base? }.
+// Each open layer owns one history entry; Back closes the top one. `base` layers (a Trip sub-page) sit under every dialog and sheet.
+const EXTRA_LAYERS = [];
+const addLayer = (def) => { EXTRA_LAYERS.push(def); return def; };
+const extraOpen = (base) => EXTRA_LAYERS.filter((l) => !!l.base === base && l.isOpen());
+const layersOpen = () => ($modal.open ? 1 : 0) + (S.sheet ? 1 : 0) + (S.addOpen ? 1 : 0) + (S.moreOpen ? 1 : 0) + (S.askOpen ? 1 : 0) + extraOpen(false).length + extraOpen(true).length;
+addLayer({ isOpen: () => !!(S.userMenu && S.me), close: () => { S.userMenu = false; renderUser(); } });
+// Trip sub-pages (Bookings, To book, Packing, ...): Back returns to the Trip hub, like the "Trip" link.
+addLayer({ base: true, isOpen: () => !!(S.me && S.tripId && S.trip && !S.askOpen && hubMod.isChild(S.tab)), close: () => { S.tab = "trip"; localSet("tab", "trip"); if (S.tripId) rememberTab(S.tripId, "trip"); } });
 let syncTimer = 0;
 function syncLayers() { // runs once things settle: closing a sheet and opening a dialog in the same tap must not pop and push
   clearTimeout(syncTimer);
@@ -373,18 +382,32 @@ window.addEventListener("popstate", () => {
   }
   if (NAV.layers > 0) { // Back closes whatever is on top first
     NAV.layers--;
+    const top = extraOpen(false)[0];
+    if (top) { top.close(); return render(); }
     if ($modal.open) $modal.close();
     else if (S.sheet) S.sheet = null;
     else if (S.addOpen) S.addOpen = false;
     else if (S.moreOpen) S.moreOpen = false;
-    else { S.askOpen = false; S.scrollBack = S.askScroll || 0; }
+    else if (S.askOpen) { S.askOpen = false; S.scrollBack = S.askScroll || 0; }
+    else extraOpen(true)[0]?.close();
     return render();
   }
   if (S.tripId && NAV.tripEntry && !/[#&]trip=/.test(location.hash)) goHome({ fromBack: true });
 });
 $modal.addEventListener("close", syncLayers);
-// Tapping outside a dialog closes it, unless it holds a form being filled in (that would lose what was typed).
-$modal.addEventListener("click", (e) => { if (e.target === $modal && !$modal.querySelector("input:not([type=hidden]), textarea, select")) $modal.close(); });
+// Feature modules call $modal.showModal() themselves: watch the dialog so every open gets its history entry (and every close gives it back).
+let modalDirty = false;
+new MutationObserver(() => { if ($modal.open) modalDirty = false; syncLayers(); }).observe($modal, { attributes: true, attributeFilter: ["open"] });
+// Tapping outside a dialog closes it, unless the person has changed something in it (that would lose what was typed).
+for (const ev of ["input", "change"]) $modal.addEventListener(ev, (e) => { if (e.isTrusted) modalDirty = true; });
+let modalDown = false;
+$modal.addEventListener("pointerdown", (e) => { modalDown = e.target === $modal; });
+$modal.addEventListener("click", (e) => {
+  if (e.target !== $modal || !modalDown) return; // a drag that started inside (selecting text) must not close it
+  if (!modalDirty) return $modal.close();
+  toast("Tap Cancel to discard what you typed.");
+  try { $modal.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], { duration: 220 }); } catch {}
+});
 // Each trip remembers its tab for the rest of the session.
 function tabMemory() { try { return JSON.parse(sessionStorage.getItem("tp-tabs") || "{}"); } catch { return {}; } }
 function rememberTab(id, tab) { try { sessionStorage.setItem("tp-tabs", JSON.stringify({ ...tabMemory(), [id]: tab })); } catch {} }
@@ -459,6 +482,7 @@ function renderSync() {
 }
 function renderUser() {
   const box = document.getElementById("userBox");
+  syncLayers();
   if (!S.me) return (box.innerHTML = "");
   const ini = esc(firstName(S.me.name).slice(0, 1).toUpperCase() || "?");
   box.innerHTML = `<button class="avatar-btn" data-action="userMenu" aria-label="Account menu" aria-expanded="${!!S.userMenu}" title="${esc(S.me.email)}">${S.me.photo ? `<img src="${esc(S.me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${ini}</span></button>
@@ -2159,6 +2183,7 @@ const ctx = {
   on: (event, fn) => { (REG.events[event] ||= []).push(fn); },
   slot: (name, fn) => { (REG.slots[name] ||= []).push(fn); },
   renderSlot: slot,
+  layer: addLayer, syncLayers,
   // ctx.costs(fn) registers extra cost rows; ctx.costs() returns the totals.
   costs: (fn) => (typeof fn === "function" ? void REG.costs.push(fn) : costs()),
 };

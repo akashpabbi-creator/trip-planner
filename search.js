@@ -86,7 +86,7 @@ export function init(ctx) {
       ? groups.map((g) => `<div class="srch-g">${esc(g.label)} · ${g.hits.length}</div>${g.hits.map((h) => `<button type="button" class="srch-r" data-action="searchGo" data-kind="${h.kind}" data-id="${esc(h.id)}"><b>${h.icon} ${mark(h.title, q)}</b>${h.sub ? `<small>${mark(h.sub, q)}</small>` : ""}</button>`).join("")}`).join("")
       : `<p class="empty">Nothing in this trip matches “${esc(q.trim())}”.</p>`;
   }
-  function close() { ov?.remove(); ov = null; }
+  function close() { ov?.remove(); ov = null; ctx.syncLayers?.(); }
   function open() {
     if (ov || !S.trip) return;
     ov = document.createElement("div");
@@ -98,6 +98,7 @@ export function init(ctx) {
     ov.querySelector("input").addEventListener("input", paint);
     paint();
     ov.querySelector("input").focus();
+    ctx.syncLayers?.();
   }
 
   const TAB = { idea: "ideas", stop: "plan", booking: "docs", kit: "tobook", note: "notes" };
@@ -118,6 +119,7 @@ export function init(ctx) {
   }
 
   ctx.slot("heroActs", () => `<button class="chip ghost round" data-action="search" title="Search this trip" aria-label="Search this trip"><svg class=i aria-hidden=true><use href=icons.svg#search /></svg></button>`);
+  ctx.layer?.({ isOpen: () => !!ov, close });
   ctx.action("search", open);
   ctx.action("searchClose", close);
   ctx.action("searchGo", (btn) => go(btn.dataset.kind, btn.dataset.id));
