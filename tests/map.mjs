@@ -151,8 +151,9 @@ try {
   await d.click("[data-action=mapList]");
   ok((await d.$$(".mp-row")).length === 3 && /Pitti Palace/.test(await d.textContent(".mp-list")), "Show list lists the day's stops and the ideas under the map");
   await d.click(".mp-row");
-  await d.waitForSelector(".leaflet-popup");
-  ok(/Pitti Palace/.test(await d.textContent(".leaflet-popup-content")), "tapping a list row opens that pin");
+  // the earlier idea popup can still be fading out, so wait for the popup this row opens rather than any popup
+  await d.waitForFunction(() => [...document.querySelectorAll(".leaflet-popup-content")].some((e) => /Pitti Palace/.test(e.textContent)), null, { timeout: 8000 }).catch(() => {});
+  ok(await d.evaluate(() => [...document.querySelectorAll(".leaflet-popup-content")].some((e) => /Pitti Palace/.test(e.textContent))), "tapping a list row opens that pin: " + (await d.$$eval(".leaflet-popup-content", (e) => e.map((x) => x.textContent.slice(0, 40)).join(" / "))));
   await d.click("[data-action=mapList]");
   await d.click(".mp-chips .chip:first-child");
   await d.waitForTimeout(700);
