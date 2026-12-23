@@ -120,8 +120,9 @@ function dragDays(ctx) {
     if (!g || e.button > 0 || !S.planAll) return;
     const me = g.closest(".ov-item");
     const rows = [...document.querySelectorAll("#ovList .ov-item")];
-    d = { me, rows, idx: rows.indexOf(me), to: rows.indexOf(me), y0: e.clientY, rects: rows.map((r) => r.getBoundingClientRect()), id: e.pointerId };
+    d = { me, rows, idx: rows.indexOf(me), to: rows.indexOf(me), y0: e.clientY, rects: rows.map((r) => r.getBoundingClientRect()), id: e.pointerId, ids: S.trip.days.map((y) => y.id) };
     try { g.setPointerCapture(e.pointerId); } catch {}
+    S.dragging = true; // app.js waits with re-rendering until the drop
     me.classList.add("dragging");
     rows.forEach((r) => r !== me && r.classList.add("drag-shift"));
     navigator.vibrate?.(12);
@@ -143,7 +144,11 @@ function dragDays(ctx) {
     if (!d) return;
     const x = d;
     d = null;
+    S.dragging = false;
     x.rows.forEach((r) => { r.style.transform = ""; r.classList.remove("dragging", "drag-shift"); });
+    const same = x.ids.join() === S.trip?.days.map((y) => y.id).join(); // the days changed under the finger: don't move the wrong one
+    if (S.renderLater) { S.renderLater = false; ctx.render(); }
+    if (commit && !same) return ctx.toast("The days just changed. Try that move again.");
     if (commit && x.to !== x.idx) ctx.moveDay(x.idx, x.to).catch((e) => { console.error(e); ctx.toast("Couldn't move that day."); });
   };
   document.addEventListener("pointerup", () => end(true));

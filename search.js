@@ -71,8 +71,8 @@ export function init(ctx) {
     add("Ideas", idea.filter((i) => itemMatches(i, q, cat(i).label)).map((i) => itemHit(i)));
     add("Bookings", (t.bookings || []).filter((b) => matchText([b.title, b.ref, b.from, b.to, b.address, b.notes, b.kind], q))
       .map((b) => ({ kind: "booking", id: b.id, title: b.title || b.kind || "Booking", sub: snippet([b.ref, b.address, b.notes, [b.from, b.to].filter(Boolean).join(" → ")], q) || (b.start || "").slice(0, 10), icon: "<svg class=i aria-hidden=true><use href=icons.svg#ticket /></svg>" })));
-    add("To book and to do", (t.checklist || []).filter((x) => matchText([x.text], q))
-      .map((x) => ({ kind: "kit", id: x.id, title: x.text, sub: x.group === "pack" ? "Packing" : "To-do", icon: x.group === "pack" ? "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>" : "<svg class=i aria-hidden=true><use href=icons.svg#check-circle /></svg>" })));
+    for (const [label, pack] of [["To book and to do", false], ["Packing", true]]) add(label, (t.checklist || []).filter((x) => (x.group === "pack") === pack && matchText([x.text], q))
+      .map((x) => ({ kind: pack ? "pack" : "kit", id: x.id, title: x.text, sub: x.group === "pack" ? "Packing" : "To-do", icon: x.group === "pack" ? "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>" : "<svg class=i aria-hidden=true><use href=icons.svg#check-circle /></svg>" })));
     add("Trip notes", (Array.isArray(t.tripNotes) ? t.tripNotes : []).filter((n) => matchText([n.text], q))
       .map((n) => ({ kind: "note", id: n.id, title: String(n.text).split("\n")[0].slice(0, 80), sub: snippet([String(n.text).split("\n").slice(1).join(" ")], q), icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>" })));
     return groups;
@@ -101,7 +101,7 @@ export function init(ctx) {
     ctx.syncLayers?.();
   }
 
-  const TAB = { idea: "ideas", stop: "plan", booking: "docs", kit: "tobook", note: "notes" };
+  const TAB = { idea: "ideas", stop: "plan", booking: "docs", kit: "tobook", pack: "packing", note: "notes" };
   const SEL = { idea: ".icard", stop: ".card", booking: ".bk-card" };
   function go(kind, id) {
     close();
@@ -111,7 +111,7 @@ export function init(ctx) {
     if (kind === "stop") ctx.focusDay?.(ctx.S.items.find((x) => x.id === id)?.dayId);
     ctx.render();
     const esc2 = (window.CSS?.escape || ((s) => s))(id);
-    const el = kind === "kit" ? document.querySelector(`[data-kid="${esc2}"]`) : kind === "note" ? document.querySelector(`[data-nid="${esc2}"]`) : document.querySelector(`${SEL[kind]}[data-id="${esc2}"]`);
+    const el = kind === "kit" || kind === "pack" ? document.querySelector(`[data-kid="${esc2}"]`) : kind === "note" ? document.querySelector(`[data-nid="${esc2}"]`) : document.querySelector(`${SEL[kind]}[data-id="${esc2}"]`);
     if (!el) return;
     el.scrollIntoView({ block: "center" });
     el.classList.add("srch-hit");

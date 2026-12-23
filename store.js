@@ -4,6 +4,29 @@
 
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
 
+// Lists on the trip whose entries carry an id and whose order doesn't matter (the screens sort them). `days` is not one: its order is the plan.
+const ID_LISTS = ["extras", "spends", "bookings", "checklist", "tripNotes", "papers"];
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+// Splits a trip patch into entries taken out of and put into those lists, and the rest. A changed entry is both: the old one out, the new one in.
+export function listChanges(before, patch) {
+  const rest = {}, gone = {}, added = {};
+  for (const [k, next] of Object.entries(patch)) {
+    const prev = before[k] ?? [];
+    const plain = (l) => Array.isArray(l) && l.every((x) => x && typeof x === "object" && x.id != null);
+    if (!ID_LISTS.includes(k) || !plain(prev) || !plain(next)) { rest[k] = next; continue; }
+    const had = new Set(prev.map(canon)), has = new Set(next.map(canon));
+    const out = prev.filter((x) => !has.has(canon(x))), put = next.filter((x) => !had.has(canon(x)));
+    if (out.length) gone[k] = out;
+    if (put.length) added[k] = put;
+  }
+  return { rest, gone, added };
+}
+// Both phones changed the same entry offline: two versions of it arrive. Show the last one.
+function oneEach(t) {
+  for (const k of ID_LISTS) if (Array.isArray(t[k]) && new Set(t[k].map((x) => x?.id)).size < t[k].length) t[k] = [...new Map(t[k].map((x) => [x?.id, x])).values()];
+  return t;
+}
+
 export async function createStore() {
   if (window.FIREBASE_CONFIG) return firebaseStore(window.FIREBASE_CONFIG);
   return demoStore();
@@ -144,10 +167,18 @@ async function firebaseStore(config) {
     // Offline (transactions need the server) it falls back to cache read + updateDoc; two people editing the same list field
     // offline may overwrite each other (last sync wins).
     txTrip(id, fn) {
+      // Offline the write waits on this phone and lands later, on top of whatever the other phone wrote meanwhile. So lists are sent as
+      // "take these entries out, put these in", not as a whole: two expenses added on two offline phones are both kept.
       const viaCache = async () => {
         const snap = await fs.getDocFromCache(tripRef(id)).catch(() => fs.getDoc(tripRef(id)));
         const patch = fn({ id, ...snap.data() });
-        if (patch) await fs.updateDoc(tripRef(id), patch);
+        if (!patch) return;
+        const { rest, gone, added } = listChanges(snap.data() || {}, patch); // data() is a fresh copy: fn may have changed the first in place
+        const batch = fs.writeBatch(db);
+        const first = { ...rest, ...Object.fromEntries(Object.entries(gone).map(([k, v]) => [k, fs.arrayRemove(...v)])) };
+        if (Object.keys(first).length) batch.update(tripRef(id), first);
+        if (Object.keys(added).length) batch.update(tripRef(id), Object.fromEntries(Object.entries(added).map(([k, v]) => [k, fs.arrayUnion(...v)])));
+        await batch.commit();
       };
       if (!navigator.onLine) return viaCache();
       return fs
@@ -158,11 +189,10 @@ async function firebaseStore(config) {
         })
         .catch((e) => (e.code === "unavailable" || e.code === "failed-precondition" || /offline/i.test(e.message || "") ? viaCache() : Promise.reject(e)));
     },
-    watchTrip: (id, cb, onErr) => fs.onSnapshot(tripRef(id), (d) => cb(d.exists() ? snapToObj(d) : null), onErr),
+    watchTrip: (id, cb, onErr) => fs.onSnapshot(tripRef(id), (d) => cb(d.exists() ? oneEach(snapToObj(d)) : null), onErr),
     watchItems: (id, cb) => fs.onSnapshot(sub(id, "items"), (s) => cb(s.docs.map(snapToObj))),
     watchActivity: (id, cb) =>
       fs.onSnapshot(fs.query(sub(id, "activity"), fs.orderBy("at", "desc"), fs.limit(200)), (s) => cb(s.docs.map(snapToObj))),
-    watchPresence: (id, cb) => fs.onSnapshot(sub(id, "presence"), (s) => cb(s.docs.map(snapToObj))),
     // Synced copies of documents: trips/{id}/files/{fileId}_{n}, each one a base64 chunk of the file (under 900 KB).
     watchFiles: (id, cb, onErr) => fs.onSnapshot(sub(id, "files"), (s) => cb(s.docs.map(snapToObj)), onErr || (() => cb([]))),
     async putFile(tripId, fileId, chunks, meta) {
@@ -192,8 +222,6 @@ async function firebaseStore(config) {
     arrayAdd: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayUnion(value) }),
     arrayRemove: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayRemove(value) }),
     log: (tripId, entry) => wr(fs.setDoc(fs.doc(sub(tripId, "activity")), entry)),
-    heartbeat: (tripId, me) =>
-      fs.setDoc(fs.doc(db, "trips", tripId, "presence", me.email), { email: me.email, name: me.name, at: Date.now() }),
 
     // AI users: an `aiUsers/{email}` doc (made by hand in the console) turns on Gemini and Claude for that account.
     // Their key and Claude link token live in `private/{email}`, which nobody else can read.
@@ -357,7 +385,6 @@ function demoStore() {
     watchTrip: (id, cb) => listen(() => cb(state.trips[id] ? structuredClone(state.trips[id]) : null)),
     watchItems: (id, cb) => listen(() => cb(Object.values(tripItems(id)).map((x) => structuredClone(x)))),
     watchActivity: (id, cb) => listen(() => cb([...(state.activity[id] || [])].sort((a, b) => b.at - a.at).slice(0, 200))),
-    watchPresence: (id, cb) => listen(() => cb(Object.values(state.presence[id] || {}))),
     watchFiles: (id, cb) => listen(() => cb(Object.values((state.files ||= {})[id] || {}).map((x) => structuredClone(x)))),
     async putFile(tripId, fileId, chunks, meta) {
       const m = ((state.files ||= {})[tripId] ||= {});
@@ -481,11 +508,6 @@ function demoStore() {
     },
     async log(tripId, entry) {
       (state.activity[tripId] ||= []).push({ id: uid(), ...entry });
-      save();
-    },
-    async heartbeat(tripId, me) {
-      state = load();
-      (state.presence[tripId] ||= {})[me.email] = { email: me.email, name: me.name, at: Date.now() };
       save();
     },
   };

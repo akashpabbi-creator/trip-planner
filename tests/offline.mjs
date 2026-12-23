@@ -120,6 +120,34 @@ try {
   await p2.waitForFunction((n) => window.__tripCtx?.S.trip?.days?.length === n + 1, nDays, { timeout: 15000 }).catch(async () => { await p2.click(".trip-card, [data-action=openTrip]").catch(() => {}); await p2.waitForFunction((n) => window.__tripCtx?.S.trip?.days?.length === n + 1, nDays, { timeout: 15000 }); });
   await p2.waitForFunction(() => document.body.textContent.includes("Colosseum EDITED"), null, { timeout: 10000 });
   ok(true, "second signed-in browser sees both changes");
+
+  console.log("both phones offline, both add and change things");
+  const lists = (pg, fn) => pg.evaluate(fn);
+  await lists(p, async () => { const S = window.__tripCtx.S; await S.store.txTrip(S.tripId, () => ({ checklist: [{ id: "k1", text: "Passport", group: "pack", done: false }, { id: "k2", text: "Charger", group: "pack", done: false }, { id: "k3", text: "Umbrella", group: "pack", done: false }] })); });
+  await p2.waitForFunction(() => window.__tripCtx.S.trip.checklist?.length === 3, null, { timeout: 10000 });
+  await ctx.setOffline(true); await ctx2.setOffline(true);
+  await p.waitForFunction(() => !navigator.onLine); await p2.waitForFunction(() => !navigator.onLine);
+  const edit = (who) => { // what budget.js, bookings.js and kit.js do: read the list, change it, write it back
+    const S = window.__tripCtx.S, first = who === "A";
+    const tx = (fn) => { S.store.txTrip(S.tripId, fn); return new Promise((r) => setTimeout(r, 150)); };
+    return (async () => {
+      await tx((c) => ({ extras: [...(c.extras || []), { id: "x" + who, label: "Dinner " + who, cost: 100, at: first ? 1 : 2 }] }));
+      await tx((c) => ({ bookings: [...(c.bookings || []), { id: "b" + who, kind: "other", title: "Ticket " + who, start: "" }] }));
+      await tx((c) => ({ checklist: first ? c.checklist.map((x) => (x.id === "k1" ? { ...x, done: true } : x)) : c.checklist.filter((x) => x.id !== "k3").map((x) => (x.id === "k2" ? { ...x, done: true } : x)) }));
+      return { extras: S.trip.extras?.length, done: S.trip.checklist.filter((x) => x.done).map((x) => x.id) };
+    })();
+  };
+  const la = await p.evaluate(edit, "A"), lb = await p2.evaluate(edit, "B");
+  ok(la.extras === 1 && la.done.join() === "k1" && lb.extras === 1 && lb.done.join() === "k2", "each phone shows its own offline changes at once");
+  await ctx.setOffline(false);
+  await until(async () => /Dinner A/.test(JSON.stringify(await tripJson(tripId))));
+  await ctx2.setOffline(false);
+  await until(async () => /Dinner B/.test(JSON.stringify(await tripJson(tripId))));
+  await new Promise((r) => setTimeout(r, 1500));
+  const got = await p.evaluate(() => { const t = window.__tripCtx.S.trip; return { extras: (t.extras || []).map((x) => x.id).sort().join(), bookings: (t.bookings || []).map((x) => x.id).sort().join(), checklist: t.checklist.map((x) => x.id + (x.done ? "+" : "")).sort().join() }; });
+  ok(got.extras === "xA,xB", "both offline expenses are kept: " + got.extras);
+  ok(got.bookings === "bA,bB", "both offline bookings are kept: " + got.bookings);
+  ok(got.checklist === "k1+,k2+", "both ticks and the delete are kept: " + got.checklist);
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

@@ -371,7 +371,7 @@ function popup(ctx, it, dayIdx, mainStop) {
     ? `<div class="mp-pop-more">or ${days.map((d, i) => (i === want ? "" : `<button class="btn-s" data-action="mapAdd" data-id="${it.id}" data-day="${i}">Day ${i + 1}</button>`)).join("")}</div>` : "";
   return `<b>${esc(it.title)}</b><p class="muted small">${cat.icon} ${cat.label} · ${where}</p>
     <div class="mp-pop-acts">${add}<a class="btn-s ${add ? "" : "primary"}" data-go href="${esc(ctx.directionsUrl(it))}" target="_blank" rel="noopener">Go here now</a>${onDay ? `<button class="btn-s ${it.done ? "on" : ""}" data-action="mapDone" data-id="${it.id}">${it.done ? "Done ✓ (undo)" : "Done"}</button>` : ""}</div>
-    ${rest && !it.done ? `<div class="mp-pop-more"><a class="btn-s" data-rest href="${esc(rest)}" target="_blank" rel="noopener">Route the rest of today from here</a></div>` : ""}${others}`;
+    ${rest && !it.done ? `<div class="mp-pop-more"><a class="btn-s" data-rest href="${esc(rest)}" target="_blank" rel="noopener">Route the rest of ${dayIdx === ctx.today() ? "today" : `Day ${dayIdx + 1}`} from here</a></div>` : ""}${others}`;
 }
 
 // The day whose stops are closest to a place (for the suggested "Add to Day N").

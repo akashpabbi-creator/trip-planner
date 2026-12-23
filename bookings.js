@@ -403,6 +403,11 @@ export function init(ctx) {
     await S.store.txTrip(S.tripId, (c) => ({ bookings: (c.bookings || []).filter((x) => x.id !== id), ...ctx.stampMe() }));
     await ctx.log(`deleted the booking “${b.title}”`);
     ctx.$modal.close();
+    const gone = JSON.parse(JSON.stringify(b)); // with its documents
+    ctx.undoBar(`Deleted “${b.title}”`, async () => {
+      await S.store.txTrip(S.tripId, (c) => ((c.bookings || []).some((x) => x.id === id) ? null : { bookings: [...(c.bookings || []), gone], ...ctx.stampMe() }));
+      await ctx.log(`undid: deleted the booking “${b.title}”`);
+    });
   });
   ctx.action("bkCopy", async (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);

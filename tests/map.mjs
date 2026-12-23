@@ -176,7 +176,7 @@ try {
   ok((await e.$$eval(".mp-lbl", (e) => e.map((x) => x.textContent))).includes("Trevi Fountain"), "pins carry a short name label");
   await e.evaluate(() => { const m = [...document.querySelectorAll(".mp-pin:not(.idea)")]; m[1].click(); });
   await e.waitForSelector(".leaflet-popup [data-action=mapDone]");
-  ok(/Go here now/.test(await e.textContent(".leaflet-popup-content")) && /Route the rest of today from here/.test(await e.textContent(".leaflet-popup-content")), "stop popup: Go here now, Done, Route the rest");
+  ok(/Go here now/.test(await e.textContent(".leaflet-popup-content")) && /Route the rest of Day \d+ from here/.test(await e.textContent(".leaflet-popup-content")), "stop popup: Go here now, Done, Route the rest");
   const rest = await e.$eval("[data-rest]", (a) => decodeURIComponent(a.href));
   ok(rest.includes("destination=43.7731,11.2559") && rest.includes("waypoints=41.9009,12.4833") && !rest.includes("origin"), "rest-of-day route: from current location, this stop onward: " + rest);
   await e.click(".leaflet-popup [data-action=mapDone]");
@@ -196,7 +196,7 @@ try {
 
   // Weather: tilde on typical days in the strip, current weather on the Trip screen
   await e.route("https://api.open-meteo.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ current: { temperature_2m: 17.4, weather_code: 3 } }) }));
-  await e.evaluate(async () => { const c = window.__tripCtx, S = c.S; S.trip.place = { lat: 41.9, lng: 12.5 };
+  await e.evaluate(async () => { const c = window.__tripCtx, S = c.S; S.trip.place = { for: "Rome", lat: 41.9, lng: 12.5 }; // "for" matches the destination, or the app reads the place again and drops the pin
     await S.store.updateTrip(S.tripId, { place: S.trip.place, destination: "Rome", weather: { kind: "typical", for: "x", fetchedAt: Date.now(), days: S.trip.days.map((_, i) => ({ i, max: 20 + i, min: 10, icon: "sun", rain: 0, rainPct: null })) } });
     c.S.tab = "plan"; c.render(); });
   await e.waitForSelector(".dchip .wxs");

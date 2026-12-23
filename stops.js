@@ -176,6 +176,7 @@ function startDrag(p) {
   const idx = stops.indexOf(me);
   if (idx < 0) return;
   drag = { ...p, stops, idx, to: idx, active: true, rects: stops.map((s) => s.getBoundingClientRect()) };
+  C.S.dragging = true; // app.js waits with re-rendering until the drop
   me.classList.add("dragging");
   stops.forEach((s) => s !== me && s.classList.add("drag-shift"));
   document.body.classList.add("stop-dragging");
@@ -204,30 +205,43 @@ function endDrag(commit) {
   const d = drag;
   drag = null;
   if (!d) return;
+  C.S.dragging = false;
   d.stops.forEach((s) => { s.style.transform = ""; s.classList.remove("dragging", "drag-shift"); });
   document.body.classList.remove("stop-dragging");
   lastClick = Date.now();
   document.querySelectorAll(".dchip.drop").forEach((c) => c.classList.remove("drop"));
+  const ids = d.stops.map((s) => s.querySelector(".stop-row")?.dataset.id), day = d.stop.closest(".day").dataset.day;
   const over = d.overDay;
-  if (commit && over != null && C.S.trip.days[over]?.id !== d.stop.closest(".day").dataset.day) {
-    C.moveStopToDay(d.stop.querySelector(".stop-row")?.dataset.id, over).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
+  // Something changed while the stop was held (the other person's edit): draw it now, the drop below works on the fresh list.
+  if (C.S.renderLater) { C.S.renderLater = false; C.render(); }
+  if (commit && over != null && C.S.trip.days[over]?.id !== day) {
+    C.moveStopToDay(ids[d.idx], over).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
     return;
   }
-  if (commit && d.to !== d.idx) reorder(d.stop.closest(".day").dataset.day, d.idx, d.to).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
+  if (commit && d.to !== d.idx) reorder(day, ids, d.idx, d.to).catch((e) => { console.error(e); C.toast("Couldn't move it."); });
 }
-// Move the stop at position `from` to position `to`; the day's existing order numbers are handed out again in the new sequence.
-async function reorder(dayId, from, to) {
+// Saves a day's stops in this sequence. The day's own order numbers are handed out again; when two stops share a number (both of
+// you added one at the same moment) the day is numbered 1, 2, 3… instead, or a move would change nothing. Returns what to restore.
+export async function saveSequence(seq) {
   const { S } = C;
-  const list = C.dayItems(dayId);
-  if (!list[from]) return;
-  const seq = list.slice();
-  const [m] = seq.splice(from, 1);
-  seq.splice(to, 0, m);
-  const orders = list.map((x) => x.order);
+  let orders = seq.map((x) => x.order).sort((a, b) => a - b);
+  if (orders.some((o, k) => !Number.isFinite(o) || (k && o <= orders[k - 1]))) orders = seq.map((_, k) => k + 1);
   const ups = [], before = [];
-  seq.forEach((x, k) => { if (x.order !== orders[k]) { ups.push([x.id, { order: orders[k], ...C.stampMe() }]); before.push([x.id, { order: x.order }]); } });
-  if (!ups.length) return;
-  await S.store.batchUpdateItems(S.tripId, ups);
+  seq.forEach((x, k) => { if (x.order !== orders[k]) { ups.push([x.id, { order: orders[k], ...C.stampMe() }]); before.push([x.id, { order: x.order ?? 0 }]); } });
+  if (ups.length) await S.store.batchUpdateItems(S.tripId, ups);
+  return before;
+}
+// Move the stop at position `from` of `ids` (the rows as they were drawn) to position `to`, in the day as it is now.
+async function reorder(dayId, ids, from, to) {
+  const list = C.dayItems(dayId);
+  const m = list.find((x) => x.id === ids[from]);
+  if (!m) return;
+  const drawn = ids.filter((_, k) => k !== from);
+  const seq = list.filter((x) => x !== m);
+  const prev = seq.findIndex((x) => x.id === drawn[to - 1]), next = seq.findIndex((x) => x.id === drawn[to]);
+  seq.splice(prev >= 0 ? prev + 1 : next >= 0 ? next : to, 0, m);
+  const before = await saveSequence(seq);
+  if (!before.length) return;
   const label = `moved “${m.title}” to position ${to + 1} on ${C.dayLabel(dayId)}`;
   await C.log(label);
   await C.touchTrip();
@@ -269,6 +283,8 @@ export function init(ctx) {
   bar.setAttribute("role", "status");
   document.body.append(bar);
   ctx.undoBar = undoBar;
+  // Undo belongs to the trip it was made in: leaving the trip takes the bar away.
+  ctx.on("close", () => { clearTimeout(barTimer); bar.hidden = true; });
   ctx.restoreOrder = restoreOrder;
   ctx.restoreDeleted = restoreDeleted;
 
@@ -303,6 +319,7 @@ export function init(ctx) {
     pend = p;
   });
   document.addEventListener("pointermove", (e) => {
+    if (drag && e.pointerType === "mouse" && !e.buttons) { endDrag(false); return; } // let go outside the window
     if (drag) { e.preventDefault(); moveDrag(e.clientY, e.clientX); return; }
     if (pend && (Math.abs(e.clientY - pend.y0) > 9 || Math.abs(e.clientX - pend.x0) > 9)) clear(); // it is a scroll or a swipe, not a hold
   }, { passive: false });
