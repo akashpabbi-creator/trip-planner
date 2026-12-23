@@ -227,7 +227,7 @@ try {
     const sw = readFileSync(join(root, "sw.js"), "utf8");
     ok(/const CDN_HOSTS = \[[^\]]*https:\/\/unpkg\.com\/leaflet@1\.9\.4\/dist\/|const LEAF = "https:\/\/unpkg\.com\/leaflet@1\.9\.4\/dist\/"/.test(sw) && /CDN_HOSTS = \[[^\]]*LEAF/.test(sw), "sw.js handles unpkg leaflet@1.9.4 cache-first");
     ok(/leaflet\.js/.test(sw) && /leaflet\.css/.test(sw) && /LEAFLET\.map/.test(sw), "sw.js pre-caches leaflet.js and leaflet.css on install");
-    ok(/const CACHE = "trips-shell-v72"/.test(sw), "CACHE is trips-shell-v72");
+    ok(/const CACHE = "trips-shell-v73"/.test(sw), "CACHE is trips-shell-v72");
   }
 } catch (e) {
   fails++;

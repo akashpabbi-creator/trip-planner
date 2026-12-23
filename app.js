@@ -626,7 +626,7 @@ function viewTrip() {
 }
 
 // Plan: a sticky row of day chips (plan.js) picks which day shows; "All" shows a one-row-per-day overview.
-const planH = () => ({ S, esc, ic, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
+const planH = () => ({ S, esc, ic, dayBookings: (i) => ctx.dayBookings?.(i) || [], bookingKinds: bookingsMod.KINDS, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
 const dayStrip = () => planMod.stripHtml(planH());
 const stopsH = () => ({ S, esc, ic, card, slot, backups: (it) => backupsMod.sheetHtml({ S, esc, ic }, it), schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
 function layoutVars() {
@@ -733,7 +733,7 @@ function card(it, opts = {}) {
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
           ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
-          ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}
+          ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}${opts.over ? `<span class="tag clash" title="This stop overlaps a booking. Its time is not moved.">Overlaps the ${esc(opts.over)}</span>` : ""}
         </div>
       </div>
       ${opts.today ? `<button type="button" class="sr-tick" data-action="todayTick" data-id="${it.id}" role="checkbox" aria-checked="${!!it.done}" aria-label="${it.done ? "Done: " : "Tick off "}${esc(it.title || "stop")}"><span class="ring">${ic("check")}</span></button>` : ""}
@@ -786,6 +786,22 @@ function legView(prev, it, dayIdx) {
   </div>`;
 }
 
+// The day's timeline: stops in order, with bookings (flights, trains, check-in and out) as rows at their time. Bookings never move a stop;
+// a stop that overlaps a flight or train is marked.
+function dayRows(sch, bks, i, todayI) {
+  const rows = [];
+  let b = 0;
+  const flush = (upTo) => { while (b < bks.length && (upTo == null || (bks[b].at ?? -1) <= upTo)) rows.push(ctx.bookingRowHtml(bks[b++])); };
+  sch.forEach((s, k) => {
+    flush(s.start);
+    if (k) rows.push(legView(sch[k - 1].it, s.it, i));
+    else if (s.it.travel?.fromPrevDay && MODES[s.it.travel.mode]) rows.push(`<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>`);
+    const over = ctx.bookingClash ? ctx.bookingClash(i, s.start, s.end) : "";
+    rows.push(`<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, over, today: i === todayI })}</div>`);
+  });
+  flush(null);
+  return rows.join("");
+}
 function viewPlan() {
   const t = S.trip;
   const todayI = today();
@@ -809,6 +825,7 @@ function viewPlan() {
     ${t.days.map((d, i) => (i !== selI || S.planAll ? "" : (() => {
       const sch = schedule(d.id);
       const date = dayDate(i);
+      const bks = ctx.dayBookings ? ctx.dayBookings(i) : [];
       const heading = d.title || d.base || "";
       const sub = [`${sch.length} stop${sch.length === 1 ? "" : "s"}`, dayCost(d.id) ? money(dayCost(d.id)) : "", d.title && d.base ? `staying in ${esc(d.base)}` : ""].filter(Boolean).join(" · ");
       return `<section class="day ${i === todayI ? "today" : ""}" data-day="${d.id}">
@@ -823,7 +840,8 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
-        ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d)}`}
+        ${sch.length || bks.length ? `<div class="tl">${dayRows(sch, bks, i, todayI)}</div>` : ""}
+        ${sch.length ? "" : emptyDayHtml(d, bks.length)}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
         <form class="day-add day-addbox" data-dayadd="${d.id}" autocomplete="off">
           <input id="dayAdd-${esc(d.id)}" name="q" type="text" enterkeyhint="done" data-draft placeholder="Add a stop or link" aria-label="Add a stop to Day ${i + 1}">
@@ -837,10 +855,10 @@ function viewPlan() {
     ${t.days.length ? "" : `<div class="empty"><p>No days yet.</p><button class="btn-s primary" data-action="addDay">${ic("plus")} Add a day</button></div>`}`;
 }
 // An empty day: what to do next. Assistants (Akash only) are opened in their own app; the connector does the writing.
-function emptyDayHtml(d) {
+function emptyDayHtml(d, nBooked = 0) {
   const waiting = ideas();
   const fresh = ideasMod.newOnes({ S }, waiting).length;
-  return `<div class="empty small day-empty"><p><b>Nothing planned yet</b></p>
+  return `<div class="empty small day-empty"><p><b>${nBooked ? "No stops yet" : "Nothing planned yet"}</b></p>
     ${S.aiUser ? `<div class="empty-links"><button type="button" class="btn-s" data-action="openAssistant" data-to="gemini" data-day="${esc(d.id)}">Open Gemini</button><button type="button" class="btn-s" data-action="openAssistant" data-to="claude" data-day="${esc(d.id)}">Open Claude</button><button class="link" data-action="tab" data-tab="trip">Set up Gemini or Claude</button></div>` : ""}
     ${waiting.length ? `<button class="link waiting-row" data-action="tab" data-tab="ideas">${waiting.length} idea${waiting.length === 1 ? "" : "s"} waiting in Ideas${fresh ? ` · ${fresh} new since you last looked` : ""}</button>` : ""}
   </div>`;

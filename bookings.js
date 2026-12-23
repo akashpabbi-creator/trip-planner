@@ -1,5 +1,6 @@
 // bookings: Kit tab section "Bookings" (flights, hotels, tickets; from pasted emails). Also a strip on each Plan day and costs in Budget.
 import { rateFor } from "./kit.js";
+import { ic } from "./icons.js";
 
 export const KINDS = {
   flight: { icon: "<svg class=i aria-hidden=true><use href=icons.svg#flight /></svg>", label: "Flight" }, hotel: { icon: "<svg class=i aria-hidden=true><use href=icons.svg#hotel /></svg>", label: "Hotel" }, train: { icon: "<svg class=i aria-hidden=true><use href=icons.svg#train /></svg>", label: "Train" },
@@ -175,7 +176,13 @@ const CSS = `
 .bk-card > .dc-row { grid-column: 2 / 4; min-width: 0; }
 .bk-card .btn-s, .bk-acts .btn-s { white-space: normal; text-align: center; flex: 0 1 auto; }
 .bk-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.bk-pill { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.bkd-row .bk-trow { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; font: inherit; color: var(--ink); padding: 10px 12px; margin: 4px 0; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--panel-2); min-height: 48px; cursor: pointer; }
+.bk-trow .bk-ic { font-size: 18px; grid-row: auto; flex: none; }
+.bk-trow .bk-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bk-trow .bk-tx b { font-weight: 600; overflow-wrap: anywhere; }
+.bk-trow .bk-tx small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.bk-trow .bk-nd { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--link); }
+.bk-view .dc-row { margin: 8px 0; }
 .bk-warn { font-size: 12px; color: var(--warn); }
 .bk-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bk-links a { text-decoration: none; }
@@ -272,19 +279,58 @@ export function init(ctx) {
   });
   ctx.on("trip", () => ensureRates());
   window.addEventListener("online", () => ensureRates(true));
-  /* ---- Plan strip, budget */
-  ctx.slot("dayHead", (day, i) => {
+  /* ---- Plan: bookings as rows of the day's timeline (not stops: no drag handle, they never move a stop's time) */
+  const toM = (s) => (s && s.slice(11, 16) !== "00:00" && /^\d\d:\d\d$/.test(s.slice(11, 16)) ? +s.slice(11, 13) * 60 + +s.slice(14, 16) : null);
+  const HM = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const TRANSIT = new Set(["train", "bus", "ferry"]);
+  const BLOCKS = new Set(["flight", "train", "bus", "ferry"]);
+  // Rows for day i: a booking belongs to the day it starts; a hotel also shows on the day it ends (check-out).
+  // A booking linked to a stop that is on a day shows once, on the stop.
+  ctx.dayBookings = (i) => {
     const d = dayStr(i);
-    if (!d || !S.trip.bookings?.length) return "";
-    const pills = list().flatMap((b) => {
-      const k = KINDS[b.kind] || KINDS.other;
-      if (dateOf(b) === d) return [{ b, text: `${k.icon} ${esc(timeOf(b.start) || b.title)}` }];
-      if (b.kind === "hotel" && (b.end || "").slice(0, 10) === d) return [{ b, text: `${k.icon} check-out${timeOf(b.end) ? " " + esc(timeOf(b.end)) : ""}` }];
-      return [];
-    });
-    if (!pills.length) return "";
-    const shown = pills.slice(0, 2).map((p) => `<span class="bk-pill" title="${esc(p.b.title + (p.b.ref ? " · " + p.b.ref : ""))}">${p.text}</span>`).join(" ");
-    return `<span class="bk-strip">${shown}${pills.length > 2 ? ` <span class="bk-pill">+${pills.length - 2}</span>` : ""}</span>`;
+    if (!d) return [];
+    const onStop = (b) => b.itemId && S.items.some((x) => x.id === b.itemId && S.trip.days.some((dd) => dd.id === x.dayId));
+    const rows = [];
+    for (const b of list()) {
+      if (onStop(b)) continue;
+      if (dateOf(b) === d) rows.push({ b, role: b.kind === "hotel" ? "in" : "start", at: toM(b.start), end: BLOCKS.has(b.kind) ? ((b.end || "").slice(0, 10) === d ? toM(b.end) : 24 * 60) : null });
+      else if (b.kind === "hotel" && (b.end || "").slice(0, 10) === d) rows.push({ b, role: "out", at: toM(b.end) });
+    }
+    return rows.sort((x, y) => (x.at ?? -1) - (y.at ?? -1));
+  };
+  // The stop (start..end, minutes) overlaps a flight/train: name the first one, else "".
+  ctx.bookingClash = (i, start, end) => {
+    const r = ctx.dayBookings(i).find((x) => x.end != null && x.at != null && start < x.end && end > x.at);
+    return r ? `${(KINDS[r.b.kind] || KINDS.other).label.toLowerCase()} at ${HM(r.at)}` : "";
+  };
+  ctx.bookingRowHtml = (r) => {
+    const { b } = r, k = KINDS[b.kind] || KINDS.other;
+    const route = [b.from, b.to].filter(Boolean).join(" → ");
+    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : "";
+    const meta = [what, route, r.role === "start" && b.end && (b.end || "").slice(0, 10) === dateOf(b) && timeOf(b.end) ? `arrives ${timeOf(b.end)}` : "", b.ref ? `Ref ${b.ref}` : ""].filter(Boolean).map(esc).join(" · ");
+    const nd = (b.docs || []).length;
+    return `<div class="stop bkd-row"><span class="tm">${r.at != null ? HM(r.at) : ""}</span>
+      <button type="button" class="bk-trow" data-action="bkView" data-id="${esc(b.id)}" aria-label="Open ${esc(b.title || k.label)}">
+        <span class="bk-ic">${k.icon}</span>
+        <span class="bk-tx"><b>${esc(b.title || k.label)}</b>${meta ? `<small>${meta}</small>` : ""}</span>
+        ${nd ? `<span class="bk-nd" title="${nd} document${nd > 1 ? "s" : ""}">${ic("paperclip")}${nd}</span>` : ""}
+      </button></div>`;
+  };
+  ctx.action("bkView", (btn, id) => {
+    const b = (S.trip.bookings || []).find((x) => x.id === id);
+    if (!b) return;
+    const k = KINDS[b.kind] || KINDS.other;
+    const when = ctx.local?.bookingWhen(b) || esc([timeOf(b.start), b.end && timeOf(b.end) ? "→ " + timeOf(b.end) : ""].filter(Boolean).join(" "));
+    const route = [b.from, b.to].filter(Boolean).join(" → ");
+    const dirTo = b.address || (b.kind === "flight" && b.from ? `${b.from} airport` : TRANSIT.has(b.kind) ? b.from || "" : "");
+    modal(`<div class="bk-view"><h3>${k.icon} ${esc(b.title || k.label)}</h3>
+      <p class="muted small">${esc(niceDate(dateOf(b)))}${when ? " · " + when : ""}${route ? " · " + esc(route) : ""}</p>
+      ${b.ref ? `<p><button type="button" class="bk-ref" data-action="bkCopy" data-id="${esc(b.id)}" title="Tap to copy">${esc(b.ref)}</button> <span class="muted small">tap to copy</span></p>` : ""}
+      ${ctx.docsRow ? ctx.docsRow("booking", b.id) : ""}
+      <div class="dc-row">${dirTo ? `<a class="btn-s" href="${esc(mapLink(dirTo))}" target="_blank" rel="noopener">Directions</a>` : ""}<button type="button" class="btn-s" data-bkedit="${esc(b.id)}">Edit booking</button></div>
+      ${b.notes ? `<p class="muted small">${esc(b.notes)}</p>` : ""}
+</div>`, () => true, "Done");
+    ctx.$form.querySelector("[data-bkedit]")?.addEventListener("click", () => { ctx.$modal.close(); editBooking(id); });
   });
   ctx.costs(() => list().map((b) => ({ label: `${b.title || KINDS[b.kind]?.label || "Booking"}`, amount: inTrip(b) || 0 })).filter((r) => r.amount));
 
@@ -393,10 +439,11 @@ export function init(ctx) {
   // Opens the booking form prefilled (To book list, stop sheet).
   ctx.openBookingForm = (b) => { queue = []; modal(formHtml({ kind: "other", currency: cur(), ...b }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); };
   ctx.action("bkNew", () => { queue = []; modal(formHtml({ kind: "flight", currency: cur() }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); });
-  ctx.action("bkEdit", (btn, id) => {
+  function editBooking(id) {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
     if (b) modal(formHtml(b), (f) => saveBooking(f, id));
-  });
+  }
+  ctx.action("bkEdit", (btn, id) => editBooking(id));
   ctx.action("bkDelete", async (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
     if (!b || !confirm(`Delete “${b.title}”?`)) return;

@@ -143,7 +143,7 @@ try {
     // the stop sheet offers an expense for that stop's day, with the day's local currency (EUR in Rome) already chosen
     await C(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.render(); });
     await p.waitForTimeout(300);
-    await C(() => document.querySelector(".tl [data-action=openStop], .tl .row, .tl [data-id]")?.click());
+    await C(() => document.querySelector(".tl [data-action=openStop]")?.click());
     await p.waitForSelector(".ssheet .ss-addmenu");
     await p.click(".ssheet .ss-addmenu summary");
     await p.click(".ssheet [data-action=bdAdd]");

@@ -345,7 +345,6 @@ label.row { display: flex; gap: 8px; align-items: center; }
 .day-side { order: 3; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; justify-content: flex-start; margin-left: 0; }
 .day-cost { margin-right: 2px; font-variant-numeric: tabular-nums; }
 .day-n { line-height: 1.25; }
-.bk-strip { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 
 .card { flex-wrap: wrap; row-gap: 6px; }
 .c-body { flex: 1 1 0; }
@@ -490,7 +489,7 @@ main, .trip, .tab-body { min-width: 0; }
 .day-more { width: 36px; height: 36px; flex: none; padding: 0; border-radius: 50%; color: var(--muted); display: grid; place-items: center; font-size: 16px; }
 .day-side { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 60px; padding: 0; order: 0; flex: none; }
 .day-side:empty { display: none; }
-.day-side .btn-s, .day-side .bk-pill { border-radius: 99px; font-size: 12.5px; font-weight: 600; padding: 4px 12px; }
+.day-side .btn-s { border-radius: 99px; font-size: 12.5px; font-weight: 600; padding: 4px 12px; }
 .tl { position: relative; padding-left: 56px; }
 .tl::before { content: ""; position: absolute; left: 23px; top: 10px; bottom: 10px; width: 2px; background: var(--line); }
 .stop { position: relative; min-width: 0; }
@@ -871,8 +870,7 @@ body.at-home .toast[hidden] { display: none; }
 
 /* Touch: every tap target is at least 44px tall (a mouse keeps the compact look). Leg rows get an invisible hit area so the timeline stays as tall as it was. */
 @media (pointer: coarse) {
-  .btn-s, .chips .chip, .bk-ref, .day-side .bk-pill { min-height: 44px; }
-  .day-side .bk-pill { display: inline-flex; align-items: center; }
+  .btn-s, .chips .chip, .bk-ref { min-height: 44px; }
   .day-more, .ov-more { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .leg-btn { position: relative; }
   .leg-btn::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; bottom: -12px; }

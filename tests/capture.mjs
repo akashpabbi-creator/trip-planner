@@ -158,9 +158,9 @@ try {
   // Plan strip + budget
   await d.click('.tabs-desk [data-tab=plan]');
   const pills = [];
-  for (let i = 0, n = await d.$$eval(".dchip[data-i]", (e) => e.length); i < n; i++) { await d.click(`.dchip[data-i='${i}']`); pills.push(...(await d.$$eval(".day-head .bk-pill", (e) => e.map((x) => x.textContent.trim())))); }
+  for (let i = 0, n = await d.$$eval(".dchip[data-i]", (e) => e.length); i < n; i++) { await d.click(`.dchip[data-i='${i}']`); pills.push(...(await d.$$eval(".day .bkd-row", (e) => e.map((x) => x.textContent.replace(/\s+/g, " ").trim())))); }
   ok(pills.some((t) => /06:40/.test(t)) && pills.some((t) => /14:00/.test(t)), "Plan day 1 header shows the flight and hotel: " + pills.join(" | "));
-  ok(pills.some((t) => /check-out 11:00/.test(t)), "check-out shows on day 4: " + pills.join(" | "));
+  ok(pills.some((t) => /Check-out/.test(t) && /11:00/.test(t)), "check-out shows on day 4: " + pills.join(" | "));
   await d.evaluate(() => window.__tripCtx.openTab("budget"));
   const budget = await d.textContent(".budget");
   ok(/IndiGo 6E 2145/.test(budget) && /Hotel Roma Centro/.test(budget), "bookings are rows in Budget");
