@@ -63,7 +63,7 @@ for (const scheme of ["light", "dark"]) for (const [name, w, h, nav] of SIZES) {
     ok(await vis(".hub-back"), "Back to Trip link shows on a Trip page");
   } else {
     ok(!(await vis(".bar-plus")) || !barShown, "no bottom bar");
-    ok(await vis(".tabs-desk [data-tab=map]"), "side menu lists Map");
+    ok(await vis(".tabs-desk [data-tab=map]"), "side menu lists Map (" + name + " " + scheme + ")");
   }
   for (const t of ["ideas", "map", "notes", "budget", "changes"]) { await p.evaluate((t) => { const c = window.__tripCtx; c.S.tab = t; c.render(); }, t); await p.waitForTimeout(250); await noScroll(t); }
   // touch targets on the plan
