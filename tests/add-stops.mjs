@@ -128,7 +128,7 @@ try {
   await p.click(".day .stop-row >> nth=1");
   await p.waitForSelector(".ssheet");
   const labels = await p.$$eval(".ssheet .card .lab-b", (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
-  ok(labels.some((t) => /Earlier/.test(t)) && labels.some((t) => /Later/.test(t)) && labels.some((t) => /Edit/.test(t)), "move and edit actions carry words: " + labels.join(" | "));
+  ok(labels.some((t) => /Edit/.test(t)) && /Earlier/.test(await p.textContent(".ssheet .ss-morelist")) && /Later/.test(await p.textContent(".ssheet .ss-morelist")), "edit is visible, Earlier and Later are in the More menu: " + labels.join(" | "));
   const tiny = await p.$$eval(".ssheet .card .lab-b, .ssheet .ss-actions > *, .ssheet .ss-addmenu summary", (els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).length);
   ok(tiny === 0, "the sheet's actions are at least 44px tall");
   ok((await p.$$(".ssheet #stop-docs [data-action=docAdd], .ssheet [data-action=tbBook]:not(.ss-addlist *), .ssheet [data-action=bdAdd]:not(.ss-addlist *)")).length === 0, "no loose Add document / booking / expense buttons outside the menu");
@@ -184,7 +184,7 @@ try {
   await p.context().close();
 
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v76"/.test(sw), "CACHE is trips-shell-v74");
+  ok(/const CACHE = "trips-shell-v77"/.test(sw), "CACHE is trips-shell-v74");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

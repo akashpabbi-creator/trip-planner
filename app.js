@@ -774,7 +774,6 @@ function card(it, opts = {}) {
         <a class="btn-s dir-link" href="${directionsUrl(it)}" target="_blank" rel="noopener" title="Directions in Google Maps">Directions</a>
         ${safeUrl(it.url) ? `<a class="btn-s c-out" href="${esc(it.url)}" target="_blank" rel="noopener" title="Open the original link">Link ↗</a>` : ""}
         <span class="c-actions">
-          ${opts.inDay ? `<button class="btn-s lab-b" data-action="up" data-id="${it.id}" title="Move earlier in the day" aria-label="Move earlier">↑ Earlier</button><button class="btn-s lab-b" data-action="down" data-id="${it.id}" title="Move later in the day" aria-label="Move later">↓ Later</button>` : ""}
           <button class="btn-s lab-b" data-action="editItem" data-id="${it.id}" title="Edit" aria-label="Edit"><svg class=i aria-hidden=true><use href=icons.svg#edit /></svg> Edit</button>
         </span>
       </div>
@@ -851,7 +850,7 @@ function viewPlan() {
         </header>
         ${sch.length || bks.length ? `<div class="tl">${dayRows(sch, bks, i, todayI)}</div>` : ""}
         ${sch.length ? "" : emptyDayHtml(d, bks.length)}
-        ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
+        ${sch.length ? planMod.dayMapsLinks(planH(), d.id).map((l) => `<a class="day-maps link" href="${esc(l.url)}" target="_blank" rel="noopener">${ic("map")} ${l.of > 1 ? `Google Maps, part ${l.part} of ${l.of}` : "Start this day in Google Maps"}</a>`).join("") : ""}
         <form class="day-add day-addbox" data-dayadd="${d.id}" autocomplete="off">
           <input id="dayAdd-${esc(d.id)}" name="q" type="text" enterkeyhint="done" data-draft placeholder="Add a stop or link" aria-label="Add a stop to Day ${i + 1}">
           <button type="submit" class="primary">Add</button>
@@ -2328,7 +2327,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, budgetBooked: () => ctx.budget?.figures().booked || 0, budgetText: () => ctx.budget?.budgetText() || "", offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
-ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });
+ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Recent changes", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
 for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }

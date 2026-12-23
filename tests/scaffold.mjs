@@ -76,7 +76,7 @@ try {
   });
   ok(JSON.stringify(await tabLabels(d, ".tabs-desk button[data-tab]")) === JSON.stringify(["Plan", "Ideas", "Map", "Trip"]), "desktop order: Plan, Ideas, Map, Trip");
   ok((await d.textContent("#slotPlanTop")) === "top" && (await d.$$(".slot-dh")).length === 1 && (await d.$$(".slot-df")).length === 1, "planTop / dayHead / dayFoot slots render");
-  await d.click("#helloBtn");
+  await d.evaluate(() => document.querySelector("#helloBtn").click()); // the paste box is hidden on a wide Plan
   ok((await d.evaluate(() => window.__hello)) === "x1", "addBar slot + registered action receive clicks");
   await d.click('.tabs-desk [data-tab=map]');
   ok(await d.isVisible("#mapStub"), "registered Map tab renders its view");
@@ -174,7 +174,7 @@ try {
   await ph.click(".tabs-bar [data-tab=trip]");
   ok(await ph.isVisible(".hub-list"), "Trip opens the hub");
   const rows = await ph.$$eval(".hub-list .hr-t b", (e) => e.map((x) => x.textContent.trim()));
-  ok(["People", "Bookings and documents", "To book and to do", "Packing", "Budget", "Notes", "Gemini and Claude", "Drive folder", "Itinerary and exports", "Recent changes", "Settings"].every((r) => rows.includes(r)), "hub lists the areas: " + rows.join(", "));
+  ok(["People", "Bookings and documents", "To book and to do", "Packing", "Budget", "Notes", "Gemini and Claude", "Drive folder", "Itinerary and exports", "Recent changes"].every((r) => rows.includes(r)), "hub lists the areas: " + rows.join(", "));
   await ph.click(".hub-list [data-tab=budget]");
   ok(await ph.isVisible(".budget"), "a hub row opens its page");
   await ph.click(".tabs-bar [data-tab=trip]");

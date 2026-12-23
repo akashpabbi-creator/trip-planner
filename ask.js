@@ -39,7 +39,7 @@ export function html(h) {
     <div class="ask-body">
       ${h.undoBar()}
       ${checksHtml(h)}
-      <button class="hub-row ask-activity" data-action="tab" data-tab="changes"><span class="hr-ic">${ic("clock")}</span><span class="hr-t"><b>Activity and undo</b><small>Every change, with Undo</small></span><span class="hr-go">${ic("arrow-right")}</span></button>
+      <button class="hub-row ask-activity" data-action="tab" data-tab="changes"><span class="hr-ic">${ic("clock")}</span><span class="hr-t"><b>Recent changes and undo</b><small>Every change, with Undo</small></span><span class="hr-go">${ic("arrow-right")}</span></button>
     </div>
   </section>`;
 }

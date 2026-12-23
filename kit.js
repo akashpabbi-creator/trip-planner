@@ -1,7 +1,6 @@
 // kit: Packing screen, the shared checklist code (To-dos show on To book and to do), Exports (day route link, .kml), Packing + To-dos. Expenses moved to budget.js; delSpend and the rate fixer stay for older Kit expenses.
 // "kitTop" is the quiet offline bar above the Packing and To book screens.
 let ctx, S;
-const TRANSIT = new Set(["transit", "bus", "train", "ferry"]);
 const drafts = {}; // typed-but-unsent input values, kept across re-renders
 
 const CSS = `
@@ -22,7 +21,6 @@ const CSS = `
 .k-day-h { margin: 12px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .k-amt { margin-left: auto; text-align: right; white-space: nowrap; }
 .k-how { flex-basis: 100%; margin: 2px 0 0; }
-.k-route { text-decoration: none; color: var(--accent); }
 `;
 
 export function init(c) {
@@ -32,7 +30,6 @@ export function init(c) {
 
   ctx.tab({ id: "packing", icon: "<svg class=i aria-hidden=true><use href=icons.svg#backpack /></svg>", label: "Packing", order: 51, view: viewPacking, more: true });
   ctx.checklistSection = checklistSection; // the To-dos list lives on the To book and to do screen
-  ctx.slot("dayHead", routeLink);
   ctx.slot("itinActions", exportButtons);
 
   ctx.action("kAdd", addItem);
@@ -81,33 +78,6 @@ function guideFailNote() {
   if (!g?.failed || g.listings?.length) return;
   for (const p of document.querySelectorAll(".d-sec p.muted.small"))
     if (/^No guide listings found/.test(p.textContent)) p.textContent = "Couldn't reach the travel guide. Check your connection and tap Refresh.";
-}
-
-/* ------------------------------------------------------------ day route link */
-function pointOf(it) {
-  if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) return `${it.lat},${it.lng}`;
-  return decodeURIComponent(ctx.mapsQ(it.location || it.title || ""));
-}
-function routeMode(stops) {
-  if (navigator.onLine === false) return "driving"; // offline Google Maps routes by car only
-  const modes = stops.slice(1).map((s) => s.travel?.mode).filter(Boolean);
-  if (modes.length && modes.every((m) => m === "walk")) return "walking";
-  if (modes.some((m) => TRANSIT.has(m))) return "transit";
-  return "driving";
-}
-export function routeUrl(stops) {
-  if (stops.length < 2) return "";
-  let mids = stops.slice(1, -1);
-  if (mids.length > 9) mids = Array.from({ length: 9 }, (_, k) => mids[Math.round((k * (mids.length - 1)) / 8)]);
-  const e = encodeURIComponent;
-  let u = `https://www.google.com/maps/dir/?api=1&origin=${e(pointOf(stops[0]))}&destination=${e(pointOf(stops[stops.length - 1]))}`;
-  if (mids.length) u += `&waypoints=${mids.map((s) => e(pointOf(s))).join("%7C")}`;
-  return u + `&travelmode=${routeMode(stops)}`;
-}
-function routeLink(day) {
-  const stops = ctx.schedule(day.id).map((s) => s.it).filter((it) => !it.done);
-  if (stops.length < 2) return "";
-  return `<a class="btn-s k-route" href="${ctx.esc(routeUrl(stops))}" target="_blank" rel="noopener" title="The whole day as one route in Google Maps">Route</a>`;
 }
 
 /* ------------------------------------------------------- Packing screen */
