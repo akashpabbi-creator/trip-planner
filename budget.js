@@ -261,6 +261,7 @@ export function init(ctx) {
       ${hasAny ? "" : `<p class="empty small">Nothing logged yet. Add what you pay, in the money you paid it in.${S.aiUser ? " Gemini or Claude can add your booking emails for you." : ""}</p>`}
       ${bk.rows.length ? `<section class="bd-grp" data-group="booked"><div class="bd-gh"><span>Booked <small>counts until you log what you paid</small></span><span>${inr(bk.sum)}</span></div>${bk.rows.map(bookedRow).join("")}</section>` : ""}
       ${groupsHtml}
+      ${ctx.costs().extraRows.filter((r) => !r.booking).length ? `<section class="bd-grp"><div class="bd-gh"><span>Other costs</span></div>${ctx.costs().extraRows.filter((r) => !r.booking).map((r) => `<div class="bd-row" style="cursor:default"><span class="bd-t">${esc(r.label)}</span><span class="bd-amt"><b>${ctx.money(Number(r.amount))}</b></span></div>`).join("")}</section>` : ""}
       ${ctx.renderSlot("budget")}
       <div class="bd-add"><button class="primary" data-action="bdAdd">+ Add an expense</button></div>
     </div>`;

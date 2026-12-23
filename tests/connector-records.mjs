@@ -96,7 +96,7 @@ try {
   ok(/Hotel Aurora/.test(bd) && /₹27,150/.test(bd) && /€300/.test(bd) && /1 EUR = ₹90\.5/.test(bd), "the EUR expense shows in INR with the euro amount and the rate");
   ok(/Air India flight/.test(bd) && /₹4,200/.test(bd) && /saved ₹33,800/.test(bd) && /Flying Returns/.test(bd), "the points expense counts only the cash and shows the saving");
   ok(/Added by Claude/.test(bd) || /2 adults/.test(bd), "who added it (or its detail) shows");
-  ok(/₹31,350/.test(await p.textContent(".bd-big")), "the big total is the INR sum (27,150 + 4,200)");
+  ok(/₹31,350/.test(await p.textContent("[data-bd=spent]")), "the big total is the INR sum (27,150 + 4,200)");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;
