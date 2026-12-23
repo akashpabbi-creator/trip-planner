@@ -162,6 +162,33 @@ export function parseBookingText(text, trip = {}) {
   return b;
 }
 
+// A round-trip confirmation holds two flights: returns one booking per leg. The outbound leg, the return leg
+// (from the "Return" / "Inbound" heading, else the second flight number). The fare is kept on the outbound leg only,
+// so the budget never counts it twice. Anything that is not a clear two-flight email comes back as one booking.
+export function parseBookingTexts(text, trip = {}) {
+  const t = String(text || "").replace(/\r/g, "");
+  const one = () => [parseBookingText(t, trip)];
+  const nos = [...new Set([...t.matchAll(/\b([A-Z][A-Z0-9]|[A-Z]\d|\d[A-Z])[\s-]?(\d{2,4})\b/g)].map((m) => `${m[1]}${m[2]}`))].filter((n) => /[A-Z]/.test(n));
+  if (!/\b(boarding pass|airline|e-?ticket|flight)\b/i.test(t)) return one();
+  const heads = [...t.matchAll(/^\s*(?:return(?:ing)?|inbound)\b.*$/gim)];
+  let cut = -1;
+  if (heads.length) cut = heads[0].index;
+  else if (nos.length >= 2) {
+    const at = t.indexOf(t.match(new RegExp(nos[1].replace(/^([A-Z0-9]{2})/, "$1[\\s-]?")))?.[0] ?? "\u0000");
+    if (at > 0) cut = t.lastIndexOf("\n", at);
+  }
+  if (cut <= 20) return one();
+  const out = [parseBookingText(t.slice(0, cut), trip), parseBookingText(t.slice(cut), trip)];
+  if (out.some((b) => b.kind !== "flight" || !b.start)) return one();
+  const ref = out[0].ref || out[1].ref;
+  out[0].ref = ref; out[1].ref = ref;
+  Object.assign(out[0], findCost(t, trip.currency || "INR"));
+  out[1].cost = 0; // the whole fare sits on the outbound leg
+  out[1].notes = [out[1].notes, "Return leg; the fare is on the outbound booking."].filter(Boolean).join(" · ");
+  out[0].notes = [out[0].notes, "Outbound leg."].filter(Boolean).join(" · ");
+  return out;
+}
+
 const ymdOf = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 
 const CSS = `
@@ -477,7 +504,7 @@ export function init(ctx) {
         const text = f.text.trim();
         if (text.length < 20) { toast("Paste the whole email first."); return false; }
         let found = [], via = "";
-        if (!found.length) { found = [parseBookingText(text, S.trip)]; via = "rules"; }
+        if (!found.length) { found = parseBookingTexts(text, S.trip); via = "rules"; }
         found.forEach((b) => (b.got ??= ["ref", "start", "end", "cost"].filter((k) => b[k]).length + (b.title ? 1 : 0)));
         queue = found;
         setTimeout(() => nextFromQueue(found.length), 0);
