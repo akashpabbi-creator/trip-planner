@@ -50,13 +50,15 @@ export function overviewHtml(h) {
     const cost = h.dayCost(d.id);
     const titles = sch.slice(0, 3).map((s) => h.esc(s.it.title || "Untitled")).join(" · ") + (sch.length > 3 ? ` · +${sch.length - 3}` : "");
     const head = d.title || d.base || "";
+    const bks = h.dayBookings ? h.dayBookings(i) : [];
+    const bkTxt = bks.map((r) => `${(h.bookingKinds?.[r.b.kind] || {}).label || "Booking"}${r.role === "in" ? " check-in" : r.role === "out" ? " check-out" : ""}`).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ");
     return `<div class="ov-item" data-day="${d.id}" data-i="${i}">
     <button class="ov-grip" type="button" aria-label="Move Day ${i + 1}: press and drag" title="Press and drag to move this day">${h.ic("grip")}</button>
     <button class="ov-row st-${st} ${i === ti ? "today" : ""}" data-action="dayJump" data-i="${i}" aria-label="Open Day ${i + 1}, ${STATUS_TXT[st]}">
       <span class="date-tile"><small>${dt ? dt.toLocaleDateString(undefined, { month: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b></span>
       <span class="ov-t"><b>Day ${i + 1}${head ? ` · ${h.esc(head)}` : ""}${i === ti ? ` <span class="tag today-tag">Today</span>` : ""}</b>
-        <small class="${sch.length ? "" : "ov-empty"}">${sch.length ? `${sch.length} stop${sch.length === 1 ? "" : "s"}${cost ? " · " + h.money(cost) : ""}${h.dayWeather(i) ? " ·" + h.dayWeather(i) : ""}` : "Nothing planned yet"}</small>
-        ${titles ? `<small class="ov-stops">${titles}</small>` : ""}</span>
+        <small class="${sch.length || bks.length ? "" : "ov-empty"}">${sch.length ? `${sch.length} stop${sch.length === 1 ? "" : "s"}${cost ? " · " + h.money(cost) : ""}${bks.length ? ` · ${bks.length} booking${bks.length === 1 ? "" : "s"}` : ""}${h.dayWeather(i) ? " ·" + h.dayWeather(i) : ""}` : bks.length ? `No stops yet · ${bks.length} booking${bks.length === 1 ? "" : "s"}${h.dayWeather(i) ? " ·" + h.dayWeather(i) : ""}` : "Nothing planned yet"}</small>
+        ${titles || bkTxt ? `<small class="ov-stops">${titles || h.esc(bkTxt)}</small>` : ""}</span>
     </button>
     <button class="ov-more" type="button" data-action="editDay" data-id="${d.id}" aria-label="Day ${i + 1} options: add or remove a day" title="Add or remove a day">${h.ic("more")}</button>
     </div>`;
