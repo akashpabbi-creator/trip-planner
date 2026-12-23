@@ -3,6 +3,7 @@
 // offers a stop's indoor backup (never swaps by itself). Drawn into the "planToday" slot above the day.
 // The clock is the device clock; ?now=HH:MM overrides it for tests.
 import { ic } from "./icons.js";
+import { placeClock } from "./local.js";
 let C, S;
 const q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 const NOW_OVERRIDE = (q.get("now") || "").match(/^\d{1,2}:\d{2}$/)?.[0] || "";
@@ -38,8 +39,7 @@ const CSS = `
 
 const nowMin = () => {
   if (NOW_OVERRIDE) return C.toMin(NOW_OVERRIDE);
-  const d = new Date();
-  return d.getHours() * 60 + d.getMinutes();
+  return placeClock(C.local?.tripTz?.()).min; // the place's clock, not the phone's
 };
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const stop = (id) => S.items.find((i) => i.id === id);

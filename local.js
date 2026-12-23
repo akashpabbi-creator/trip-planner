@@ -39,6 +39,17 @@ export function travelMinutes(start, startTz, end, endTz) {
   const d = Math.round((ms(end, b) - ms(start, a)) / 60000);
   return d > 0 && d < 40 * 60 ? d : null;
 }
+// The wall clock at a place right now: { ymd, min }. Falls back to this device's clock without a zone.
+export function placeClock(tz, now = new Date()) {
+  if (tz) {
+    try {
+      const g = {};
+      for (const x of new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(now)) g[x.type] = x.value;
+      return { ymd: `${g.year}-${g.month}-${g.day}`, min: +g.hour * 60 + +g.minute };
+    } catch { /* unknown zone: use the device clock */ }
+  }
+  return { ymd: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`, min: now.getHours() * 60 + now.getMinutes() };
+}
 export const hm = (min) => `${Math.floor(min / 60)} h${min % 60 ? " " + p2(min % 60) + " min" : ""}`;
 
 let tried = new Set();
@@ -115,7 +126,12 @@ export function init(ctx) {
     }
     return out;
   }
-  ctx.local = { geoKey, textKey, dayZone, dayCurrency, bookingWhen, zoneOfBooking, lookup, ensure };
+  // The clock the trip runs on: the first day's place (else the destination). Today is judged on it, not on the phone's own zone.
+  const tripTz = () => {
+    for (let i = 0; i < (trip()?.days || []).length; i++) { const z = dayZone(i); if (z?.tz) return z.tz; }
+    return "";
+  };
+  ctx.local = { tripTz, geoKey, textKey, dayZone, dayCurrency, bookingWhen, zoneOfBooking, lookup, ensure };
 
   // "Times are Rome time": the note on every day, so nobody has to wonder which clock a time is on.
   ctx.slot("dayHead", (day, i) => {

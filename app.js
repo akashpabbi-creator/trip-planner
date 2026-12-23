@@ -472,8 +472,8 @@ const TODAY_OVERRIDE = (new URLSearchParams(location.search).get("today") || "")
 function today() {
   const t = S.trip;
   if (!t?.startDate || !t.days?.length) return -1;
-  const now = new Date();
-  const ymd = TODAY_OVERRIDE || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  // Today is today at the place (its time zone once known), so a phone still on home time doesn't show yesterday or tomorrow.
+  const ymd = TODAY_OVERRIDE || localMod.placeClock(ctx.local?.tripTz?.()).ymd;
   const i = Math.round((new Date(ymd + "T00:00:00") - new Date(t.startDate + "T00:00:00")) / 86400000);
   return i >= 0 && i < t.days.length ? i : -1;
 }
@@ -740,7 +740,7 @@ function card(it, opts = {}) {
         <div class="c-meta">
           <span>${cat.icon} ${cat.label}</span>
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
-          ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
+          ${Number(it.cost) ? `<span>${costText(it)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
           ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}${opts.over ? `<span class="tag clash" title="This stop overlaps a booking. Its time is not moved.">Overlaps the ${esc(opts.over)}</span>` : ""}
         </div>
@@ -760,7 +760,7 @@ function card(it, opts = {}) {
       <div class="c-meta">
         <span>${cat.icon} ${cat.label}</span>
         ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
-        ${Number(it.cost) ? `<span>${money(it.cost)}</span>` : ""}
+        ${Number(it.cost) ? `<span>${costText(it)}</span>` : ""}
         ${it.location ? `<a href="https://www.google.com/maps/search/?api=1&query=${mapsQ(it.location)}" target="_blank" rel="noopener"><svg class=i aria-hidden=true><use href=icons.svg#pin /></svg> ${esc(it.location)}</a>` : ""}
         ${badge ? `<span class="tag">${badge}</span>` : ""}
         ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
@@ -1430,6 +1430,29 @@ function invite() {
     });
 }
 
+// Stop costs can be typed in the local money (euros in Rome). The trip keeps its own currency for budgets and checks:
+// `cost` is always in the trip currency, `costLocal` ({ amount, cur }) remembers what was typed and is shown on the stop.
+const costText = (it) => (it.costLocal?.cur && it.costLocal.cur !== (S.trip?.currency || "INR") ? `${money(it.costLocal.amount, it.costLocal.cur)} <span class="muted">(${money(it.cost)})</span>` : money(it.cost));
+function costCurRow(it, dayId) {
+  const home = S.trip?.currency || "INR";
+  const di = S.trip?.days?.findIndex((d) => d.id === (it.dayId ?? dayId)) ?? -1;
+  const local = di >= 0 ? ctx.local?.dayCurrency(di) || "" : "";
+  const cur = it.costLocal?.cur || (it.cost ? home : local || home);
+  const list = [...new Set([home, local, cur, ...CURRENCIES].filter(Boolean))];
+  return `<label>Cost is in<select name="costCur">${list.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select>${local && local !== home ? `<span class="muted small"> ${esc(local)} is the money here</span>` : ""}</label>`;
+}
+// Turns the typed cost into the trip currency. Returns false (and says why) when there is no rate yet.
+async function settleCost(data) {
+  const home = S.trip?.currency || "INR";
+  const typed = data.cost, cur = data.costCur;
+  delete data.costCur;
+  if (!typed || !cur || cur === home) { data.costLocal = null; return true; }
+  const rate = await kitMod.rateFor(cur).catch(() => 0);
+  if (!(rate > 0)) { toast(`No ${cur} to ${home} rate yet. Try again online, or enter the cost in ${home}.`); return false; }
+  data.cost = Math.round(typed * rate * 100) / 100;
+  data.costLocal = { amount: typed, cur };
+  return true;
+}
 function itemForm(it = {}, dayId) {
   return `<h3>${it.id ? "Edit" : "New"} place</h3>
     ${safeUrl(it.image) ? `<img class="m-img" src="${esc(it.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
@@ -1442,8 +1465,9 @@ function itemForm(it = {}, dayId) {
     <div class="grid3">
       <label>Fixed time <span class="muted small">(optional)</span><input name="time" type="time" value="${esc(it.time || "")}"></label>
       <label>How long (min)<input name="durationMin" type="number" min="0" step="15" value="${esc(it.durationMin || 60)}"></label>
-      <label>Cost<input name="cost" type="number" min="0" inputmode="decimal" value="${esc(it.cost || "")}"></label>
+      <label>Cost<input name="cost" type="number" min="0" inputmode="decimal" value="${esc(it.costLocal?.amount || it.cost || "")}"></label>
     </div>
+    ${costCurRow(it, dayId)}
     <label class="check-row"><input type="checkbox" name="mustDo" ${it.mustDo ? "checked" : ""}> Must-do for me</label>
     <label>Link<input name="url" type="url" value="${esc(it.url || "")}"></label>
     <label>Notes<textarea name="notes" rows="2">${esc(it.notes || "")}</textarea></label>
@@ -1458,6 +1482,7 @@ function readItemForm(f) {
     time: f.time || "",
     durationMin: +f.durationMin || 0,
     cost: +f.cost || 0,
+    costCur: f.costCur || "",
     mustDo: f.mustDo === "on",
     url: f.url.trim(),
     notes: f.notes.trim(),
@@ -1470,6 +1495,7 @@ function newItem(dayId, prefill = {}) {
   openModal(itemForm(prefill, dayId), async (f) => {
     const data = readItemForm(f);
     if (!data.title) return toast("Give it a name"), false;
+    if (!(await settleCost(data))) return false;
     const dup = S.items.find((x) => sameTitle(x.title, data.title));
     if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
     const now = Date.now();
@@ -1497,6 +1523,11 @@ function editItem(id) {
     if (!data.title) return toast("Give it a name"), false;
     const diff = {};
     for (const k of Object.keys(data)) if (data[k] !== asked[k]) diff[k] = data[k];
+    if ("cost" in diff || "costCur" in diff) {
+      Object.assign(diff, { cost: data.cost, costCur: data.costCur });
+      if (!(await settleCost(diff))) return false;
+    }
+    delete diff.costCur;
     if (!Object.keys(diff).length) return;
     const patch = { ...diff, userEdited: true, ...stampMe() };
     if ("location" in diff) Object.assign(patch, { lat: null, lng: null, geoFailed: false, pinAsk: null });
