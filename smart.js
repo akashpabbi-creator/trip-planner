@@ -31,6 +31,32 @@ export async function geocode(query) {
   geoCache.set(query, out);
   return out;
 }
+// Several matches for one name (for deciding whether a pin is clear). Same 1-per-second gate and cache as geocode().
+const manyCache = new Map();
+export async function geocodeMany(query, limit = 5) {
+  if (manyCache.has(query)) return manyCache.get(query);
+  await geoSlot();
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=` + encodeURIComponent(query), { headers: { "Accept-Language": navigator.language || "en" } });
+  if (!r.ok) throw new Error("geocode " + r.status);
+  const out = [];
+  for (const x of await r.json()) {
+    const c = { lat: +x.lat, lng: +x.lon, name: String(x.display_name || query).split(",").slice(0, 3).map((t) => t.trim()).join(", ") };
+    if (!out.some((o) => km(o, c) < 0.3)) out.push(c); // the same place listed twice is one match
+  }
+  manyCache.set(query, out);
+  return out;
+}
+// Names that aren't places: never looked up.
+const GENERIC = /^(lunch|dinner|breakfast|brunch|snack|coffee|tea|drinks?|rest|break|nap|siesta|free time|buffer|downtime|recharge|check[- ]?in|check[- ]?out|checkout|travel|transfer|transit|commute|walk|shopping|packing|sleep|relax|leisure|rest (&|and) recharge|hotel|airport|flight|train|bus|taxi)( .{0,12})?$/i;
+export const isGenericStop = (title) => { const t = String(title || "").trim(); return t.length < 3 || GENERIC.test(t); };
+// Picks the pin for a typed stop. cands: geocodeMany results; anchor: {lat,lng} of the day's town or its other stops (or null).
+// "pin" only for one clear match near the anchor (or the only match when there is no anchor); everything else asks or gives up.
+export function decidePin(cands, anchor, maxKm = 40) {
+  if (!cands.length) return { kind: "none" };
+  const near = anchor ? cands.filter((c) => km(c, anchor) <= maxKm) : cands;
+  if (near.length === 1 && (anchor || cands.length === 1)) return { kind: "pin", pick: near[0] };
+  return { kind: "ask", options: (near.length ? near : cands).slice(0, 4) };
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Finds coordinates for stops that don't have them yet. Returns [itemId, {lat,lng}] pairs.
 export async function locateAll(items, destination, onProgress) {
