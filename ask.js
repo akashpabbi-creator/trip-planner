@@ -17,9 +17,11 @@ export function checksHtml(h) {
         <div class="sug-ic">${ic(KIND_ICON[x.kind] || "sparkle")}</div>
         <div class="sug-body">
           <div class="sug-title">${esc(x.title)}</div>
-          ${x.detail ? `<div class="sug-detail">${esc(x.detail).replace(/\n/g, "<br>")}</div>` : ""}
+          ${x.rows ? "" : x.detail ? `<div class="sug-detail">${esc(x.detail).replace(/\n/g, "<br>")}</div>` : ""}
+          ${x.rows ? `<ul class="sug-rows">${x.rows.map((r) => `<li><span>${esc(r.title)}</span>${r.act ? `<button class="btn-s" data-action="checkDo" data-id="${esc(x.id)}" data-row="${esc(r.id)}">${esc(r.act.label)}</button>` : ""}</li>`).join("")}</ul>` : ""}
         </div>
         <div class="sug-act">
+          ${x.act ? `<button class="btn-s primary" data-action="checkDo" data-id="${esc(x.id)}">${esc(x.act.label)}</button>` : ""}
           <button class="btn-s" data-action="dismissSug" data-id="${esc(x.id)}">Dismiss</button>
         </div>
       </article>`).join("") : `<p class="empty">${ic("check-circle")} The plan looks good. Nothing to fix right now.</p>`}
@@ -52,6 +54,10 @@ const CSS = `
 .ask-card .smart-prefs { margin: 10px 0; }
 .ask-card .smart-actions { margin-bottom: 6px; }
 .ask-activity { width: 100%; }
+.sug-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.sug-rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.sug-rows li span { min-width: 0; overflow-wrap: anywhere; }
+.sug-rows .btn-s { flex: none; min-height: 44px; }
 @media (max-width: 700px) { .ask-card .sug { flex-wrap: wrap; } .ask-card .sug-body { flex: 1 1 calc(100% - 40px); } .ask-card .sug-act { flex: 1 1 100%; justify-content: flex-start; padding-left: 34px; } }
 `;
 

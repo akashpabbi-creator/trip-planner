@@ -392,7 +392,8 @@ export function init(ctx) {
   ctx.action("bdEdit", (btn, id) => { const e = extras().find((x) => x.id === (id || btn.dataset.id)); if (e) openForm(e); });
   // Add an expense from the stop sheet and from Today, with that day and its local currency already chosen.
   ctx.slot("stopAdd", (it) => (it.dayId && dayIdx(it.dayId) >= 0 ? `<button type="button" data-action="bdAdd" data-day="${esc(it.dayId)}" data-label="${esc(it.title || "")}"><svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg> An expense</button>` : ""));
-  ctx.slot("planToday", () => (ctx.today() >= 0 ? `<p class="small bd-today"><button class="btn-s" data-action="bdAdd" data-day="${esc(days()[ctx.today()]?.id || "")}">+ Add an expense for today</button></p>` : ""));
+  // Below the day's timeline (Next and the stops come first).
+  ctx.slot("dayFoot", (d, i) => (i === ctx.today() ? `<p class="small bd-today"><button class="btn-s" data-action="bdAdd" data-day="${esc(d.id)}">+ Add an expense for today</button></p>` : ""));
   ctx.budget = { totals, rateOn, budgetText, figures, bookingINR };
   ctx.on("trip", ensureHomeRate);
 }
