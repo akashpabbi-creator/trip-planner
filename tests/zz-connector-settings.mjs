@@ -59,7 +59,7 @@ try {
   await p.click(".tabs-bar [data-tab=trip]");
   await p.waitForSelector(".hub-list");
   ok(await p.$eval(".hub-head h2", (e) => /Goa getaway/.test(e.textContent)), "the trip page opens");
-  await p.click(".hub-list [data-tab=settings]");
+  await p.evaluate(() => window.__tripCtx.openTab("settings")); // the Settings row is gone from Trip; the cover, dates and food are on its header
   await p.waitForSelector("#trip-details");
   const prefs = await p.evaluate(() => window.__tripCtx.S.trip.prefs);
   ok(prefs.pace === "relaxed" && prefs.travel === "transit" && prefs.dayEnd === "21:00" && !(await p.$("[data-pref]")), "the connector's pace, getting around and finish time stay saved on the trip; Settings no longer shows them: " + JSON.stringify(prefs));
