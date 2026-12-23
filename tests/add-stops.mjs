@@ -162,7 +162,7 @@ try {
 
   /* the expense form: three fields, points behind More */
   await tab(p, "budget");
-  await p.click("[data-action=bdAdd]");
+  await p.click(".bd-add [data-action=bdAdd]");
   await p.waitForSelector("dialog[open] .bd-form");
   const vis = await p.evaluate(() => [...document.querySelectorAll("dialog[open] .bd-form input:not([type=radio]):not([type=checkbox]), dialog[open] .bd-form select")].filter((e) => e.offsetParent !== null && !e.closest("details:not([open])")).map((e) => e.name));
   ok(vis.join(",") === "amount,currency,label", "the visible fields are amount, currency and what for: " + vis.join(","));
@@ -172,7 +172,7 @@ try {
   await p.click("dialog[open] button[value=ok]");
   await p.waitForTimeout(600);
   ok(await p.evaluate(() => (window.__tripCtx.S.trip.extras || []).some((x) => x.amount === 250)), "an expense saves from the three fields alone");
-  await p.click("[data-action=bdAdd]");
+  await p.click(".bd-add [data-action=bdAdd]");
   await p.waitForSelector("dialog[open] .bd-form");
   await p.click("dialog[open] .bd-more > summary");
   await p.check("dialog[open] [data-bdpts]");
@@ -184,7 +184,7 @@ try {
   await p.context().close();
 
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v74"/.test(sw), "CACHE is trips-shell-v74");
+  ok(/const CACHE = "trips-shell-v75"/.test(sw), "CACHE is trips-shell-v74");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

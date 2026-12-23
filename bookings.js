@@ -339,7 +339,8 @@ export function init(ctx) {
 </div>`, () => true, "Done");
     ctx.$form.querySelector("[data-bkedit]")?.addEventListener("click", () => { ctx.$modal.close(); editBooking(id); });
   });
-  ctx.costs(() => list().map((b) => ({ label: `${b.title || KINDS[b.kind]?.label || "Booking"}`, amount: inTrip(b) || 0 })).filter((r) => r.amount));
+  // A booking with an expense logged for it (bookingId) is counted once, as that expense (budget.js).
+  ctx.costs(() => list().filter((b) => !(S.trip.extras || []).some((e) => e && e.bookingId === b.id)).map((b) => ({ label: `${b.title || KINDS[b.kind]?.label || "Booking"}`, amount: inTrip(b) || 0 })).filter((r) => r.amount));
 
   /* ---- modal helper (works for the first and every later step) */
   let submitting = false;

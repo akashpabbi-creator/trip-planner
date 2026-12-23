@@ -187,7 +187,7 @@ const tests = {
     await S(p, () => { const S = window.__tripCtx.S; return S.store.updateTrip(S.tripId, { rates: { base: "EUR", at: Date.now(), map: { INR: 0.01 } } }); });
     await tab(p, "budget");
     const t = (await p.textContent(".bd-top")).replace(/\s+/g, " ");
-    ok(/spent of ₹4,00,000/.test(t) && /₹3,91,000 left/.test(t) && /set as €4,000/.test(t), "with a rate it is compared in INR: " + t);
+    ok(/of a ₹4,00,000 budget/.test(t) && /₹3,91,000/.test(await p.textContent("[data-bd=left]")) && /set as €4,000/.test(t), "with a rate it is compared in INR: " + t);
     ok((await S(p, () => window.__tripCtx.costs().total)) === 90, "INR expenses are converted before they are added to costs in euros");
     await p.context().close();
   },

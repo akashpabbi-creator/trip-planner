@@ -76,7 +76,7 @@ try {
     console.log("Budget (" + scheme + ")");
     await C(() => window.__tripCtx.openTab("budget"));
     await p.waitForSelector(".budget .bd-add");
-    ok(/₹0/.test(await text(".bd-big")) && /₹3,00,000/.test(await text(".bd-top")), "empty budget: ₹0 of ₹3,00,000, lakh grouping");
+    ok(/₹0/.test(await text("[data-bd=spent]")) && /₹3,00,000/.test(await text(".bd-top")), "empty budget: ₹0 of ₹3,00,000, lakh grouping");
     await p.click("[data-action=bdAdd]");
     await p.waitForSelector("[name=amount]");
     await p.fill("[name=amount]", "100");
@@ -94,7 +94,7 @@ try {
     ok(asked.some((u) => /from=EUR&to=INR/.test(u)), "the rate came from the free daily-rate service");
     const x = await C(() => window.__tripCtx.S.trip.extras[0]);
     ok(x.cost === 9240 && x.rate === 92.4 && x.currency === "EUR" && x.dayId === days[1] && x.amount === 100, "the entry keeps amount, currency, rate and INR value: " + JSON.stringify(x).slice(0, 140));
-    ok(/₹9,240/.test(await text(".bd-big")), "the big total is in INR");
+    ok(/₹9,240/.test(await text("[data-bd=spent]")), "the big total is in INR");
 
     // a whole-day total in INR
     await p.click("[data-action=bdAdd]");
@@ -123,7 +123,7 @@ try {
     const bf = await text(`.bd-grp[data-group="before"]`);
     ok(/60,000 points, worth ₹51,000/.test(bf) && /saved ₹49,000/.test(bf), "points row: 60,000 points, worth ₹51,000, saved ₹49,000: " + bf.slice(0, 160));
     ok(/saved with points\s*₹49,000/.test(await text(".bd-saved")), "the trip shows what points saved");
-    ok(/₹23,840/.test(await text(".bd-big")) && /spent of ₹3,00,000/.test(await text(".bd-top")), "points count only the money paid: 9,240 + 12,600 + 2,000 = ₹23,840: " + (await text(".bd-top")).slice(0, 100));
+    ok(/₹23,840/.test(await text("[data-bd=spent]")) && /of a ₹3,00,000 budget/.test(await text(".bd-top")), "points count only the money paid: 9,240 + 12,600 + 2,000 = ₹23,840: " + (await text(".bd-top")).slice(0, 100));
     await p.click("[data-action=bdAdd]");
     await p.fill("[name=label]", "Hotel on points");
     await p.evaluate(() => { document.querySelector(".bd-more").open = true; });
