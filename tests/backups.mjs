@@ -57,7 +57,7 @@ try {
   const fort = await id("Fort Aguada");
   await openStop(fort);
   ok(!!(await p.$(".ssheet .bk-sec")), "the stop sheet has a Backups section");
-  await p.click("[data-action=bkAdd]");
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); await p.click("[data-action=bkAdd]");
   await p.selectOption("#modalForm select[name=pick]", { label: "Waiting idea" });
   await p.click("#modalForm button[value=ok]");
   await p.waitForTimeout(500);
@@ -68,7 +68,7 @@ try {
   ok((await ideaTitles()).includes("Waiting idea"), "Undo sends it back to Ideas");
   // type a new one
   await openStop(fort);
-  await p.click("[data-action=bkAdd]");
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); await p.click("[data-action=bkAdd]");
   await p.fill("#modalForm input[name=title]", "Cafe Plan B");
   await p.click("#modalForm button[value=ok]");
   await p.waitForTimeout(500);
@@ -91,6 +91,7 @@ try {
   await C(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.S.planAll = false; c.S.stripDay = 0; c.render(); });
   // swap
   await openStop(fort);
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; });
   await p.click(`[data-action=bkSwap][data-b='${cafe}']`);
   await p.waitForTimeout(600);
   let c1 = await it("Cafe Plan B"), f1 = await it("Fort Aguada"), w1 = await it("Waiting idea");
@@ -103,6 +104,7 @@ try {
   // remove a backup
   await C(() => { window.__tripCtx.render(); });
   await openStop(fort);
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; });
   await p.click(`[data-action=bkRemove][data-id='${cafe}']`);
   await p.waitForTimeout(500);
   ok((await it("Cafe Plan B")).backupFor === null && (await ideaTitles()).includes("Cafe Plan B"), "taking a backup out sends it to Ideas");
@@ -110,6 +112,7 @@ try {
   ok((await it("Cafe Plan B")).backupFor === fort, "Undo restores the backup");
   // delete the main: backups go to Ideas, Undo links them again
   await openStop(fort);
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; });
   await p.click(".ssheet [data-action=stopDelete]");
   await p.waitForTimeout(500);
   ok((await it("Cafe Plan B")).backupFor === null && (await ideaTitles()).includes("Cafe Plan B"), "deleting the main stop sends its backups to Ideas");

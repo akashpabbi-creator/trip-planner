@@ -69,6 +69,7 @@ try {
   ok(!!(await p.$(".ssheet")), "sheet still open after a re-render");
 
   console.log("move, with Undo");
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); 
   await p.click(".ssheet [data-action=up]");
   await p.waitForFunction(() => document.querySelector(".stop-undo:not([hidden])"));
   ok((await order()) === "Beach Shack,Fort Aguada,Spice Farm", "Move earlier from the sheet: " + await order());
@@ -82,6 +83,7 @@ try {
 
   console.log("back to Ideas, with Undo");
   await p.click(".stop-row:has-text('Spice Farm')");
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); 
   await p.click(".ssheet [data-action=backToIdeas]");
   await p.waitForFunction(() => document.querySelector(".stop-undo:not([hidden])"));
   ok(!(await p.$(".ssheet")) && (await titles()).join() === "Fort Aguada,Beach Shack", "the stop leaves the day and the sheet closes");
@@ -91,6 +93,7 @@ try {
 
   console.log("delete, with Undo");
   await p.click(".stop-row:has-text('Spice Farm')");
+  await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; });
   await p.click(".ssheet [data-action=stopDelete]");
   await p.waitForFunction(() => document.querySelector(".stop-undo:not([hidden])"));
   ok(!(await p.evaluate(() => window.__tripCtx.S.items.some((i) => i.title === "Spice Farm"))), "deleted");

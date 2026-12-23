@@ -122,7 +122,7 @@ try {
     ok(m.side && m.sideMap, "Plan has the day map in the right panel");
     ok(m.sw <= m.cw, "no sideways scroll");
     ok(m.wx.every((t) => !/weather/i.test(t)) && !(await p.$(".side .wx-strip")), "weather is not repeated in the side panel");
-    ok(m.paste !== "none", "paste box shows on Plan");
+    ok(m.paste === "none", "Plan keeps only the per-day Add a stop box: the top paste box is hidden on a laptop");
     await p.waitForSelector("#sideMap .mp-pin", { timeout: 5000 }).catch(() => {});
     ok((await metrics(p)).pins >= 3, "map shows the day's pins: " + (await metrics(p)).pins);
     const card = await rect(p, ".day .card");

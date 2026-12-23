@@ -34,10 +34,19 @@ body.stop-dragging { cursor: grabbing; }
 .ss-body .card { margin: 0; box-shadow: none; }
 .ss-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; padding-top: 10px; border-top: 1px solid var(--line); }
 .ss-actions button { min-height: 44px; }
-.ss-actions .danger { margin-left: auto; }
+.ss-actions > .danger { margin-left: auto; }
 .ss-addmenu { position: relative; }
 .ss-addmenu summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
-.ss-addmenu summary::-webkit-details-marker { display: none; }
+.ss-addmenu summary::-webkit-details-marker, .ss-more summary::-webkit-details-marker { display: none; }
+.ss-more { position: relative; margin-left: auto; }
+.ss-more summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); cursor: pointer; font-weight: 600; }
+.ss-more summary .i { width: 16px; height: 16px; }
+.ss-addlist.ss-morelist { left: auto; right: 0; min-width: min(320px, 86vw); max-height: 60vh; overflow: auto; }
+.ss-morebk .bk-row button, .ss-morebk .bk-add { width: auto; flex: none; justify-content: center; border: 1px solid var(--line); background: var(--panel); padding: 0 14px; }
+.ss-morebk .bk-row .bk-x { width: 44px; padding: 0; }
+.ss-morelist .danger { margin-left: 0; color: var(--bad, #c0392b); }
+.ss-morebk { padding: 4px 6px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.ss-morebk .bk-sec button { min-height: 40px; }
 .ss-addmenu summary .i { width: 16px; height: 16px; }
 .ss-addlist { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; min-width: 230px; display: grid; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 .ss-addlist button { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; min-height: 44px; border: 0; background: none; border-radius: 12px; padding: 0 12px; text-align: left; color: var(--ink); font-weight: 600; }
@@ -124,12 +133,17 @@ export function html(h) {
   const addItems = h.slot ? h.slot("stopAdd", it) : ""; // documents, a booking, to book, an expense: one Add menu
   return `${back}<section class="ssheet" role="dialog" aria-modal="true" aria-label="Stop: ${h.esc(it.title || "Untitled")}" tabindex="-1">
     ${head(`Day ${di + 1}${time ? " · " + time : ""}`)}
-    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.backups ? h.backups(it) : ""}${h.slot ? h.slot("stopSheet", it) : ""}</div>
+    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.slot ? h.slot("stopSheet", it) : ""}</div>
     <div class="ss-actions">
       ${addItems ? `<details class="ss-addmenu"><summary>${h.ic("plus")} Add</summary><div class="ss-addlist" role="menu">${addItems}</div></details>` : ""}
       <button data-action="schedule" data-id="${it.id}">Move to another day</button>
-      <button data-action="backToIdeas" data-id="${it.id}">Back to Ideas</button>
-      <button class="danger" data-action="stopDelete" data-id="${it.id}">${h.ic("trash")} Delete</button>
+      <details class="ss-more"><summary aria-label="More: backups, earlier, later, back to Ideas, delete">${h.ic("more")} More</summary><div class="ss-addlist ss-morelist">
+        <div class="ss-morebk">${h.backups ? h.backups(it) : ""}</div>
+        <button data-action="up" data-id="${it.id}" aria-label="Move earlier in the day">↑ Earlier</button>
+        <button data-action="down" data-id="${it.id}" aria-label="Move later in the day">↓ Later</button>
+        <button data-action="backToIdeas" data-id="${it.id}">${h.ic("ideas")} Back to Ideas</button>
+        <button class="danger" data-action="stopDelete" data-id="${it.id}">${h.ic("trash")} Delete</button>
+      </div></details>
     </div>
   </section>`;
 }
@@ -296,8 +310,9 @@ export function init(ctx) {
   ctx.action("stopDelete", (btn, id) => stopDelete(id));
   // Choosing something from the Add menu closes it (its action opens a sheet of its own).
   document.addEventListener("click", (e) => {
-    const m = document.querySelector(".ss-addmenu[open]");
-    if (m && (m.contains(e.target) ? e.target.closest(".ss-addlist button") : true)) m.removeAttribute("open");
+    for (const m of document.querySelectorAll(".ss-addmenu[open], .ss-more[open]")) {
+      if (m.contains(e.target) ? e.target.closest(".ss-addlist button") : true) m.removeAttribute("open");
+    }
   }, true);
 
   document.addEventListener("keydown", (e) => {

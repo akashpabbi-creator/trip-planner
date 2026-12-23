@@ -67,19 +67,35 @@ export function overviewHtml(h) {
   ${h.backupDays ? h.backupDays() : ""}`;
 }
 
-// Google Maps directions for the whole day, in order: first stop is the start, last is the end, up to 9 in between (the URL limit).
-export function dayMapsUrl(h, dayId) {
-  const pts = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest && !it.done).map((it) => {
+// Google Maps directions for the whole day, in order (the one Maps button per day). Stops use their pin when they have one, done
+// stops and rests are left out, and the travel mode is the day's (walking when every leg walks, transit when any leg is public
+// transport, else driving). Google takes an origin, a destination and 9 stops between: a longer day is split into links that
+// share the stop where one ends and the next begins, so no stop is dropped. Returns [] for a day with nothing to route.
+const TRANSIT = new Set(["transit", "bus", "train", "ferry"]);
+const MAX_PTS = 11; // origin + 9 waypoints + destination
+export function dayMapsLinks(h, dayId) {
+  const stops = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest && !it.done);
+  const pts = stops.map((it) => {
     if (Number.isFinite(it.lat) && Number.isFinite(it.lng)) return `${it.lat},${it.lng}`;
-    const q = [it.location || it.title, h.S.trip.destination].filter(Boolean).join(", ");
-    return q;
-  }).filter(Boolean);
-  if (!pts.length) return "";
-  const q = new URLSearchParams({ api: "1", destination: pts[pts.length - 1] });
-  if (pts.length > 1) q.set("origin", pts[0]);
-  if (pts.length > 2) q.set("waypoints", pts.slice(1, -1).slice(0, 9).join("|"));
-  return "https://www.google.com/maps/dir/?" + q.toString();
+    return [it.location || it.title, h.S.trip.destination].filter(Boolean).join(", ");
+  });
+  if (!pts.length) return [];
+  const modes = stops.slice(1).map((s) => s.travel?.mode).filter(Boolean);
+  const mode = navigator.onLine === false ? "driving" : modes.length && modes.every((m) => m === "walk") ? "walking" : modes.some((m) => TRANSIT.has(m)) ? "transit" : modes.length ? "driving" : "";
+  const chunks = [];
+  for (let from = 0; ; from += MAX_PTS - 1) {
+    chunks.push(pts.slice(from, from + MAX_PTS));
+    if (from + MAX_PTS >= pts.length) break;
+  }
+  return chunks.map((c, k) => {
+    const q = new URLSearchParams({ api: "1", destination: c[c.length - 1] });
+    if (c.length > 1) q.set("origin", c[0]);
+    if (c.length > 2) q.set("waypoints", c.slice(1, -1).join("|"));
+    if (mode) q.set("travelmode", mode);
+    return { url: "https://www.google.com/maps/dir/?" + q.toString(), part: k + 1, of: chunks.length };
+  });
 }
+export const dayMapsUrl = (h, dayId) => dayMapsLinks(h, dayId)[0]?.url || "";
 
 const CSS = `
 .ov-item { display: flex; align-items: stretch; gap: 4px; position: relative; }

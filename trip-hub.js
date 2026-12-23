@@ -79,7 +79,7 @@ export function view(h) {
       <p>${t.startDate ? `${h.shortDay(h.dayDate(0))} to ${h.shortDay(end)} · ${plural(t.days.length, "day")}` : `<button class="link" data-action="editTrip">Set dates</button> · ${plural(t.days.length, "day")}`}</p>
       ${S.curWx && S.curWx.tripId === S.tripId ? `<p class="hub-now" title="Weather right now at ${esc(t.destination || "the destination")}">${h.wxIcon(S.curWx.icon)} <b>${S.curWx.temp}°C now</b>${t.destination ? ` in ${esc(t.destination)}` : ""}</p>` : ""}
       ${w.length ? `<p class="muted small">${t.weather.kind === "forecast" ? "Forecast" : "Usually (about)"} ~${Math.min(...w.map((d) => d.min))}–${Math.max(...w.map((d) => d.max))}°C on your dates</p>` : ""}
-      <p class="hub-edit"><button class="btn-s" data-action="coverPick">${cover ? "Change cover" : "Add a cover photo"}</button> <button class="btn-s" data-action="editTrip">Edit name and dates</button></p>
+      <p class="hub-edit"><button class="btn-s" data-action="coverPick">${cover ? "Change cover" : "Add a cover photo"}</button> <button class="btn-s" data-action="editTrip">Edit name and dates</button> <button class="btn-s" data-action="editProfile">Food and interests</button></p>
     </section>
     <h3 class="hub-block">Before you go</h3>
     <nav class="hub-list" aria-label="Before you go">
@@ -101,7 +101,6 @@ export function view(h) {
     <nav class="hub-list" aria-label="Checks and settings">
       ${row(h, { icon: "alert", label: "Things to check", status: smartN ? plural(smartN, "thing") + " to check" : "Nothing to fix right now", attrs: 'data-action="ask"', warn: smartN > 0, count: smartN || 0 })}
       ${row(h, { icon: "clock", label: "Recent changes", status: chgN ? plural(chgN, "change") + " waiting" : st.activity, tab: "changes", count: chgN || 0, warn: chgN > 0 })}
-      ${row(h, { icon: "settings", label: "Settings", status: "Cover photo, dates, food and interests", tab: "settings" })}
     </nav>
   </div>`;
 }

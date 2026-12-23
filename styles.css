@@ -866,7 +866,7 @@ body.at-home .toast[hidden] { display: none; }
   .home { max-width: 820px; margin: 0 auto; }
 }
 @media (min-width: 1100px) { .day-foot [data-action=addOpen] { display: none; } }
-@media (min-width: 1100px) { .tab-trip .add-wrap { display: none; } }
+@media (min-width: 1100px) { .tab-trip .add-wrap, .tab-plan .add-wrap { display: none; } } /* Plan has its own Add a stop or link box on every day */
 
 /* Touch: every tap target is at least 44px tall (a mouse keeps the compact look). Leg rows get an invisible hit area so the timeline stays as tall as it was. */
 @media (pointer: coarse) {

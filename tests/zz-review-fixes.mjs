@@ -119,7 +119,7 @@ const tests = {
     await day(p, 1);
     const a = await titles(p);
     await p.click(".stop-row >> nth=0");
-    await p.click("[data-action=down]");
+    await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); await p.click("[data-action=down]");
     await p.waitForTimeout(300);
     await p.keyboard.press("Escape");
     await p.waitForTimeout(200);
@@ -155,7 +155,7 @@ const tests = {
     const p = await newPage();
     await day(p, 1);
     await p.click(".stop-row");
-    await p.click("[data-action=stopDelete]");
+    await p.evaluate(() => { document.querySelector(".ssheet .ss-more").open = true; }); await p.click("[data-action=stopDelete]");
     await p.waitForSelector(".stop-undo button");
     await p.click(".thead [data-action=home]");
     await p.waitForSelector(".trip-card");
