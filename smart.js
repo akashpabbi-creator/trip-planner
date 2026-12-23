@@ -155,7 +155,7 @@ export function analyse(ctx) {
   const unlocated = ctx.items.filter((i) => !has(i) && !i.rest);
   if (unlocated.length)
     out.push({
-      id: "locate", kind: "locate", level: "info",
+      id: "locate", kind: "locate", level: "info", label: "Open Map", tab: "map",
       title: `${unlocated.length} place${unlocated.length > 1 ? "s" : ""} not on the map yet`,
       detail: (unlocated.some((i) => !i.geoFailed) ? "Open Map and tap “Find them” to look them up. " : "") + "If a place can't be found, add a fuller address to: " + unlocated.slice(0, 5).map((i) => i.title).join(", ") + (unlocated.length > 5 ? "…" : ""),
       changes: [],
@@ -173,7 +173,7 @@ export function analyse(ctx) {
       const now = routeLen(items), then = routeLen(best);
       if (now - then > 1.5 && then < now * 0.85)
         out.push({
-          id: `route-${d.id}`, kind: "route", level: "fix",
+          id: `route-${d.id}`, kind: "route", level: "fix", label: "Reorder",
           title: `${label}: reorder stops to save ~${kmTxt(now - then)} of travel`,
           detail: "New order: " + best.map((x) => x.title).join(" → "),
           changes: [{ type: "order", dayId: d.id, ids: best.map((x) => x.id) }],
@@ -189,7 +189,7 @@ export function analyse(ctx) {
     const dayHasCar = items.some((it) => ["rental", "car"].includes(it.travel?.mode));
     if (!dayHasCar && prefs.travel !== "transit" && (longLegs >= 3 || longKm > 70))
       out.push({
-        id: `car-${d.id}`, kind: "car", level: "tip",
+        id: `car-${d.id}`, kind: "car", level: "tip", label: "Use a car",
         title: `${label}: hire a car for the day`,
         detail: `${longLegs} longer hops (~${kmTxt(longKm)} in total). One car is usually cheaper and less tiring than ${longLegs} taxis.`,
         changes: items.slice(1).map((it, k) => {
@@ -212,13 +212,13 @@ export function analyse(ctx) {
         legChanges.push({ type: "item", id: b.id, patch: { travel: { ...cur, mode: rec.mode, minutes: rec.minutes, auto: true } } });
         legNotes.push(`${a.title} → ${b.title}: ${rec.mode === "transit" ? "public transport" : rec.mode} ~${dist(rec.minutes)} (${kmTxt(dd)})`);
       } else if (mismatch && cur.mode === "walk" && dd > 3)
-        out.push({ id: `walk-${b.id}`, kind: "leg", level: "tip", title: `${label}: walking to “${b.title}” is ${kmTxt(dd)}`, detail: `That's about ${dist(round5(MODEL.walk(dd)))} on foot. ${rec.mode} would take ~${dist(rec.minutes)}: ${rec.why}.`, changes: [{ type: "item", id: b.id, patch: { travel: { ...cur, mode: rec.mode, minutes: rec.minutes } } }] });
+        out.push({ id: `walk-${b.id}`, kind: "leg", level: "tip", label: "Change it", title: `${label}: walking to “${b.title}” is ${kmTxt(dd)}`, detail: `That's about ${dist(round5(MODEL.walk(dd)))} on foot. ${rec.mode} would take ~${dist(rec.minutes)}: ${rec.why}.`, changes: [{ type: "item", id: b.id, patch: { travel: { ...cur, mode: rec.mode, minutes: rec.minutes } } }] });
       else if (cur.mode && !cur.minutes)
         legChanges.push({ type: "item", id: b.id, patch: { travel: { ...cur, minutes: round5(MODEL[cur.mode === "bus" || cur.mode === "ferry" ? "transit" : cur.mode === "bike" ? "taxi" : cur.mode]?.(dd) || 0) } } });
     }
     if (legChanges.length)
       legCards.push({
-        id: `legs-${d.id}`, kind: "legs", level: "fix",
+        id: `legs-${d.id}`, kind: "legs", level: "fix", label: "Fill in",
         title: `${label}: fill in how to get between ${legChanges.length} stop${legChanges.length > 1 ? "s" : ""}`,
         detail: legNotes.join("\n") || "Adds estimated travel times.",
         changes: legChanges,
@@ -231,7 +231,7 @@ export function analyse(ctx) {
       const victim = movable.sort((a, b) => (Number(b.durationMin) || 60) - (Number(a.durationMin) || 60))[0];
       const target = victim && bestDayFor(victim, days.filter((x) => x.d.id !== d.id), loadOf, maxMin);
       out.push({
-        id: `load-${d.id}`, kind: "load", level: "fix",
+        id: `load-${d.id}`, kind: "load", level: "fix", label: target ? `Move to Day ${target.i + 1}` : "",
         title: `${label} is overloaded (${dist(load.busy)} of activities and travel, ends ~${hm(load.end)})`,
         detail: victim && target
           ? `Move “${victim.title}” to Day ${target.i + 1}, which has more room${target.near ? " and is nearby" : ""}.`
@@ -255,7 +255,7 @@ export function analyse(ctx) {
       const dd = km(a, b);
       if (dd > 60 && !b.travel?.fromPrevDay) {
         const rec = recommendMode(dd, prefs, false);
-        out.push({ id: `hop-${d.id}`, kind: "hop", level: "info", title: `Day ${i + 1} → ${i + 2}: ${kmTxt(dd)} to cover`, detail: `From “${a.title}” to “${b.title}”. Suggested: ${rec.mode}, ~${dist(rec.minutes)} (${rec.why}). Add it as the first leg of Day ${i + 2}.`, changes: b.travel?.fromPrevDay ? [] : [{ type: "item", id: b.id, patch: { travel: { mode: rec.mode, minutes: rec.minutes, auto: true, fromPrevDay: true } } }] });
+        out.push({ id: `hop-${d.id}`, kind: "hop", level: "info", label: "Add it", title: `Day ${i + 1} → ${i + 2}: ${kmTxt(dd)} to cover`, detail: `From “${a.title}” to “${b.title}”. Suggested: ${rec.mode}, ~${dist(rec.minutes)} (${rec.why}). Add it as the first leg of Day ${i + 2}.`, changes: b.travel?.fromPrevDay ? [] : [{ type: "item", id: b.id, patch: { travel: { mode: rec.mode, minutes: rec.minutes, auto: true, fromPrevDay: true } } }] });
       }
     }
   }
@@ -269,7 +269,7 @@ export function analyse(ctx) {
     for (const { d, i, items } of days) {
       if (items.length < 3 || items.some(isRest)) continue;
       restCards.push({
-        id: `rest-${d.id}`, kind: "rest", level: "fix",
+        id: `rest-${d.id}`, kind: "rest", level: "fix", label: "Add a rest",
         title: `Day ${i + 1} has no rest block`,
         detail: "Your rule is a break every day. Add one where it suits the day, for example 90 minutes in the late afternoon.",
         changes: [{ type: "add", item: { title: "Rest & recharge", category: "other", dayId: d.id, time: "15:30", durationMin: 90, cost: 0, rest: true, mustDo: false, notes: "Rest and recharge at the hotel or a cafe.", location: "", description: "", image: "", url: "", siteName: "" } }],
@@ -286,7 +286,7 @@ export function analyse(ctx) {
     const target = bestDayFor(it, filling, loadOf, maxMin);
     target?.items.push(it);
     mustCards.push({
-      id: `must-${it.id}`, kind: "must", level: "fix",
+      id: `must-${it.id}`, kind: "must", level: "fix", label: target ? `Add to Day ${target.i + 1}` : "",
       title: `Schedule ${who(it.addedBy) === "You" ? "your" : who(it.addedBy) + "'s"} must-do “${it.title}”`,
       detail: target ? `Day ${target.i + 1} has room${target.near ? " and it's close to other places on it" : ""}.` : "Every day is full. Add a day or move something.",
       changes: target ? [{ type: "item", id: it.id, patch: { dayId: target.d.id, order: 1e6 } }] : [],
@@ -302,7 +302,7 @@ export function analyse(ctx) {
     const seed = waiting.find(has) || waiting[0];
     const cluster = [seed, ...waiting.filter((x) => x !== seed && (km(seed, x) ?? 999) < 15)].slice(0, 4);
     fillCards.push({
-      id: `fill-${d.id}`, kind: "fill", level: "tip",
+      id: `fill-${d.id}`, kind: "fill", level: "tip", label: "Fill the day",
       title: `Day ${i + 1} is empty`,
       detail: `Fill it with ${cluster.map((x) => "“" + x.title + "”").join(", ")}${cluster.length > 1 && has(seed) ? " (close to each other)" : ""}.`,
       changes: cluster.map((x, k) => ({ type: "item", id: x.id, patch: { dayId: d.id, order: k + 1 } })),
@@ -355,7 +355,7 @@ export function analyse(ctx) {
         const alt = vegIdeas.length ? [...vegIdeas].sort((a, b) => (km(a, it) ?? 99) - (km(b, it) ?? 99))[0] : null;
         if (alt) vegIdeas.splice(vegIdeas.indexOf(alt), 1);
         out.push({
-          id: `veg-${it.id}`, kind: "veg", level: "fix",
+          id: `veg-${it.id}`, kind: "veg", level: "fix", label: alt ? "Swap it" : "Move to Ideas",
           title: `Day ${i + 1}: “${it.title}” has no vegetarian, vegan or egg options`,
           detail: (it.vegNote ? it.vegNote + ". " : "") + (alt ? `Keep it if you like, or swap it for “${alt.title}”, which has vegetarian options${km(alt, it) != null && km(alt, it) < 3 ? " and is close by" : ""}.` : "Check the menu, or move it to Ideas and pick a place with vegetarian options."),
           changes: [{ type: "item", id: it.id, patch: { dayId: null, order: 0, time: "" } }, ...(alt ? [{ type: "item", id: alt.id, patch: { dayId: d.id, order: it.order, time: it.time || "" } }] : [])],
@@ -363,6 +363,11 @@ export function analyse(ctx) {
       }
     }
 
+  for (const c of out) {
+    if (c.rows) continue;
+    c.act = c.tab ? { label: c.label, tab: c.tab } : c.changes?.length && c.label ? { label: c.label, changes: c.changes } : null;
+  }
+  for (const c of out) for (const r of c.rows || []) r.act = r.changes?.length && r.label ? { label: r.label, changes: r.changes } : null;
   const order = { fix: 0, tip: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
 }
@@ -375,6 +380,8 @@ function groupCards(cards, id, kind, title) {
     id, kind, level: cards[0].level, title: title(cards.length),
     detail: cards.map((c) => c.title + (c.detail ? ": " + c.detail : "")).join("\n"),
     changes: cards.flatMap((c) => c.changes),
+    // One row per item, each with its own single action. Checks never act alone.
+    rows: cards.map((c) => ({ id: c.id, title: c.title, label: c.label || "", changes: c.changes })),
   }];
 }
 

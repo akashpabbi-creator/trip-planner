@@ -198,7 +198,7 @@ const tests = {
     const t = await p.textContent(".ask-screen");
     ok(!/check “Pizzarium” has vegetarian/.test(t), "a restaurant nobody checked is not a warning (only 'no options' is)");
     ok(!/Analyse plan|This adds a/.test(t), "no advice about buttons that are gone");
-    const days = new Set([...t.matchAll(/Far must-do \d”: Day (\d)/g)].map((m) => m[1]));
+    const days = new Set([...t.matchAll(/Far must-do \d”\s*Add to Day (\d)/g)].map((m) => m[1]));
     ok(days.size > 1, "must-dos are spread over the days, not all sent to one: " + [...days]);
     await p.click("[data-action=askClose]");
     await p.click(".thead [data-action=search]");

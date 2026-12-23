@@ -817,7 +817,7 @@ function viewPlan() {
   const all = smartList();
   const ch = all.slice(0, 4);
   const lvl = (x) => (x.level === "fix" ? "warn" : "info");
-  const checkBox = !all.length ? "" : `<details class="checks"><summary class="${all.some((x) => x.level === "fix") ? "warn" : "info"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${all.length} thing${all.length === 1 ? "" : "s"} to check</span><b>See</b></summary>${ch.map((x) => `<div class="check ${lvl(x)}">${esc(x.title)}</div>`).join("")}<button type="button" class="link" data-action="ask">See all ${all.length}</button></details>`;
+  const checkBox = !all.length || todayI >= 0 ? "" /* during the trip the checks live under Trip */ : `<details class="checks"><summary class="${all.some((x) => x.level === "fix") ? "warn" : "info"}"><span class="ar-ic w"><svg class=i aria-hidden=true><use href=icons.svg#alert /></svg></span><span class="ar-t">${all.length} thing${all.length === 1 ? "" : "s"} to check</span><b>See</b></summary>${ch.map((x) => `<div class="check ${lvl(x)}">${esc(x.title)}</div>`).join("")}<button type="button" class="link" data-action="ask">See all ${all.length}</button></details>`;
   const selI = planMod.selected(planH());
   const asstInner = `
     ${slot("planTop")}
@@ -1173,6 +1173,34 @@ function planSnapshot() {
 }
 function smartAll() {
   return analyse({ trip: S.trip, items: S.items, dayItems, ideas, who, money, total: costs().total, budgetFig: ctx.budget?.figures(), inr: (n) => money(n, "INR"), profile: profileOf(S.trip) });
+}
+// Does one suggestion (or one row of a grouped one) when asked. Always with Undo and an Activity entry; checks never act alone.
+async function checkDo(id, rowId) {
+  const card = smartAll().find((x) => x.id === id);
+  const act = rowId ? card?.rows?.find((r) => r.id === rowId)?.act : card?.act;
+  const title = rowId ? card.rows.find((r) => r.id === rowId).title : card?.title;
+  if (!act) return;
+  if (act.tab) { S.askOpen = false; S.tab = act.tab; return render(); }
+  const before = [], created = [];
+  const keep = (it, keys) => { if (it && !before.some(([i]) => i === it.id)) before.push([it.id, Object.fromEntries(keys.map((k) => [k, it[k] === undefined ? (k === "travel" ? null : "") : it[k]]))]); };
+  const ups = [];
+  for (const c of act.changes) {
+    const it = c.id && S.items.find((x) => x.id === c.id);
+    if (c.type === "item" && it) { keep(it, Object.keys(c.patch)); ups.push([c.id, { ...c.patch, ...stampMe() }]); }
+    else if (c.type === "order") c.ids.forEach((iid, k) => { const x = S.items.find((y) => y.id === iid); if (x) { keep(x, ["order"]); ups.push([iid, { order: k + 1, ...stampMe() }]); } });
+    else if (c.type === "add") created.push(await S.store.addItem(S.tripId, { ...c.item, order: dayItems(c.item.dayId).length + 1, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe() }));
+  }
+  if (ups.length) await S.store.batchUpdateItems(S.tripId, ups);
+  const what = `${act.label.toLowerCase()}: ${title}`;
+  await log(what);
+  await touchTrip();
+  const restore = stopsMod.restoreOrder(before, what);
+  stopsMod.undoBar(`Done: ${title}`, async () => {
+    for (const cid of created) await S.store.deleteItem(S.tripId, cid).catch(() => {});
+    await restore();
+    if (created.length) { await log(`undid: ${what}`); await touchTrip(); }
+  });
+  render();
 }
 function smartList() {
   let dismissed = new Set();
@@ -2205,6 +2233,7 @@ document.addEventListener("click", async (e) => {
         toast("Added to Ideas.");
         return touchTrip();
       }
+      case "checkDo": return checkDo(id, b.dataset.row);
       case "dismissSug": {
         const k = "dismiss-" + S.tripId;
         const set = new Set(JSON.parse(localGet(k) || "[]"));
