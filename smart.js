@@ -157,10 +157,11 @@ export function analyse(ctx) {
     out.push({
       id: "locate", kind: "locate", level: "info",
       title: `${unlocated.length} place${unlocated.length > 1 ? "s" : ""} not on the map yet`,
-      detail: (unlocated.some((i) => !i.geoFailed) ? "Tap “Analyse plan” to look them up. " : "") + "If a place can't be found, add a fuller address to: " + unlocated.slice(0, 5).map((i) => i.title).join(", ") + (unlocated.length > 5 ? "…" : ""),
+      detail: (unlocated.some((i) => !i.geoFailed) ? "Open Map and tap “Find them” to look them up. " : "") + "If a place can't be found, add a fuller address to: " + unlocated.slice(0, 5).map((i) => i.title).join(", ") + (unlocated.length > 5 ? "…" : ""),
       changes: [],
     });
 
+  const legCards = [];
   for (const { d, i, items } of days) {
     const label = `Day ${i + 1}`;
     const located = items.filter(has);
@@ -216,7 +217,7 @@ export function analyse(ctx) {
         legChanges.push({ type: "item", id: b.id, patch: { travel: { ...cur, minutes: round5(MODEL[cur.mode === "bus" || cur.mode === "ferry" ? "transit" : cur.mode === "bike" ? "taxi" : cur.mode]?.(dd) || 0) } } });
     }
     if (legChanges.length)
-      out.push({
+      legCards.push({
         id: `legs-${d.id}`, kind: "legs", level: "fix",
         title: `${label}: fill in how to get between ${legChanges.length} stop${legChanges.length > 1 ? "s" : ""}`,
         detail: legNotes.join("\n") || "Adds estimated travel times.",
@@ -259,26 +260,35 @@ export function analyse(ctx) {
     }
   }
 
+  // A long trip repeats these for every day: one card that lists the days is easier to act on than ten.
+  out.push(...groupCards(legCards.map((c) => (legCards.length > 1 ? { ...c, detail: "" } : c)), "legs-all", "legs", (n) => `${n} days have stops with no travel between them`));
+
   // 6b. Our rule: every day gets a rest or buffer block.
+  const restCards = [];
   if (ctx.profile?.rest !== false)
     for (const { d, i, items } of days) {
       if (items.length < 3 || items.some(isRest)) continue;
-      out.push({
+      restCards.push({
         id: `rest-${d.id}`, kind: "rest", level: "fix",
         title: `Day ${i + 1} has no rest block`,
-        detail: "Your rule is a break every day. This adds a 90-minute rest in the late afternoon; move it if another time suits the day better.",
+        detail: "Your rule is a break every day. Add one where it suits the day, for example 90 minutes in the late afternoon.",
         changes: [{ type: "add", item: { title: "Rest & recharge", category: "other", dayId: d.id, time: "15:30", durationMin: 90, cost: 0, rest: true, mustDo: false, notes: "Rest and recharge at the hotel or a cafe.", location: "", description: "", image: "", url: "", siteName: "" } }],
       });
     }
 
+  if (restCards.length > 1) out.push({ ...groupCards(restCards, "rest-all", "rest", (n) => `${n} days have no rest block`)[0], detail: `Your rule is a break every day. Missing on ${restCards.map((c) => c.title.match(/^Day \d+/)[0]).join(", ")}.` });
+  else out.push(...restCards);
+
   // 7. Must-dos that aren't on a day.
-  const mustCards = [];
+  // Each one suggested fills its day a little, so ten of them are not all sent to the same day.
+  const mustCards = [], filling = days.map((x) => ({ ...x, items: [...x.items] }));
   for (const it of ideas().filter((x) => x.mustDo)) {
-    const target = bestDayFor(it, days, loadOf, maxMin);
+    const target = bestDayFor(it, filling, loadOf, maxMin);
+    target?.items.push(it);
     mustCards.push({
       id: `must-${it.id}`, kind: "must", level: "fix",
       title: `Schedule ${who(it.addedBy) === "You" ? "your" : who(it.addedBy) + "'s"} must-do “${it.title}”`,
-      detail: target ? `Day ${target.i + 1} has room${target.near ? " and it's close to what's already planned there" : ""}.` : "Every day is full. Add a day or move something.",
+      detail: target ? `Day ${target.i + 1} has room${target.near ? " and it's close to other places on it" : ""}.` : "Every day is full. Add a day or move something.",
       changes: target ? [{ type: "item", id: it.id, patch: { dayId: target.d.id, order: 1e6 } }] : [],
     });
   }
@@ -329,11 +339,11 @@ export function analyse(ctx) {
       out.push({ id: "splurge", kind: "splurge", level: "info", title: `No ${missing.join(", ")} splurge picked yet`, detail: "You like one deliberate splurge each in food, stay and experience. To mark one, open a stop and write “Food splurge” (or “Stay splurge”, “Experience splurge”) in its notes.", changes: [] });
   }
 
-  // 12. Restaurants on the plan: alert when one has no vegetarian, vegan or egg options, or is unverified.
+  // 12. Restaurants on the plan: alert only when one is known to have no vegetarian, vegan or egg options (an unchecked place shows nothing).
   // Never auto-dropped: the swap is offered as a change the couple can apply or ignore.
   const vegIdeas = ideas().filter((x) => x.category === "food" && x.veg === "yes");
   for (const { d, i, items } of days)
-    for (const it of items.filter((x) => x.category === "food" && x.veg !== "yes")) {
+    for (const it of items.filter((x) => x.category === "food" && x.veg === "no")) {
       if (it.veg === "no") {
         const alt = vegIdeas.length ? [...vegIdeas].sort((a, b) => (km(a, it) ?? 99) - (km(b, it) ?? 99))[0] : null;
         if (alt) vegIdeas.splice(vegIdeas.indexOf(alt), 1);
@@ -342,13 +352,6 @@ export function analyse(ctx) {
           title: `Day ${i + 1}: “${it.title}” has no vegetarian, vegan or egg options`,
           detail: (it.vegNote ? it.vegNote + ". " : "") + (alt ? `Keep it if you like, or swap it for “${alt.title}”, which has vegetarian options${km(alt, it) != null && km(alt, it) < 3 ? " and is close by" : ""}.` : "Check the menu, or move it to Ideas and pick a place with vegetarian options."),
           changes: [{ type: "item", id: it.id, patch: { dayId: null, order: 0, time: "" } }, ...(alt ? [{ type: "item", id: alt.id, patch: { dayId: d.id, order: it.order, time: it.time || "" } }] : [])],
-        });
-      } else {
-        out.push({
-          id: `veg-${it.id}`, kind: "veg", level: "tip",
-          title: `Day ${i + 1}: check “${it.title}” has vegetarian, vegan or egg options`,
-          detail: "Not verified yet. Look at the menu or reviews (Gemini or Claude can run a vegetarian check), then mark it.",
-          changes: [],
         });
       }
     }

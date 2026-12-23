@@ -66,7 +66,6 @@ const S = {
   trip: null,
   items: [],
   activity: [],
-  presence: [],
   tab: localGet("tab") || "plan",
   busy: false,
   unsubs: [],
@@ -190,7 +189,8 @@ function costs() {
     byCat[it.category || "other"] = (byCat[it.category || "other"] || 0) + Math.max(0, Number(it.cost) || 0);
     transport += Number(it.travel?.cost) || 0;
   }
-  const extras = (S.trip.extras || []).reduce((s, e) => s + (Number(e.cost) || 0), 0);
+  // Expenses are kept in INR; everything else here is in the trip's own currency.
+  const extras = budgetMod.fromHome(S.trip, (S.trip.extras || []).reduce((s, e) => s + (Number(e.cost) || 0), 0));
   const extraRows = [];
   for (const fn of REG.costs) {
     try { extraRows.push(...(fn() || []).filter((r) => Number(r.amount))); } catch (e) { console.error("costs", e); }
@@ -228,11 +228,9 @@ function stopTrip() {
   const prev = S.tripId;
   S.unsubs.forEach((u) => u && u());
   S.unsubs = [];
-  clearInterval(S.hb);
   S.trip = null;
   S.items = [];
   S.activity = [];
-  S.presence = [];
   if (prev) { homeMod.markOpened(prev); emit("close", prev); }
 }
 // Deep links: #trip=<tripId>[&tab=<tabId>][&day=<n>] (day is 1-based). Opened from a link, the trip lands on that tab and day;
@@ -307,12 +305,8 @@ function openTrip(id, opts = {}) {
       emit("items", items);
       setTimeout(() => { S.flash.clear(); }, 2500);
     }),
-    S.store.watchActivity(id, (a) => { S.activity = a; render(); }),
-    S.store.watchPresence(id, (p) => { S.presence = p; })
+    S.store.watchActivity(id, (a) => { S.activity = a; render(); })
   );
-  const beat = () => S.store.heartbeat(id, S.me).catch(() => {});
-  beat();
-  S.hb = setInterval(beat, 20000);
   emit("open", id);
 }
 // Back button: one history entry for "inside a trip" and one for each open layer (dialog, Add sheet, More menu), so Back peels them off in order.
@@ -414,14 +408,33 @@ function rememberTab(id, tab) { try { sessionStorage.setItem("tp-tabs", JSON.str
 
 /* ------------------------------------------------------------------ render */
 // Re-rendering replaces the DOM; keep whatever the person is typing (and the cursor) intact.
+// The other person's edits arrive at any moment, so half-typed text (fields marked data-draft) and opened sections also survive.
+const viewKey = () => [S.tripId, S.tab, S.askOpen, S.planAll, S.stripDay, S.sheet?.kind, S.sheet?.id].join("|");
+let lastView = "";
+function openSections() {
+  const seen = {};
+  return [...$app.querySelectorAll("details")].map((d) => {
+    const host = d.closest("[data-id], [data-day], [id]");
+    const k = [d.className, host?.dataset.id || host?.dataset.day || host?.id || ""].join("|");
+    seen[k] = (seen[k] || 0) + 1;
+    return { d, key: k + "|" + seen[k] };
+  });
+}
 function render() {
+  if (S.dragging) { S.renderLater = true; return; } // a stop or day is under the finger: draw once it is dropped
   const a = document.activeElement;
+  const sameView = lastView === viewKey();
+  const opened = sameView ? new Set(openSections().filter((x) => x.d.open).map((x) => x.key)) : new Set();
+  const drafts = [...$app.querySelectorAll("[data-draft]")].filter((el) => el.id && el.value).map((el) => [el.id, el.value]);
   const keep = a && a.id && $app.contains(a) ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   const scroll = S.scrollBack != null ? S.scrollBack : S.askOpen && !S.askWas ? 0 : window.scrollY;
   S.scrollBack = null;
   S.askWas = !!S.askOpen;
   const sheetScroll = $app.querySelector(".ss-body")?.scrollTop || 0;
   $app.innerHTML = (S.me ? iosTip() : "") + (!S.me ? viewSignIn() : S.tripId && S.trip ? viewTrip() : S.tripId ? `<div class="loading">Opening trip…</div>` : viewHome());
+  lastView = viewKey();
+  for (const [id, v] of drafts) { const el = document.getElementById(id); if (el) el.value = v; }
+  if (opened.size) for (const x of openSections()) if (opened.has(x.key)) x.d.open = true;
   if (keep) {
     const el = document.getElementById(keep.id);
     if (el) {
@@ -671,7 +684,7 @@ function viewAddLink() {
       <div class="as-link">
         <div class="add-link">
           <span class="al-ic"><svg class=i aria-hidden=true><use href=icons.svg#link /></svg></span>
-          <input id="linkInput" type="url" inputmode="url" placeholder="Paste a link or type a place" aria-label="Paste a link or type a place" ${S.busy ? "disabled" : ""}>
+          <input id="linkInput" type="text" enterkeyhint="done" autocomplete="off" data-draft placeholder="Paste a link or type a place" aria-label="Paste a link or type a place" ${S.busy ? "disabled" : ""}>
           <button class="primary" data-action="addLink" ${S.busy ? "disabled" : ""}>${S.busy ? "Working…" : "Save"}</button>
         </div>
         <div class="as-clip" role="status"><svg class=i aria-hidden=true><use href=icons.svg#clipboard /></svg><span></span></div>
@@ -813,7 +826,7 @@ function viewPlan() {
         ${sch.length ? `<div class="tl">${sch.map((s, k) => (k ? legView(sch[k - 1].it, s.it, i) : s.it.travel?.fromPrevDay && MODES[s.it.travel.mode] ? `<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>` : "") + `<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, today: i === todayI })}</div>`).join("")}</div>` : `${emptyDayHtml(d)}`}
         ${sch.length ? `<a class="day-maps link" href="${esc(planMod.dayMapsUrl(planH(), d.id))}" target="_blank" rel="noopener">${ic("map")} Start this day in Google Maps</a>` : ""}
         <form class="day-add day-addbox" data-dayadd="${d.id}" autocomplete="off">
-          <input name="q" type="text" enterkeyhint="done" placeholder="Add a stop or link" aria-label="Add a stop to Day ${i + 1}">
+          <input id="dayAdd-${esc(d.id)}" name="q" type="text" enterkeyhint="done" data-draft placeholder="Add a stop or link" aria-label="Add a stop to Day ${i + 1}">
           <button type="submit" class="primary">Add</button>
           <button type="button" class="btn-s ic-b" data-action="newItem" data-day="${d.id}" title="Add with details (time, cost, notes)" aria-label="Add with details">${ic("edit")}</button>
         </form>
@@ -907,7 +920,7 @@ function viewItinerary() {
           ${sch.length ? `<ul>${sch.map((s, k) => {
             const leg = (k || s.it.travel?.fromPrevDay) && MODES[s.it.travel?.mode] ? `<li class="itin-leg">${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label}${s.it.travel.minutes ? `, ${dur(+s.it.travel.minutes)}` : ""}${Number(s.it.travel.cost) ? `, ${money(s.it.travel.cost)}` : ""}${s.it.travel.notes ? ` (${esc(s.it.travel.notes)})` : ""}</li>` : "";
             return `${leg}<li><b>${fromMin(s.start)}–${fromMin(s.end)}</b> ${CATEGORIES[s.it.category]?.icon || ""} ${esc(s.it.title)}${s.it.location ? ` <span class="muted">· ${esc(s.it.location)}</span>` : ""}${Number(s.it.cost) ? ` · ${money(s.it.cost)}` : ""}${s.it.notes ? `<div class="muted small">${esc(s.it.notes)}</div>` : ""}</li>`;
-          }).join("")}</ul>` : `<p class="muted">Free day.</p>`}
+          }).join("")}</ul>` : bk.days[i]?.length ? "" : `<p class="muted">Free day.</p>`}
           <p class="muted small">Day total: ${money(dayCost(d.id))}</p>
         </section>`;
       }).join("")}
@@ -1521,7 +1534,7 @@ async function clearDay(id, i) {
   if (back.length) await S.store.batchUpdateItems(S.tripId, back.map((it) => [it.id, { dayId: null, order: 0, time: "", ...stampMe() }]));
   for (const it of drop) await S.store.deleteItem(S.tripId, it.id);
   await log(`cleared Day ${i + 1}${back.length ? ` (${back.length} back to ideas)` : ""}`);
-  toast(`Day ${i + 1} is empty. Fill it from Ideas or the Plan buttons.`);
+  toast(`Day ${i + 1} is empty. Its places are back in Ideas.`);
 }
 // Add an empty day at position `at` (0 = before Day 1). Dates follow the position, so later days move one date later.
 async function addDayAt(at) {
@@ -1598,8 +1611,8 @@ async function moveStopToDay(id, dayIdx) {
 let quickBusy = false;
 async function addStopQuick(dayId, raw) {
   const text = String(raw || "").trim();
-  if (!text) return toast("Type a name or paste a link.");
-  if (quickBusy || !S.trip.days.some((d) => d.id === dayId)) return;
+  if (!text) return void toast("Type a name or paste a link.");
+  if (quickBusy || !S.trip.days.some((d) => d.id === dayId)) return false;
   quickBusy = true;
   try {
     if (extractUrl(text)) {
@@ -1614,11 +1627,11 @@ async function addStopQuick(dayId, raw) {
         toast(`Added ${loose.length === 1 ? "“" + loose[0].title + "”" : loose.length + " places"} to ${dayLabel(dayId)}.`);
         render();
       }
-      return;
+      return !!added;
     }
     const title = text.slice(0, 120);
     const dup = S.items.find((x) => sameTitle(x.title, title));
-    if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return;
+    if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
     await S.store.addItem(S.tripId, {
       image: "", description: "", title, location: "", category: "sight", dayId, time: "", durationMin: 60, cost: 0, mustDo: false, url: "", notes: "",
       order: nextOrder(dayId), addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
@@ -1626,26 +1639,47 @@ async function addStopQuick(dayId, raw) {
     await log(`added “${title}” to ${dayLabel(dayId)}`);
     await touchTrip();
     toast(`Added “${title}” to ${dayLabel(dayId)}. Tap it to add details.`);
+    return true;
   } finally { quickBusy = false; }
 }
 document.addEventListener("submit", (e) => {
   const f = e.target.closest?.("form[data-dayadd]");
   if (!f) return;
   e.preventDefault();
-  addStopQuick(f.dataset.dayadd, new FormData(f).get("q")).catch((err) => { console.error(err); toast("Couldn't add that."); });
+  const id = f.elements.q.id, text = f.elements.q.value;
+  f.elements.q.value = ""; // cleared at once so the next re-render doesn't bring it back; put back if nothing was added
+  const back = () => { const el = document.getElementById(id); if (el && !el.value) el.value = text; };
+  addStopQuick(f.dataset.dayadd, text).then((done) => { if (!done) back(); }, (err) => { console.error(err); back(); toast("Couldn't add that."); });
 });
+// Days that suit a place: staying in its town that day, or other stops close by.
+function daysFor(it) {
+  const text = `${it.location || ""} ${it.title || ""}`.toLowerCase();
+  return S.trip.days.map((d, i) => {
+    const base = (d.base || "").split(",")[0].trim().toLowerCase();
+    return (base.length > 2 && text.includes(base)) || (has(it) && dayItems(d.id).some((x) => x.id !== it.id && has(x) && km(x, it) < 15)) ? i : -1;
+  }).filter((i) => i >= 0);
+}
 function pickDay(itemId) {
   const it = S.items.find((i) => i.id === itemId);
+  if (!it) return;
   if (!S.trip.days.length) return toast("Add a day first.");
-  openModal(`<h3>Add “${esc(it.title)}” to…</h3>
-    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === 0 ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title ? " · " + esc(d.title) : ""} <span class="muted small">(${dayItems(d.id).length} stops)</span></label>`).join("")}</div>
+  const now = S.trip.days.findIndex((d) => d.id === it.dayId);
+  const fits = now < 0 ? daysFor(it) : [];
+  const pick = now >= 0 ? now : fits.length ? fits[0] : Math.max(0, planMod.selected(planH()));
+  const n = (d) => dayItems(d.id).length;
+  openModal(`<h3>${now >= 0 ? "Move" : "Add"} “${esc(it.title)}” to…</h3>
+    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === pick ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || d.base ? " · " + esc(d.title || d.base) : ""} <span class="muted small">(${i === now ? "it's here now" : `${n(d)} stop${n(d) === 1 ? "" : "s"}${fits.includes(i) ? ", close by" : ""}`})</span></label>`).join("")}</div>
     ${backupsMod.backupOptions(S, esc, itemId)}`,
     async (f) => {
       if (f.bkFor) return backupsMod.attachFromPicker(itemId, f.bkFor);
+      if (f.dayId === it.dayId) return; // left on the day it is on
+      const before = [[itemId, { dayId: it.dayId || null, order: it.order || 0 }]];
       await S.store.updateItem(S.tripId, itemId, { dayId: f.dayId, order: nextOrder(f.dayId), userEdited: true, ...stampMe() });
       focusDay(f.dayId);
-      await log(`scheduled “${it.title}” on ${dayLabel(f.dayId)}`);
+      const what = now >= 0 ? `moved “${it.title}” to ${dayLabel(f.dayId)}` : `scheduled “${it.title}” on ${dayLabel(f.dayId)}`;
+      await log(what);
       await touchTrip();
+      stopsMod.undoBar(`${now >= 0 ? "Moved" : "Added"} “${it.title}” to Day ${S.trip.days.findIndex((d) => d.id === f.dayId) + 1}`, stopsMod.restoreOrder(before, what));
     });
 }
 async function move(id, dir) {
@@ -1668,17 +1702,19 @@ async function move(id, dir) {
     stopsMod.undoBar(`Moved “${it.title}” to ${dayLabel(nd.id)}`, stopsMod.restoreOrder([[id, { dayId: it.dayId, order: it.order }]], what));
     return;
   }
-  await S.store.batchUpdateItems(S.tripId, [[id, { order: other.order, ...stampMe() }], [other.id, { order: it.order }]]);
+  const seq = list.slice();
+  [seq[k], seq[k + dir]] = [other, it];
+  const before = await stopsMod.saveSequence(seq);
   const what = `moved “${it.title}” ${dir < 0 ? "before" : "after"} “${other.title}” on ${dayLabel(it.dayId)}`;
   await log(what);
   await touchTrip();
-  stopsMod.undoBar(`Moved “${it.title}” ${dir < 0 ? "earlier" : "later"}`, stopsMod.restoreOrder([[id, { order: it.order }], [other.id, { order: other.order }]], what));
+  stopsMod.undoBar(`Moved “${it.title}” ${dir < 0 ? "earlier" : "later"}`, stopsMod.restoreOrder(before, what));
 }
 
 /* --------------------------------------------------------------- add links */
 // Adds places (from a link, a screenshot, Claude or an email) to Ideas: geocodes each one and, only when the autoPlace
 // option is true (or the linksToDays preference is on, off by default), puts it on the best day. Callers log and touch the trip. Returns [{ id, title, where }].
-async function addPlaces(places, { url = "", source = "", autoPlace } = {}) {
+async function addPlaces(places, { url = "", source = "", autoPlace, typed = false } = {}) {
   const t = S.trip;
   const now = Date.now();
   const auto = autoPlace ?? !!profileOf(t).linksToDays;
@@ -1701,7 +1737,7 @@ async function addPlaces(places, { url = "", source = "", autoPlace } = {}) {
       ...(p.veg ? { veg: p.veg } : {}), ...(p.vegSource ? { vegSource: p.vegSource } : {}), ...(p.vegNote ? { vegNote: p.vegNote } : {}),
       ...(source ? { via: source } : {}),
       ...(Array.isArray(p.driveFiles) && p.driveFiles.length ? { driveFiles: p.driveFiles } : {}),
-      fromLink: true, addedBy: S.me.email, addedByName: S.me.name, addedAt: now, ...stampMe(),
+      fromLink: !typed, addedBy: S.me.email, addedByName: S.me.name, addedAt: now, ...stampMe(),
     };
     let dup = findDup([...S.items, ...made], data); // by name first: no map lookup needed for a repeat
     if (dup) { await fold(dup, data); continue; }
@@ -1745,16 +1781,46 @@ async function saveTips({ todos = [], tips = [], label = "this post" } = {}) {
   if (out.todos) log(`added ${out.todos} booking to-do${out.todos > 1 ? "s" : ""} from a saved link`);
   return out;
 }
-const url0 = (raw) => !!extractUrl(raw) || looksLikeText(raw);
-const looksLikeText = (raw) => String(raw || "").trim().length > 40 || /\n/.test(String(raw || "").trim());
+// Looks a place up in the background and gives it its pin, unless someone placed it meanwhile.
+async function pinLater(id, title) {
+  const tripId = S.tripId, dest = S.trip.destination || "";
+  const g = await geocode(dest && !title.toLowerCase().includes(dest.toLowerCase()) ? `${title}, ${dest}` : title).catch(() => null);
+  const it = S.tripId === tripId && S.items.find((i) => i.id === id);
+  if (g && it && !has(it)) await S.store.updateItem(tripId, id, { lat: g.lat, lng: g.lng, ...stampMe() }).catch((e) => console.warn("pin", e));
+}
+const MAX_TYPED = 120; // longer than this is a message or a caption, not the name of a place
+// A place typed by name (no link): saved to Ideas and looked up on the map.
+async function addTyped(raw) {
+  const title = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!title) return toast("Paste a link or type a place.");
+  if (title.length > MAX_TYPED) return toast("That's too long for a place name. Type just the name, or paste a link.");
+  const input = document.getElementById("linkInput");
+  if (input) input.value = "";
+  S.addOpen = false;
+  S.busy = "Saving…";
+  render();
+  try {
+    const [x] = await addPlaces([{ title, noGeo: true }], { typed: true });
+    if (x.merged) return toast(`“${x.title}” is already ${x.day ? "on Day " + x.day : "in your Ideas"}.`, 5000);
+    await log(`added “${x.title}” to Ideas`);
+    await touchTrip();
+    toast(`Saved “${x.title}” to Ideas.`);
+    pinLater(x.id, title); // the map lookup can be slow: the idea is safe first
+    if (S.tab !== "ideas" && !isWide()) S.tab = "ideas";
+  } finally {
+    S.busy = false;
+    render();
+  }
+}
 async function addLink(raw) {
-  if (S.addOpen && url0(raw)) { // saving from the + sheet: close it, the link is on its way
+  if (S.busy) return;
+  const url = extractUrl(raw);
+  if (!url) return addTyped(raw);
+  if (S.addOpen) { // saving from the + sheet: close it, the link is on its way
     S.addOpen = false;
     $app.querySelector(".add-wrap")?.classList.remove("open");
     syncLayers();
   }
-  const url = extractUrl(raw);
-  if (!url) return toast("That doesn't look like a link.");
   if (S.items.some((i) => i.url === url)) return toast("You've already saved that link.");
   S.busy = "Reading the link…";
   render();
@@ -1781,7 +1847,7 @@ async function addLink(raw) {
         ? `Added “${days[0][0]}” to Day ${days[0][1].dayIndex + 1}${days[0][1].why ? ` ${days[0][1].why}` : ""}.`
         : `Added ${days.length === placedOn.length ? (days.length === 2 ? "both" : "all " + days.length) : days.length + " of " + placedOn.length} places to the plan (${[...new Set(days.map(([, w]) => "Day " + (w.dayIndex + 1)))].sort().join(", ")})${days.length < placedOn.length ? ". The rest are in Ideas" : ""}.`
       : placedOn.some(([, w]) => w?.far) ? `Saved to Ideas. It looks far from ${t.destination}.` : placedOn.length > 1 ? `Saved ${placedOn.length} places to Ideas.` : m.ok && !places[0]?.unread ? "Saved to Ideas." : `Saved to Ideas. ${m.ok ? "I couldn't find the places in that page" : "That site blocked the link reader"}.`;
-    toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to the Kit.` : "") + (kit.note ? " Tips are in the Kit notes." : ""), 6000);
+    toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to To book and to do.` : "") + (kit.note ? " Tips are in Notes." : ""), 6000);
     if (days.length ? S.tab !== "ideas" && S.tab !== "plan" : S.tab !== "ideas") S.tab = days.length ? "plan" : "ideas";
     if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !days.length && !quickBusy) editItem(firstId);
     return added;
@@ -1998,7 +2064,7 @@ document.addEventListener("click", async (e) => {
       case "openAssistant": {
         const day = S.trip.days.find((x) => x.id === b.dataset.day);
         const n = S.trip.days.indexOf(day) + 1;
-        const msg = `I'm planning my trip "${S.trip.name}"${S.trip.destination ? ` (${S.trip.destination})` : ""}${S.trip.startDate ? `, ${S.trip.startDate} to ${S.trip.endDate || S.trip.startDate}` : ""}. Use the Trips connector, open that trip, and help me plan ${day ? `Day ${n}${S.trip.startDate ? ` (${fmtDay(dayDate(n - 1))})` : ""}${day.title ? `, ${day.title}` : ""}` : "my days"}.`;
+        const msg = `I'm planning my trip "${S.trip.name}"${S.trip.destination ? ` (${S.trip.destination})` : ""}${S.trip.startDate ? `, ${ymdOf(dayDate(0))} to ${ymdOf(dayDate(Math.max(0, S.trip.days.length - 1)))}` : ""}. Use the Trips connector, open that trip, and help me plan ${day ? `Day ${n}${S.trip.startDate ? ` (${fmtDay(dayDate(n - 1))})` : ""}${day.title ? `, ${day.title}` : ""}` : "my days"}.`;
         if (b.dataset.to === "claude") { window.open("https://claude.ai/new?q=" + encodeURIComponent(msg), "_blank", "noopener"); return; }
         try { await navigator.clipboard.writeText(msg); toast("Trip message copied. Paste it in Gemini.", 5000); } catch { toast(msg, 9000); }
         window.open("https://gemini.google.com/app", "_blank", "noopener");
@@ -2157,7 +2223,7 @@ document.addEventListener("paste", (e) => {
     addLink(txt);
   }
 });
-// Keep "x min ago" labels and the online dots fresh.
+// Keep "x min ago" labels fresh.
 setInterval(() => { if (S.tripId && !$modal.open && !S.addOpen) render(); }, 60000);
 
 /* ----------------------------------------------- feature modules (ctx) */
@@ -2196,7 +2262,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
   smartCount: () => smartList().length, // every card on Things to check that is not dismissed: badge, hub row and heading agree
   pendingChanges: () => ctx.pendingChanges?.() || 0,
-  docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
+  docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, budgetText: () => ctx.budget?.budgetText() || "", offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });

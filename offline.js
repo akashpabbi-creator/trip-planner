@@ -84,7 +84,8 @@ export function init(ctx) {
   };
   window.addEventListener("online", () => { refreshBar(); warm(); });
   window.addEventListener("offline", refreshBar);
-  ctx.on("open", () => { S.store?.onSync?.(() => refreshBar()); warm(); });
+  let syncing = false; // one subscription for the whole session, not one per trip opened
+  ctx.on("open", () => { if (!syncing) { syncing = true; S.store?.onSync?.(() => refreshBar()); } warm(); });
   ctx.on("trip", () => { clearTimeout(offT); offT = setTimeout(() => warm(), 4000); });
 
   /* ------------------------------------------------------------ the screen */

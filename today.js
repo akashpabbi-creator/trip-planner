@@ -117,6 +117,9 @@ function card() {
   const k = nextS ? sch.indexOf(nextS) : -1;
   const leg = nextS && (k > 0 || nextS.it.travel?.fromPrevDay) ? Number(nextS.it.travel?.minutes) || 0 : 0;
   const m = nextS && C.MODES[nextS.it.travel?.mode];
+  const date = C.dayDate(i);
+  const d8 = date ? ymd(date) : "";
+  const books = (S.trip.bookings || []).filter((b) => d8 && String(b.start || "").slice(0, 10) === d8);
   let body;
   if (nextS) {
     const it = nextS.it;
@@ -128,11 +131,8 @@ function card() {
         <button type="button" class="tc-late" data-action="todayLate" aria-expanded="${ui.late}">Running late</button></div>
       ${ui.late ? `<div class="tc-late-row" id="todayLateRow"><span>Push the rest of today back by</span>${[15, 30, 60].map((n) => `<button type="button" data-action="todayLateBy" data-min="${n}">${n} min</button>`).join("")}</div>` : ""}`;
   } else {
-    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : "Nothing planned for today."}</div></div>`;
+    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : books.length ? "Booked for today" : "Nothing planned for today."}</div></div>`;
   }
-  const date = C.dayDate(i);
-  const d8 = date ? ymd(date) : "";
-  const books = (S.trip.bookings || []).filter((b) => d8 && String(b.start || "").slice(0, 10) === d8);
   return `${rainPrompt(sch, now, i)}<section class="today-card" id="todayCard" aria-label="Today, Day ${i + 1}">
     ${cur ? `<div class="tc-line">Now: <b>${E(cur.it.title)}</b> <span class="muted">until ${C.fromMin(cur.end)}</span></div>` : ""}
     ${body}

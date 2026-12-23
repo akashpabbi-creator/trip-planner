@@ -5,7 +5,19 @@
 //     bookingId?, paidWith: "money"|"points", pointsUsed?, programme?, cashPaid?, valueINR?, valueSource?, valueCheckedOn?,
 //     by, byName, at }
 // Older entries ({ id, label, cost, by }) and the older Kit "spends" still show; nothing is deleted.
+import { rateFor } from "./kit.js";
+
 const HOME = "INR";
+
+// Expenses are kept in INR, the trip's budget and planned costs in the trip's own currency. This is how much 1 INR is worth in that
+// currency, from the rates saved on the trip (kit.js rateFor), or null when no rate is known yet.
+const homeRate = (trip) => {
+  const cur = String(trip?.currency || HOME).toUpperCase(), r = trip?.rates;
+  if (cur === HOME) return 1;
+  return r && String(r.base).toUpperCase() === cur && Number(r.map?.[HOME]) > 0 ? Number(r.map[HOME]) : null;
+};
+// An INR amount in the trip's currency (0 while the rate is unknown, so currencies are never added up as if they were the same).
+export const fromHome = (trip, inr) => inr * (homeRate(trip) ?? 0);
 const BEFORE = "before";
 const p2 = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -161,9 +173,24 @@ export function init(ctx) {
       : `<b>${e.cost == null || (foreign && !(e.rate > 0)) ? "rate pending" : inr(spentOf(e))}</b>${foreign ? `<small>${esc(ctx.money(e.amount, e.currency))}${e.rate > 0 && e.rateFinal === false ? " · estimate" : ""}</small>` : ""}`;
     return `<button class="bd-row" data-action="bdEdit" data-id="${esc(e.id)}"><span class="bd-t">${esc(e.label || "Expense")}${sub ? `<small>${sub}</small>` : ""}</span><span class="bd-amt">${right}</span></button>`;
   }
+  // The budget in INR: { inr, own } where own is it as typed, for a trip kept in another currency; inr is null until a rate is known.
+  const tripCur = () => (trip().currency || HOME).toUpperCase();
+  function budgetHome() {
+    const b = Number(trip().budget) || 0, r = homeRate(trip());
+    return { inr: r ? b / r : null, own: b && tripCur() !== HOME ? ctx.money(b, tripCur()) : "" };
+  }
+  const budgetText = () => { const b = budgetHome(); return b.inr == null ? b.own : inr(b.inr); };
+  let rateAt = 0;
+  function ensureHomeRate() {
+    if (!trip() || tripCur() === HOME || homeRate(trip()) || navigator.onLine === false || Date.now() - rateAt < 30000) return;
+    rateAt = Date.now();
+    rateFor(HOME).catch((e) => console.warn("home rate", e?.message));
+  }
   function view() {
     const t = trip(), tot = totals(), c = ctx.costs();
-    const budget = Number(t.budget) || 0;
+    ensureHomeRate();
+    const { inr: budgetInr, own } = budgetHome();
+    const budget = Math.round(budgetInr || 0), noRate = budgetInr == null && !!own;
     const pct = budget ? Math.min(100, Math.round((tot.spent / budget) * 100)) : 0;
     const planned = Math.max(0, c.total - c.extras);
     const hasAny = extras().length || legacy().length;
@@ -175,7 +202,7 @@ export function init(ctx) {
     return `<div class="budget">
       <div class="bd-top">
         <div class="bd-big"><b>${inr(tot.spent)}</b>${tot.saved ? `<span class="bd-saved">saved with points<b>${inr(tot.saved)}</b></span>` : ""}</div>
-        <div class="muted small">${budget ? `spent of ${inr(budget)} · ${tot.spent > budget ? `<span class="bad">${inr(tot.spent - budget)} over</span>` : `${inr(budget - tot.spent)} left`}` : `spent · <button class="link" data-action="editTrip">set a budget</button>`}</div>
+        <div class="muted small">${budget ? `spent of ${inr(budget)} · ${tot.spent > budget ? `<span class="bad">${inr(tot.spent - budget)} over</span>` : `${inr(budget - tot.spent)} left`}` : noRate ? `spent · budget ${own}, compared once there is an exchange rate` : `spent · <button class="link" data-action="editTrip">set a budget</button>`}${budget && own ? ` · budget set as ${own}` : ""}</div>
         ${budget ? `<div class="bd-bar ${tot.spent > budget ? "over" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
         ${tot.pending ? `<p class="muted small">${tot.pending} expense${tot.pending > 1 ? "s" : ""} waiting for an exchange rate. It is added when you are back online.</p>` : ""}
         ${planned ? `<p class="muted small">Planned in the itinerary: ${ctx.money(planned)}${t.members.length > 1 ? ` · ${ctx.money(planned / t.members.length)} each` : ""}</p>` : ""}
@@ -299,5 +326,6 @@ export function init(ctx) {
   // Add an expense from the stop sheet and from Today, with that day and its local currency already chosen.
   ctx.slot("stopAdd", (it) => (it.dayId && dayIdx(it.dayId) >= 0 ? `<button type="button" data-action="bdAdd" data-day="${esc(it.dayId)}" data-label="${esc(it.title || "")}"><svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg> An expense</button>` : ""));
   ctx.slot("planToday", () => (ctx.today() >= 0 ? `<p class="small bd-today"><button class="btn-s" data-action="bdAdd" data-day="${esc(days()[ctx.today()]?.id || "")}">+ Add an expense for today</button></p>` : ""));
-  ctx.budget = { totals, rateOn };
+  ctx.budget = { totals, rateOn, budgetText };
+  ctx.on("trip", ensureHomeRate);
 }
