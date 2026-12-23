@@ -35,7 +35,7 @@ export function stripHtml(h) {
     const dt = h.dayDate(i);
     const st = dayStatus(h, i);
     const on = !S.planAll && i === act;
-    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${i === ti ? "Today" : dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(d.base || "")}</span>${h.wxShort ? h.wxShort(i) : ""}<i class="sdot" aria-hidden="true"></i></button>`;
+    return `<button class="dchip ${on ? "on" : ""} ${i === ti ? "today" : ""} st-${st}" data-action="dayJump" data-i="${i}" aria-pressed="${on}" aria-label="Day ${i + 1}${dt ? ", " + h.fmtDay(dt) : ""}, ${STATUS_TXT[st]}"><small>${i === ti ? "Today" : dt ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Day"}</small><b>${dt ? dt.getDate() : i + 1}</b><span>${h.esc(h.dayTown ? h.dayTown(i) : d.base || "")}</span>${h.wxShort ? h.wxShort(i) : ""}<i class="sdot" aria-hidden="true"></i></button>`;
   }).join("")}</nav>`;
 }
 
@@ -49,7 +49,7 @@ export function overviewHtml(h) {
     const st = dayStatus(h, i);
     const cost = h.dayCost(d.id);
     const titles = sch.slice(0, 3).map((s) => h.esc(s.it.title || "Untitled")).join(" · ") + (sch.length > 3 ? ` · +${sch.length - 3}` : "");
-    const head = d.title || d.base || "";
+    const head = d.title || (h.dayTown ? h.dayTown(i) : d.base) || "";
     const bks = h.dayBookings ? h.dayBookings(i) : [];
     const bkTxt = bks.map((r) => `${(h.bookingKinds?.[r.b.kind] || {}).label || "Booking"}${r.role === "in" ? " check-in" : r.role === "out" ? " check-out" : ""}`).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ");
     return `<div class="ov-item" data-day="${d.id}" data-i="${i}">
@@ -89,7 +89,7 @@ const CSS = `
 @media (pointer: coarse) { .ov-more { width: 44px; min-height: 44px; } }
 .ov-grip { cursor: grab; }
 .ov-grip .i, .ov-more .i { width: 20px; height: 20px; }
-.ov-empty { color: var(--t-check, #c2410c) !important; font-weight: 600; }
+.ov-empty { color: var(--muted) !important; font-weight: 500; }
 .ov-item.dragging { z-index: 30; }
 .ov-item.dragging .ov-row { box-shadow: 0 12px 32px rgba(0,0,0,.28); transform: scale(1.02); }
 .ov-item.drag-shift { transition: transform .15s; }

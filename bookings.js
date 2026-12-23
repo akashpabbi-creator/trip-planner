@@ -298,6 +298,13 @@ export function init(ctx) {
     }
     return rows.sort((x, y) => (x.at ?? -1) - (y.at ?? -1));
   };
+  // The town of day i, worked out when drawing (never written to the trip): the day's own "staying in", else the hotel that covers that night.
+  ctx.dayTown = (i) => {
+    const own = (S.trip.days[i]?.base || "").trim();
+    if (own) return own;
+    const h = list().filter((b) => b.kind === "hotel" && nightsOf(b).includes(i)).sort((a, b) => (a.start || "").localeCompare(b.start || ""))[0];
+    return h ? townOf(h).trim() : "";
+  };
   // The stop (start..end, minutes) overlaps a flight/train: name the first one, else "".
   ctx.bookingClash = (i, start, end) => {
     const r = ctx.dayBookings(i).find((x) => x.end != null && x.at != null && start < x.end && end > x.at);

@@ -3,7 +3,7 @@
 import { itemMatches } from "./search.js";
 let C = null; // ctx, set by init
 
-const view = { cat: "all", sort: "love", q: "" }; // Ideas tab filter and sort
+const view = { cat: "all", sort: "love", q: "", town: "" }; // Ideas tab filter and sort
 
 /* ----------------------------------------------------------- pure helpers (also used by app.js) */
 const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -69,26 +69,33 @@ async function vote(id, v) {
 // The counts follow the search box, so "pizza" + Food reads as the Food count for "pizza".
 let lastTrip = null;
 const catLabel = (cats, i) => cats[i.category || "other"]?.label || "";
+// An idea belongs to a town when its place or title names that town.
+const inTownOf = (i, towns, key) => `${i.location || ""} ${i.title || ""}`.toLowerCase().includes(key);
 const queried = (list, cats) => list.filter((i) => itemMatches(i, view.q, catLabel(cats, i)));
-export function ideasBar(list, members, cats) {
-  if (lastTrip !== C.S.tripId) { lastTrip = C.S.tripId; view.q = ""; view.cat = "all"; }
+export function ideasBar(list, members, cats, towns = []) {
+  if (lastTrip !== C.S.tripId) { lastTrip = C.S.tripId; view.q = ""; view.cat = "all"; view.town = ""; }
+  towns = towns.length > 1 ? towns : [];
+  if (view.town && !towns.some((t) => t.key === view.town)) view.town = "";
   const present = Object.keys(cats).filter((k) => list.some((i) => (i.category || "other") === k));
   const both = list.filter((i) => bothLove(i, members)).length;
   if (view.cat !== "all" && !(view.cat === "love" ? both : present.includes(view.cat))) view.cat = "all"; // that filter has nothing left
   if (!list.length) return "";
   const hit = queried(list, cats);
-  const n = (k) => hit.filter((i) => (k === "love" ? bothLove(i, members) : (i.category || "other") === k)).length;
+  const inTown = (i) => !view.town || inTownOf(i, towns, view.town);
+  const n = (k) => hit.filter(inTown).filter((i) => (k === "love" ? bothLove(i, members) : (i.category || "other") === k)).length;
   const chip = (k, label, count) => `<button type="button" class="chip ${view.cat === k ? "on" : ""} ${count ? "" : "zero"}" data-action="ideaFilter" data-id="${k}">${label} <span class="chip-n">${count}</span></button>`;
   return `<div class="idea-bar">
     <div class="idea-find"><input type="search" id="ideaQ" data-ideaq value="${C.esc(view.q)}" placeholder="Search ideas" autocomplete="off" enterkeyhint="search" aria-label="Search ideas">
       <select class="idea-sort" data-sort aria-label="Sort ideas"><option value="love" ${view.sort === "love" ? "selected" : ""}>Both love first</option><option value="new" ${view.sort === "new" ? "selected" : ""}>Newest first</option></select></div>
-    <div class="chips idea-chips">${chip("all", "All", hit.length)}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}</div>
+    <div class="chips idea-chips">${chip("all", "All", hit.filter(inTown).length)}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}</div>
+    ${towns.length ? `<div class="chips idea-chips idea-towns" aria-label="Town">${[{ key: "", name: "All towns" }, ...towns].map((t) => `<button type="button" class="chip ${view.town === t.key ? "on" : ""}" data-action="ideaTown" data-id="${C.esc(t.key)}" aria-pressed="${view.town === t.key}">${C.esc(t.name)}${t.key ? ` <span class="chip-n">${hit.filter((i) => inTownOf(i, towns, t.key)).length}</span>` : ""}</button>`).join("")}</div>` : ""}
   </div>`;
 }
 // Both-loved first, vetoed last, then newest. "Newest" keeps pure date order.
-export function arrangeIdeas(list, members, cats = {}) {
+export function arrangeIdeas(list, members, cats = {}, towns = []) {
   const cat = view.cat;
-  const shown = queried(list, cats).filter((i) => cat === "all" || (cat === "love" ? bothLove(i, members) : (i.category || "other") === cat));
+  const tk = towns.length > 1 && towns.some((t) => t.key === view.town) ? view.town : "";
+  const shown = queried(list, cats).filter((i) => !tk || inTownOf(i, towns, tk)).filter((i) => cat === "all" || (cat === "love" ? bothLove(i, members) : (i.category || "other") === cat));
   const newest = (a, b) => (b.addedAt || 0) - (a.addedAt || 0);
   if (view.sort === "new") return shown.sort(newest);
   const rank = (i) => (bothLove(i, members) ? 0 : isVetoed(i) ? 2 : 1);
@@ -123,7 +130,8 @@ export function init(ctx) {
   ctx.slot("card", (it) => cardRow(it));
   ctx.action("vote", (btn, id) => vote(id, btn.dataset.v));
   ctx.action("ideaFilter", (btn, id) => { view.cat = id; ctx.render(); });
-  ctx.resetIdeaView = () => { view.cat = "all"; view.q = ""; };
+  ctx.action("ideaTown", (btn, id) => { view.town = id; ctx.render(); });
+  ctx.resetIdeaView = () => { view.cat = "all"; view.q = ""; view.town = ""; };
   document.addEventListener("input", (e) => {
     if (e.target.matches?.("input[data-ideaq]")) { view.q = e.target.value; ctx.render(); }
   });

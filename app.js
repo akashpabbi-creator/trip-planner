@@ -626,7 +626,10 @@ function viewTrip() {
 }
 
 // Plan: a sticky row of day chips (plan.js) picks which day shows; "All" shows a one-row-per-day overview.
-const planH = () => ({ S, esc, ic, dayBookings: (i) => ctx.dayBookings?.(i) || [], bookingKinds: bookingsMod.KINDS, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
+// Town of day i: its own "staying in", else the hotel covering that night (bookings.js). Worked out here, never saved on the trip.
+const dayTown = (i) => (ctx.dayTown ? ctx.dayTown(i) : (S.trip?.days[i]?.base || "").trim());
+const townKey = (s) => String(s || "").split(",")[0].trim().toLowerCase();
+const planH = () => ({ S, esc, ic, dayBookings: (i) => ctx.dayBookings?.(i) || [], dayTown, bookingKinds: bookingsMod.KINDS, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
 const dayStrip = () => planMod.stripHtml(planH());
 const stopsH = () => ({ S, esc, ic, card, slot, backups: (it) => backupsMod.sheetHtml({ S, esc, ic }, it), schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
 function layoutVars() {
@@ -826,8 +829,9 @@ function viewPlan() {
       const sch = schedule(d.id);
       const date = dayDate(i);
       const bks = ctx.dayBookings ? ctx.dayBookings(i) : [];
-      const heading = d.title || d.base || "";
-      const sub = [`${sch.length} stop${sch.length === 1 ? "" : "s"}`, dayCost(d.id) ? money(dayCost(d.id)) : "", d.title && d.base ? `staying in ${esc(d.base)}` : ""].filter(Boolean).join(" · ");
+      const town = dayTown(i);
+      const heading = d.title || town || "";
+      const sub = [`${sch.length} stop${sch.length === 1 ? "" : "s"}`, dayCost(d.id) ? money(dayCost(d.id)) : "", d.title && town ? `staying in ${esc(town)}` : ""].filter(Boolean).join(" · ");
       return `<section class="day ${i === todayI ? "today" : ""}" data-day="${d.id}">
         <header class="day-head">
           <div class="dh-row">
@@ -864,6 +868,12 @@ function emptyDayHtml(d, nBooked = 0) {
   </div>`;
 }
 
+// The distinct towns the trip stays in, in order of first night. Ideas can be filtered by them when there is more than one.
+function tripTowns() {
+  const seen = new Map();
+  S.trip.days.forEach((d, i) => { const t = dayTown(i); const k = townKey(t); if (k.length > 2 && !seen.has(k)) seen.set(k, t.split(",")[0].trim()); });
+  return [...seen].map(([key, name]) => ({ key, name }));
+}
 // Ideas (ideas.js): quiet cards, Book ahead with real dates, New marks, and Top picks (moved here from Discover).
 function viewIdeas() {
   const list = ideas();
@@ -876,8 +886,8 @@ function viewIdeas() {
   return ideasMod.html({
     S, esc, ic, who, firstName, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, now: nowDate,
     list, stats,
-    bar: socialMod.ideasBar(list, members, CATEGORIES),
-    shown: socialMod.arrangeIdeas(list, members, CATEGORIES),
+    bar: socialMod.ideasBar(list, members, CATEGORIES, tripTowns()),
+    shown: socialMod.arrangeIdeas(list, members, CATEGORIES, tripTowns()),
     dest: S.trip.destination,
     topPicks: topPicksBody,
   });
@@ -932,7 +942,7 @@ function viewItinerary() {
         const sch = schedule(d.id);
         return `<section class="itin-day">
           <h2>Day ${i + 1}${dayDate(i) ? ` · ${fmtDay(dayDate(i))}` : ""}${d.title ? ` · ${esc(d.title)}` : ""}</h2>
-          ${d.base ? `<p class="muted">Staying in ${esc(d.base)}</p>` : ""}
+          ${dayTown(i) ? `<p class="muted">Staying in ${esc(dayTown(i))}</p>` : ""}
           ${d.notes ? `<p>${esc(d.notes)}</p>` : ""}
           ${bk.days[i]?.length ? `<ul class="itin-bks">${bk.days[i].map(bookingLi).join("")}</ul>` : ""}
           ${sch.length ? `<ul>${sch.map((s, k) => {
@@ -1673,7 +1683,7 @@ document.addEventListener("submit", (e) => {
 function daysFor(it) {
   const text = `${it.location || ""} ${it.title || ""}`.toLowerCase();
   return S.trip.days.map((d, i) => {
-    const base = (d.base || "").split(",")[0].trim().toLowerCase();
+    const base = townKey(dayTown(i));
     return (base.length > 2 && text.includes(base)) || (has(it) && dayItems(d.id).some((x) => x.id !== it.id && has(x) && km(x, it) < 15)) ? i : -1;
   }).filter((i) => i >= 0);
 }
@@ -1686,7 +1696,7 @@ function pickDay(itemId) {
   const pick = now >= 0 ? now : fits.length ? fits[0] : Math.max(0, planMod.selected(planH()));
   const n = (d) => dayItems(d.id).length;
   openModal(`<h3>${now >= 0 ? "Move" : "Add"} “${esc(it.title)}” to…</h3>
-    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === pick ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || d.base ? " · " + esc(d.title || d.base) : ""} <span class="muted small">(${i === now ? "it's here now" : `${n(d)} stop${n(d) === 1 ? "" : "s"}${fits.includes(i) ? ", close by" : ""}`})</span></label>`).join("")}</div>
+    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === pick ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || dayTown(i) ? " · " + esc(d.title || dayTown(i)) : ""}${d.title && dayTown(i) ? ` <span class="muted small">(${esc(dayTown(i))})</span>` : ""} <span class="muted small">(${i === now ? "it's here now" : `${n(d)} stop${n(d) === 1 ? "" : "s"}${fits.includes(i) ? ", close by" : ""}`})</span></label>`).join("")}</div>
     ${backupsMod.backupOptions(S, esc, itemId)}`,
     async (f) => {
       if (f.bkFor) return backupsMod.attachFromPicker(itemId, f.bkFor);
@@ -1900,7 +1910,7 @@ async function placeIdea(it) {
   });
   // Days whose "staying in" town matches the place come first (multi-city trips), then the nearest days.
   const where = `${it.location || ""} ${it.title || ""} ${it.description || ""}`.toLowerCase();
-  const baseHit = (x) => !!x.d.base && where.includes(x.d.base.split(",")[0].trim().toLowerCase());
+  const baseHit = (x) => !!dayTown(x.i) && where.includes(townKey(dayTown(x.i)));
   const byDist = [...days].sort((a, b) => baseHit(b) - baseHit(a) || (a.dist ?? 5) - (b.dist ?? 5) || a.busy - b.busy);
   const nearTxt = (x) => (x.near && x.near[0] < 5 ? `near ${x.near[1].title}` : "");
   const writes = [];
