@@ -1,7 +1,7 @@
 import { ic, wxIcon } from "./icons.js";
 import { createStore } from "./store.js";
 import { unfurl, extractUrl, sourceOf, BLOCKED } from "./unfurl.js";
-import { analyse, locateAll, km, has, recommendMode, geocode } from "./smart.js";
+import { analyse, locateAll, km, has, recommendMode, geocode, geocodeMany, isGenericStop, decidePin } from "./smart.js";
 import { readLink } from "./linkinfo.js";
 import { loadDestination, fetchWeather, fetchCurrent, GUIDE_V, goodCover, isIllus, illustrationUrl } from "./discover.js";
 import * as mapMod from "./map.js";
@@ -706,6 +706,7 @@ function viewAddLink() {
 function stopTags(it) {
   if ((S.trip.bookings || []).some((b) => b.itemId === it.id) || (it.docs || []).length) return `<span class="tag booked">Booked</span>`;
   if (it.toBook) return `<span class="tag tobook">To book${it.toBook.deadline ? " by " + esc(fmtShort(it.toBook.deadline)) : ""}</span>`;
+  if (it.pinAsk?.length && !Number.isFinite(it.lat)) return `<span class="tag tobook" title="Open the stop to say which place it is">Which place?</span>`;
   return "";
 }
 const fmtShort = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
@@ -1472,13 +1473,14 @@ function newItem(dayId, prefill = {}) {
     const dup = S.items.find((x) => sameTitle(x.title, data.title));
     if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
     const now = Date.now();
-    await S.store.addItem(S.tripId, {
+    const newId = await S.store.addItem(S.tripId, {
       image: "", description: "", ...prefill, ...data,
       order: data.dayId ? nextOrder(data.dayId) : 0,
       addedBy: S.me.email, addedByName: S.me.name, addedAt: now, ...stampMe(),
     });
     await log(`added “${data.title}”${data.dayId ? " to " + dayLabel(data.dayId) : " to ideas"}`);
     await touchTrip();
+    if (data.dayId) pinStop(newId);
   });
 }
 const dayLabel = (id) => {
@@ -1497,7 +1499,7 @@ function editItem(id) {
     for (const k of Object.keys(data)) if (data[k] !== asked[k]) diff[k] = data[k];
     if (!Object.keys(diff).length) return;
     const patch = { ...diff, userEdited: true, ...stampMe() };
-    if ("location" in diff) Object.assign(patch, { lat: null, lng: null, geoFailed: false });
+    if ("location" in diff) Object.assign(patch, { lat: null, lng: null, geoFailed: false, pinAsk: null });
     if ("dayId" in diff) patch.order = diff.dayId ? nextOrder(diff.dayId) : 0;
     await S.store.updateItem(S.tripId, id, patch);
     const what = [];
@@ -1507,6 +1509,7 @@ function editItem(id) {
     if ("mustDo" in diff) what.push(diff.mustDo ? "marked it must-do" : "unmarked must-do");
     await log(`edited “${data.title}”${what.length ? ": " + what.join(", ") : ""}`);
     await touchTrip();
+    if ("location" in diff && diff.location) pinStop(id);
   });
   asked = readItemForm(Object.fromEntries(new FormData($form).entries()));
   $form.querySelector("[data-del]")?.addEventListener("click", async () => {
@@ -1692,13 +1695,14 @@ async function addStopQuick(dayId, raw) {
     const title = text.slice(0, 120);
     const dup = S.items.find((x) => sameTitle(x.title, title));
     if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
-    await S.store.addItem(S.tripId, {
+    const newId = await S.store.addItem(S.tripId, {
       image: "", description: "", title, location: "", category: "sight", dayId, time: "", durationMin: 60, cost: 0, mustDo: false, url: "", notes: "",
       order: nextOrder(dayId), addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
     });
     await log(`added “${title}” to ${dayLabel(dayId)}`);
     await touchTrip();
     toast(`Added “${title}” to ${dayLabel(dayId)}. Tap it to add details.`);
+    pinStop(newId); // looked up in the background: the stop is safe first
     return true;
   } finally { quickBusy = false; }
 }
@@ -1847,6 +1851,36 @@ async function pinLater(id, title) {
   const g = await geocode(dest && !title.toLowerCase().includes(dest.toLowerCase()) ? `${title}, ${dest}` : title).catch(() => null);
   const it = S.tripId === tripId && S.items.find((i) => i.id === id);
   if (g && it && !has(it)) await S.store.updateItem(tripId, id, { lat: g.lat, lng: g.lng, ...stampMe() }).catch((e) => console.warn("pin", e));
+}
+// A stop typed into a day (or whose address was edited) finds its own pin in the background. One clear match near the day's town is
+// pinned; several, or one far away, are put on the stop as a short list to choose from. Never pinned silently when unsure.
+async function pinStop(id) {
+  const tripId = S.tripId, find = () => S.tripId === tripId && S.items.find((i) => i.id === id);
+  let it = find();
+  if (!it || !S.trip.days.some((d) => d.id === it.dayId) || has(it) || it.rest || it.geoFailed || it.pinAsk) return;
+  const text = (it.location || it.title || "").trim();
+  if (!it.location && isGenericStop(it.title)) return;
+  if (!text) return;
+  try {
+    const di = S.trip.days.findIndex((d) => d.id === it.dayId), town = dayTown(di), dest = S.trip.destination || "";
+    const where = town || dest;
+    const mates = dayItems(it.dayId).filter((x) => x.id !== id && has(x));
+    let anchor = mates.length ? { lat: mates.reduce((s, x) => s + x.lat, 0) / mates.length, lng: mates.reduce((s, x) => s + x.lng, 0) / mates.length } : null;
+    if (!anchor && where) anchor = await geocode(where).catch(() => null);
+    let cands = await geocodeMany(where && !text.toLowerCase().includes(where.toLowerCase()) ? `${text}, ${where}` : text);
+    if (!cands.length && where) cands = await geocodeMany(text);
+    it = find();
+    if (!it || has(it) || it.pinAsk || it.geoFailed || (it.location || it.title || "").trim() !== text) return; // placed or edited meanwhile
+    const d = decidePin(cands, anchor);
+    if (d.kind === "pin") {
+      await S.store.updateItem(tripId, id, { lat: d.pick.lat, lng: d.pick.lng, ...stampMe() });
+      await log(`pinned “${it.title}” on the map`);
+    } else if (d.kind === "ask") {
+      await S.store.updateItem(tripId, id, { pinAsk: d.options, ...stampMe() });
+    } else {
+      await S.store.updateItem(tripId, id, { geoFailed: true, ...stampMe() });
+    }
+  } catch (e) { console.warn("pin", e); }
 }
 const MAX_TYPED = 120; // longer than this is a message or a caption, not the name of a place
 // A place typed by name (no link): saved to Ideas and looked up on the map.

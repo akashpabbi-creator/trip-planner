@@ -38,6 +38,10 @@ body.stop-dragging { cursor: grabbing; }
 .ss-addmenu { position: relative; }
 .ss-addmenu summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
 .ss-addmenu summary::-webkit-details-marker, .ss-more summary::-webkit-details-marker { display: none; }
+.pin-ask { margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 8px; }
+.pin-ask p { margin: 0; }
+.pin-opt { min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.pin-opt.none { color: var(--muted, inherit); }
 .ss-more { position: relative; margin-left: auto; }
 .ss-more summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); cursor: pointer; font-weight: 600; }
 .ss-more summary .i { width: 16px; height: 16px; }
@@ -133,7 +137,7 @@ export function html(h) {
   const addItems = h.slot ? h.slot("stopAdd", it) : ""; // documents, a booking, to book, an expense: one Add menu
   return `${back}<section class="ssheet" role="dialog" aria-modal="true" aria-label="Stop: ${h.esc(it.title || "Untitled")}" tabindex="-1">
     ${head(`Day ${di + 1}${time ? " · " + time : ""}`)}
-    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${h.slot ? h.slot("stopSheet", it) : ""}</div>
+    <div class="ss-body">${h.card(it, { inDay: true, full: true, time, auto: sch[k]?.auto })}${pinAskHtml(it, h)}${h.slot ? h.slot("stopSheet", it) : ""}</div>
     <div class="ss-actions">
       ${addItems ? `<details class="ss-addmenu"><summary>${h.ic("plus")} Add</summary><div class="ss-addlist" role="menu">${addItems}</div></details>` : ""}
       <button data-action="schedule" data-id="${it.id}">Move to another day</button>
@@ -262,6 +266,32 @@ async function reorder(dayId, ids, from, to) {
   undoBar(`Moved “${m.title}”`, restoreOrder(before, label));
 }
 
+// A typed stop with several possible matches (or one far from the day's town): pick the right one, never pinned silently.
+function pinAskHtml(it, h) {
+  if (!it.pinAsk?.length || Number.isFinite(it.lat)) return "";
+  return `<div class="pin-ask" role="group" aria-label="Which place is “${h.esc(it.title)}”?"><p><b>Which place is this?</b> <span class="muted small">Pick one so Directions go to the right spot.</span></p>
+    ${it.pinAsk.map((o, n) => `<button type="button" class="pin-opt" data-action="pinPick" data-id="${it.id}" data-n="${n}">${h.esc(o.name)}</button>`).join("")}
+    <button type="button" class="pin-opt none" data-action="pinNone" data-id="${it.id}">None of these</button></div>`;
+}
+async function pinPick(id, n) {
+  const { S } = C;
+  const it = stopOf(id), o = it?.pinAsk?.[n];
+  if (!o) return;
+  await S.store.updateItem(S.tripId, id, { lat: o.lat, lng: o.lng, pinAsk: null, ...C.stampMe() });
+  await C.log(`pinned “${it.title}” at ${o.name}`);
+  await C.touchTrip();
+  C.render();
+  undoBar(`Pinned “${it.title}”`, async () => { await S.store.updateItem(S.tripId, id, { lat: null, lng: null, pinAsk: it.pinAsk, ...C.stampMe() }); C.render(); });
+}
+async function pinNone(id) {
+  const { S } = C;
+  const it = stopOf(id);
+  if (!it) return;
+  await S.store.updateItem(S.tripId, id, { pinAsk: null, geoFailed: true, ...C.stampMe() });
+  await C.log(`left “${it.title}” without a pin`);
+  C.render();
+  undoBar(`“${it.title}” has no pin`, async () => { await S.store.updateItem(S.tripId, id, { pinAsk: it.pinAsk, geoFailed: false, ...C.stampMe() }); C.render(); });
+}
 // ---- actions --------------------------------------------------------------------------------------------------------
 async function backToIdeas(id) {
   const { S } = C;
@@ -307,6 +337,8 @@ export function init(ctx) {
   ctx.action("openLeg", (btn, id) => open("leg", id));
   ctx.action("sheetClose", () => { S.sheet = null; ctx.render(); });
   ctx.action("backToIdeas", (btn, id) => backToIdeas(id));
+  ctx.action("pinPick", (btn, id) => pinPick(id, +btn.dataset.n));
+  ctx.action("pinNone", (btn, id) => pinNone(id));
   ctx.action("stopDelete", (btn, id) => stopDelete(id));
   // Choosing something from the Add menu closes it (its action opens a sheet of its own).
   document.addEventListener("click", (e) => {
