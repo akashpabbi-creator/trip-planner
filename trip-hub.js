@@ -20,8 +20,8 @@ function row(h, { icon, label, status, tab, scroll, attrs: own, warn, count }) {
 
 const rs = (n) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Math.round(n));
 function spentLine(h, budget, c) {
-  const spent = h.budgetSpent?.() || 0;
-  if (budget) return `${rs(spent)} spent of ${h.budgetText?.() || rs(budget)}`;
+  const spent = h.budgetSpent?.() || 0, bk = h.budgetBooked?.() || 0;
+  if (budget) return `${rs(spent)} spent${bk ? `, ${rs(bk)} booked` : ""} of ${h.budgetText?.() || rs(budget)}`;
   if (spent) return `${rs(spent)} spent, no budget set`;
   return c.total ? `${h.money(c.total)} planned, no budget set` : "No budget set";
 }

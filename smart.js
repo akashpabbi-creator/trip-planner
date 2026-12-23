@@ -326,7 +326,14 @@ export function analyse(ctx) {
 
   // 10. Budget.
   const budget = Number(trip.budget) || 0;
-  if (budget && ctx.total > budget) {
+  const bf = ctx.budgetFig;
+  if (bf?.budget) {
+    const inr = ctx.inr || money;
+    const big = ctx.items.filter((x) => trip.days.some((dd) => dd.id === x.dayId) && !x.mustDo && Number(x.cost)).sort((a, b) => b.cost - a.cost).slice(0, 3);
+    const tip = big.length ? "Biggest optional costs: " + big.map((x) => `${x.title} (${money(x.cost)})`).join(", ") + "." : "Look at stays and transport, which are usually the biggest costs.";
+    if (bf.committed > bf.budget) out.push({ id: "budget", kind: "budget", level: "fix", title: `Over budget by ${inr(bf.committed - bf.budget)}`, detail: `Spent and booked come to ${inr(bf.committed)}. ${tip}`, changes: [] });
+    else if (bf.committed + bf.planned > bf.budget) out.push({ id: "budget", kind: "budget", level: "info", title: `Planned stops would pass the budget by ${inr(bf.committed + bf.planned - bf.budget)}`, detail: tip, changes: [] });
+  } else if (!bf && budget && ctx.total > budget) {
     const big = ctx.items.filter((x) => trip.days.some((dd) => dd.id === x.dayId) && !x.mustDo && Number(x.cost)).sort((a, b) => b.cost - a.cost).slice(0, 3);
     out.push({ id: "budget", kind: "budget", level: "fix", title: `Over budget by ${money(ctx.total - budget)}`, detail: big.length ? "Biggest optional costs: " + big.map((x) => `${x.title} (${money(x.cost)})`).join(", ") + "." : "Look at stays and transport, which are usually the biggest costs.", changes: [] });
   }

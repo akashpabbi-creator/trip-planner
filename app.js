@@ -196,7 +196,8 @@ function costs() {
     try { extraRows.push(...(fn() || []).filter((r) => Number(r.amount))); } catch (e) { console.error("costs", e); }
   }
   const total = Object.values(byCat).reduce((a, b) => a + b, 0) + transport + extras + extraRows.reduce((s, r) => s + Number(r.amount), 0);
-  return { byCat, transport, extras, extraRows, total };
+  const planned = Object.values(byCat).reduce((a, b) => a + b, 0) + transport; // stops and getting around, before anything is booked or paid
+  return { byCat, transport, extras, extraRows, total, planned };
 }
 function dayCost(dayId) {
   return dayItems(dayId).reduce((s, it) => s + Math.max(0, Number(it.cost) || 0) + (Number(it.travel?.cost) || 0), 0);
@@ -204,9 +205,13 @@ function dayCost(dayId) {
 function checks() {
   const out = [];
   const c = costs();
-  const budget = Number(S.trip.budget) || 0;
-  if (budget && c.total > budget) out.push({ level: "bad", text: `Over budget by ${money(c.total - budget)}.` });
-  else if (budget && c.total > budget * 0.9) out.push({ level: "warn", text: `Within 10% of the budget (${money(budget - c.total)} left).` });
+  // The same numbers as the Budget screen: spent plus booked, in INR, against the budget. Planned stop costs only warn.
+  const bf = ctx.budget?.figures(), inr = (n) => money(n, "INR");
+  if (bf?.budget) {
+    if (bf.committed > bf.budget) out.push({ level: "bad", text: `Over budget by ${inr(bf.committed - bf.budget)}.` });
+    else if (bf.committed + bf.planned > bf.budget) out.push({ level: "warn", text: `Spent and booked ${inr(bf.committed)}. With the planned stops (${inr(bf.planned)}) you would be ${inr(bf.committed + bf.planned - bf.budget)} over.` });
+    else if (bf.committed > bf.budget * 0.9) out.push({ level: "warn", text: `Within 10% of the budget (${inr(bf.budget - bf.committed)} left).` });
+  }
   const must = ideas().filter((i) => i.mustDo);
   for (const m of must) out.push({ level: "warn", text: `${who(m.addedBy)} marked “${m.title}” as a must-do, but it isn't on a day yet.` });
   S.trip.days.forEach((d, i) => {
@@ -1167,7 +1172,7 @@ function planSnapshot() {
   return snap;
 }
 function smartAll() {
-  return analyse({ trip: S.trip, items: S.items, dayItems, ideas, who, money, total: costs().total, profile: profileOf(S.trip) });
+  return analyse({ trip: S.trip, items: S.items, dayItems, ideas, who, money, total: costs().total, budgetFig: ctx.budget?.figures(), inr: (n) => money(n, "INR"), profile: profileOf(S.trip) });
 }
 function smartList() {
   let dismissed = new Set();
@@ -2278,6 +2283,7 @@ const ctx = {
   slot: (name, fn) => { (REG.slots[name] ||= []).push(fn); },
   renderSlot: slot,
   layer: addLayer, syncLayers,
+  checks, smartAll,
   // ctx.costs(fn) registers extra cost rows; ctx.costs() returns the totals.
   costs: (fn) => (typeof fn === "function" ? void REG.costs.push(fn) : costs()),
 };
@@ -2290,7 +2296,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
   S, esc, ic, money, costs, nameOf, firstName, coverOf, cssUrl, dayDate, shortDay, ago, wxIcon,
   smartCount: () => smartList().length, // every card on Things to check that is not dismissed: badge, hub row and heading agree
   pendingChanges: () => ctx.pendingChanges?.() || 0,
-  docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, budgetText: () => ctx.budget?.budgetText() || "", offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
+  docCount: () => ctx.docCount?.() || 0, budgetSpent: () => ctx.budget?.totals().spent || 0, budgetBooked: () => ctx.budget?.figures().booked || 0, budgetText: () => ctx.budget?.budgetText() || "", offlineStatus: () => ctx.offlineStatus?.() || "", toBookCount: () => ctx.toBookCount?.() || 0,
 })) });
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Activity", view: viewChanges, order: 90, more: true });

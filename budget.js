@@ -28,6 +28,12 @@ const CSS = `
 .bd-top { padding: 4px 0 12px; }
 .bd-big { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .bd-big b { font-family: var(--head, inherit); font-size: 34px; line-height: 1.1; }
+.bd-line { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 6px; }
+.bd-line > div { min-width: 0; }
+.bd-line small { display: block; color: var(--muted); font-size: 12px; }
+.bd-line b { display: block; font-family: var(--head, inherit); font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bd-line .bd-over b { color: var(--bad, #c0392b); }
+.bd-plan { opacity: .85; }
 .bd-saved { text-align: right; font-size: 13px; color: var(--muted); }
 .bd-saved b { display: block; font-size: 18px; color: var(--accent); }
 .bd-bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
@@ -128,6 +134,39 @@ export function init(ctx) {
     const saved = ex.reduce((s, e) => s + savedOf(e), 0);
     return { spent, saved, pending: lg.filter((x) => x.inTrip == null).length + ex.filter((e) => e.currency && e.currency !== HOME && !(e.rate > 0)).length };
   }
+  // What bookings cost in INR (null while there is no rate). A booking that has an expense logged for it (bookingId) is not
+  // counted here: the expense replaces it, so the same flight is never counted twice.
+  const covered = () => new Set(extras().map((e) => e.bookingId).filter(Boolean));
+  function bookingINR(b) {
+    const amount = Number(b.cost) || 0;
+    if (!(amount > 0)) return 0;
+    const c = String(b.currency || trip().currency || HOME).toUpperCase();
+    if (c === HOME) return amount;
+    const r = trip().rates, own = tripCur();
+    if (c === own) { const h = homeRate(trip()); return h ? amount / h : null; }
+    const inOwn = r && String(r.base).toUpperCase() === own && Number(r.map?.[c]) > 0 ? amount * Number(r.map[c]) : null;
+    const h = homeRate(trip());
+    return inOwn != null && h ? inOwn / h : null;
+  }
+  function booked() {
+    const cov = covered(), rows = [];
+    let sum = 0, pending = 0;
+    for (const b of trip()?.bookings || []) {
+      if (!b || typeof b !== "object" || !(Number(b.cost) > 0) || cov.has(b.id)) continue;
+      const v = bookingINR(b);
+      if (v == null) { pending++; continue; }
+      sum += v; rows.push({ b, v });
+    }
+    return { sum, rows, pending };
+  }
+  // The one set of numbers behind the screen, the trip card and the checks. All INR. budget is 0 until it is set (or has a rate).
+  function figures() {
+    const tot = totals(), bk = booked(), c = ctx.costs();
+    const budget = Math.round(budgetHome().inr || 0), h = homeRate(trip());
+    const committed = tot.spent + bk.sum;
+    return { spent: tot.spent, booked: bk.sum, committed, budget, left: budget ? budget - committed : null,
+      planned: h ? Math.max(0, c.planned || 0) / h : 0, saved: tot.saved, pending: tot.pending + bk.pending };
+  }
   // Groups: "Before you go", then each day in order (legacy Kit spends by their date), then anything undated.
   function groups() {
     const out = [{ id: BEFORE, title: "Before you go", rows: [] }];
@@ -167,6 +206,7 @@ export function init(ctx) {
       sub = `${Number(e.pointsUsed).toLocaleString()} ${esc(e.programme || "points")}${v ? `, worth ${inr(e.valueINR)}` : ""}`;
     } else if (e.wholeDay) sub = "A day total, no detail";
     else if (e.detail) sub = esc(e.detail);
+    else if (e.bookingId && (trip().bookings || []).some((b) => b.id === e.bookingId)) sub = `Paid for ${esc((trip().bookings.find((b) => b.id === e.bookingId).title || "a booking"))}`;
     else if (e.byName && e.by && e.by !== S.me?.email && /gemini|claude/i.test(e.byName)) sub = `Added by ${esc(e.byName)}`;
     const right = isPts(e)
       ? `<b>${inr(spentOf(e))}</b>${savedOf(e) ? `<small>saved ${inr(savedOf(e))}</small>` : `<small class="bd-warn">Value not checked</small>`}`
@@ -186,36 +226,54 @@ export function init(ctx) {
     rateAt = Date.now();
     rateFor(HOME).catch((e) => console.warn("home rate", e?.message));
   }
+  function bookedRow({ b, v }) {
+    const k = ctx.bookingKinds?.[b.kind]?.label || "Booking";
+    const foreign = b.currency && String(b.currency).toUpperCase() !== HOME;
+    return `<button class="bd-row" data-action="bdAdd" data-booking="${esc(b.id)}" aria-label="Log what you paid for ${esc(b.title || k)}"><span class="bd-t">${esc(b.title || k)}<small>Booked · tap to log what you paid</small></span><span class="bd-amt"><b>${inr(v)}</b>${foreign ? `<small>${esc(ctx.money(b.cost, String(b.currency).toUpperCase()))}</small>` : ""}</span></button>`;
+  }
   function view() {
-    const t = trip(), tot = totals(), c = ctx.costs();
+    const t = trip(), tot = totals(), f = figures(), bk = booked();
     ensureHomeRate();
     const { inr: budgetInr, own } = budgetHome();
-    const budget = Math.round(budgetInr || 0), noRate = budgetInr == null && !!own;
-    const pct = budget ? Math.min(100, Math.round((tot.spent / budget) * 100)) : 0;
-    const planned = Math.max(0, c.total - c.extras);
-    const hasAny = extras().length || legacy().length;
+    const budget = f.budget, noRate = budgetInr == null && !!own;
+    const pct = budget ? Math.min(100, Math.round((f.committed / budget) * 100)) : 0;
+    const over = budget && f.committed > budget;
+    const hasAny = extras().length || legacy().length || bk.rows.length;
     const groupsHtml = groups().map((g) => {
       const rate = groupRate(g);
       return `<section class="bd-grp" data-group="${esc(g.id)}"><div class="bd-gh"><span>${esc(g.title)}${rate ? `<small>${esc(rate)}</small>` : ""}</span><span>${inr(groupTotal(g))}</span></div>
         ${g.rows.map(rowHtml).join("") || `<p class="muted small">Nothing yet.</p>`}</section>`;
     }).join("");
+    const pend = f.pending;
     return `<div class="budget">
       <div class="bd-top">
-        <div class="bd-big"><b>${inr(tot.spent)}</b>${tot.saved ? `<span class="bd-saved">saved with points<b>${inr(tot.saved)}</b></span>` : ""}</div>
-        <div class="muted small">${budget ? `spent of ${inr(budget)} · ${tot.spent > budget ? `<span class="bad">${inr(tot.spent - budget)} over</span>` : `${inr(budget - tot.spent)} left`}` : noRate ? `spent · budget ${own}, compared once there is an exchange rate` : `spent · <button class="link" data-action="editTrip">set a budget</button>`}${budget && own ? ` · budget set as ${own}` : ""}</div>
-        ${budget ? `<div class="bd-bar ${tot.spent > budget ? "over" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
-        ${tot.pending ? `<p class="muted small">${tot.pending} expense${tot.pending > 1 ? "s" : ""} waiting for an exchange rate. It is added when you are back online.</p>` : ""}
-        ${planned ? `<p class="muted small">Planned in the itinerary: ${ctx.money(planned)}${t.members.length > 1 ? ` · ${ctx.money(planned / t.members.length)} each` : ""}</p>` : ""}
+        <div class="bd-line" data-bd-line>
+          <div><small>Spent</small><b data-bd="spent">${inr(f.spent)}</b></div>
+          <div><small>Booked</small><b data-bd="booked">${inr(f.booked)}</b></div>
+          <div class="${over ? "bd-over" : ""}"><small>${over ? "Over by" : "Left"}</small><b data-bd="left">${budget ? inr(Math.abs(budget - f.committed)) : "-"}</b></div>
+        </div>
+        ${tot.saved ? `<div class="bd-saved">saved with points<b>${inr(tot.saved)}</b></div>` : ""}
+        ${budget ? `<div class="bd-bar ${over ? "over" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
+        <div class="muted small">${budget ? `of a ${inr(budget)} budget${own ? ` (set as ${own})` : ""}` : noRate ? `budget ${own}, compared once there is an exchange rate` : `<button class="link" data-action="editTrip">set a budget</button>`}</div>
+        ${pend ? `<p class="muted small">${pend} item${pend > 1 ? "s" : ""} waiting for an exchange rate. ${pend > 1 ? "They are" : "It is"} added when you are back online.</p>` : ""}
+        ${f.planned > 0 ? `<p class="muted small bd-plan" data-bd="planned">Planned in the itinerary, not counted above: ${inr(f.planned)}${t.members.length > 1 ? ` · ${inr(f.planned / t.members.length)} each` : ""}</p>` : ""}
       </div>
       ${hasAny ? "" : `<p class="empty small">Nothing logged yet. Add what you pay, in the money you paid it in.${S.aiUser ? " Gemini or Claude can add your booking emails for you." : ""}</p>`}
+      ${bk.rows.length ? `<section class="bd-grp" data-group="booked"><div class="bd-gh"><span>Booked <small>counts until you log what you paid</small></span><span>${inr(bk.sum)}</span></div>${bk.rows.map(bookedRow).join("")}</section>` : ""}
       ${groupsHtml}
-      ${c.extraRows.length ? `<section class="bd-grp"><div class="bd-gh"><span>Bookings <small>costs on your bookings, not logged as expenses</small></span></div>${c.extraRows.map((r) => `<div class="bd-row" style="cursor:default"><span class="bd-t">${esc(r.label)}</span><span class="bd-amt"><b>${ctx.money(Number(r.amount))}</b></span></div>`).join("")}</section>` : ""}
+      ${ctx.costs().extraRows.filter((r) => !r.booking).length ? `<section class="bd-grp"><div class="bd-gh"><span>Other costs</span></div>${ctx.costs().extraRows.filter((r) => !r.booking).map((r) => `<div class="bd-row" style="cursor:default"><span class="bd-t">${esc(r.label)}</span><span class="bd-amt"><b>${ctx.money(Number(r.amount))}</b></span></div>`).join("")}</section>` : ""}
       ${ctx.renderSlot("budget")}
       <div class="bd-add"><button class="primary" data-action="bdAdd">+ Add an expense</button></div>
     </div>`;
   }
 
   /* ----------------------------------------------------------------- add / edit */
+  // "This pays for a booking": an expense that names a booking replaces that booking's cost in the totals.
+  function bookingSelect(sel) {
+    const bs = (trip().bookings || []).filter((b) => b && typeof b === "object");
+    if (!bs.length) return "";
+    return `<label>Pays for a booking (optional)<select name="bookingId"><option value="">None</option>${bs.map((b) => `<option value="${esc(b.id)}" ${b.id === sel ? "selected" : ""}>${esc(b.title || ctx.bookingKinds?.[b.kind]?.label || "Booking")}</option>`).join("")}</select></label>`;
+  }
   function formHtml(e, pre) {
     const cur = e?.currency || pre.currency;
     const curs = [...new Set([cur, pre.currency, lastCur, HOME, ...ctx.CURRENCIES].filter(Boolean))];
@@ -223,10 +281,11 @@ export function init(ctx) {
     const pts = e ? isPts(e) : false;
     return `<h3>${e ? "Edit expense" : "Add an expense"}</h3>
       <div class="bd-form">
-      <label>Amount<div class="bd-amtrow"><input name="amount" type="number" inputmode="decimal" min="0" step="any" max="${MAX}" value="${esc(e ? (pts ? "" : e.amount ?? e.cost ?? "") : "")}" placeholder="0" autocomplete="off"><select name="currency" aria-label="Currency">${curs.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div></label>
+      <label>Amount<div class="bd-amtrow"><input name="amount" type="number" inputmode="decimal" min="0" step="any" max="${MAX}" value="${esc(e ? (pts ? "" : e.amount ?? e.cost ?? "") : pre.amount ?? "")}" placeholder="0" autocomplete="off"><select name="currency" aria-label="Currency">${curs.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div></label>
       <label>What for (optional)<input name="label" maxlength="120" value="${esc(e?.label && e.label !== "Whole day" ? e.label : pre.label || "")}" placeholder="e.g. Dinner in Trastevere" autocomplete="off"></label>
       <div>Which day<div class="bd-days"><label><input type="radio" name="day" value="${BEFORE}" ${sel === BEFORE ? "checked" : ""}><span>Before trip</span></label>${days().map((d, i) => `<label><input type="radio" name="day" value="${esc(d.id)}" ${sel === d.id ? "checked" : ""}><span>${esc(ctx.dayDate(i) ? ctx.dayDate(i).toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) : "Day " + (i + 1))}</span></label>`).join("")}</div></div>
-      <details class="bd-more" ${pts || e?.wholeDay ? "open" : ""}><summary>More: whole-day total, paid with points</summary>
+      <details class="bd-more" ${pts || e?.wholeDay || e?.bookingId || pre.bookingId ? "open" : ""}><summary>More: pays for a booking, whole-day total, points</summary>
+      ${bookingSelect(e?.bookingId || pre.bookingId || "")}
       <label class="bd-chk"><input type="checkbox" name="whole" ${e?.wholeDay ? "checked" : ""}> This is the total for the whole day</label>
       <label class="bd-chk"><input type="checkbox" name="points" ${pts ? "checked" : ""} data-bdpts> Paid with points</label>
       <div class="bd-pts" data-bdptsbox ${pts ? "" : "hidden"}>
@@ -269,8 +328,10 @@ export function init(ctx) {
       const di = dayId ? dayIdx(dayId) : -1;
       const date = di >= 0 ? dayYmd(di) || "" : BEFORE;
       const wholeDay = !!f.whole && !!dayId;
-      const label = (f.label || "").trim() || (wholeDay ? "Whole day" : pts ? "Booking paid with points" : "Expense");
-      const base = { id: old?.id || uid(), label, dayId: dayId || null, date, wholeDay: wholeDay || undefined, by: old?.by || S.me.email, byName: old?.byName || S.me.name, at: old?.at || Date.now() };
+      const bk = (trip().bookings || []).find((b) => b.id === f.bookingId);
+      const label = (f.label || "").trim() || (bk && !wholeDay && bk.title) || (wholeDay ? "Whole day" : pts ? "Booking paid with points" : "Expense");
+      const bookingId = (trip().bookings || []).some((b) => b.id === f.bookingId) ? f.bookingId : "";
+      const base = { id: old?.id || uid(), label, bookingId: bookingId || undefined, dayId: dayId || null, date, wholeDay: wholeDay || undefined, by: old?.by || S.me.email, byName: old?.byName || S.me.name, at: old?.at || Date.now() };
       let entry;
       if (pts) {
         const cash = Math.max(0, Number(f.cashPaid) || 0), val = Number(f.valueINR) > 0 ? Number(f.valueINR) : null;
@@ -318,6 +379,12 @@ export function init(ctx) {
   /* ----------------------------------------------------------------- wiring */
   ctx.tab({ id: "budget", icon: "<svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg>", label: "Budget", view, order: 70, more: true });
   ctx.action("bdAdd", (btn) => {
+    const bk = btn?.dataset?.booking && (trip().bookings || []).find((b) => b.id === btn.dataset.booking);
+    if (bk) {
+      const d = (bk.start || "").slice(0, 10), di = days().findIndex((_, i) => dayYmd(i) === d);
+      const cur = String(bk.currency || trip().currency || HOME).toUpperCase();
+      return openForm(null, { bookingId: bk.id, label: bk.title || "", amount: Number(bk.cost) || "", currency: cur, dayId: di >= 0 ? days()[di].id : "" });
+    }
     const dayId = btn?.dataset?.day || "";
     const i = dayId ? dayIdx(dayId) : -1;
     openForm(null, { dayId: dayId || (ctx.today() >= 0 && btn?.dataset?.today ? days()[ctx.today()]?.id : ""), currency: (i >= 0 && ctx.local?.dayCurrency(i)) || (btn?.dataset?.today && ctx.today() >= 0 && ctx.local?.dayCurrency(ctx.today())) || "", label: btn?.dataset?.label || "" });
@@ -326,6 +393,6 @@ export function init(ctx) {
   // Add an expense from the stop sheet and from Today, with that day and its local currency already chosen.
   ctx.slot("stopAdd", (it) => (it.dayId && dayIdx(it.dayId) >= 0 ? `<button type="button" data-action="bdAdd" data-day="${esc(it.dayId)}" data-label="${esc(it.title || "")}"><svg class=i aria-hidden=true><use href=icons.svg#wallet /></svg> An expense</button>` : ""));
   ctx.slot("planToday", () => (ctx.today() >= 0 ? `<p class="small bd-today"><button class="btn-s" data-action="bdAdd" data-day="${esc(days()[ctx.today()]?.id || "")}">+ Add an expense for today</button></p>` : ""));
-  ctx.budget = { totals, rateOn, budgetText };
+  ctx.budget = { totals, rateOn, budgetText, figures, bookingINR };
   ctx.on("trip", ensureHomeRate);
 }
