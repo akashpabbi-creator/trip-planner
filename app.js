@@ -804,7 +804,7 @@ function dayRows(sch, bks, i, todayI) {
     flush(s.start);
     if (k) rows.push(legView(sch[k - 1].it, s.it, i));
     else if (s.it.travel?.fromPrevDay && MODES[s.it.travel.mode]) rows.push(`<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>`);
-    const over = ctx.bookingClash ? ctx.bookingClash(i, s.start, s.end) : "";
+    const over = ctx.bookingClash ? ctx.bookingClash(i, s.start, s.end, s.it.title || "") : "";
     rows.push(`<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, over, today: i === todayI })}</div>`);
   });
   flush(null);

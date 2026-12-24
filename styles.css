@@ -722,7 +722,7 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .hub { display: grid; gap: 8px; margin-top: 4px; }
 .hub-list { display: grid; }
 .hub-list > .hub-row, .hub-about > summary.hub-row { border-bottom: 1px solid var(--line); }
-.hub-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; background: none; color: var(--ink); text-align: left; list-style: none; cursor: pointer; border-radius: 0; box-shadow: none; }
+.hub-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; background: none; color: var(--ink); text-align: left; list-style: none; cursor: pointer; border-radius: 0; box-shadow: none; white-space: normal; }
 .hub-row::-webkit-details-marker { display: none; }
 .hr-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); }
 .hub-row.warn .hr-ic { color: var(--t-check); }
@@ -757,7 +757,7 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .dchip.on.st-planned .sdot, .dchip.on.st-check .sdot { background: var(--accent-ink); border-color: var(--accent-ink); }
 .dchip.today::after { top: 5px; }
 .ov-list { display: grid; gap: 8px; margin: 4px 0 18px; }
-.ov-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); min-height: 64px; }
+.ov-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); min-height: 64px; white-space: normal; }
 .ov-row.today { outline: 2px solid var(--accent); }
 .ov-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ov-t b { font-size: 15px; overflow-wrap: anywhere; }

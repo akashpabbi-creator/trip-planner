@@ -203,11 +203,11 @@ const CSS = `
 .bk-card > .dc-row { grid-column: 2 / 4; min-width: 0; }
 .bk-card .btn-s, .bk-acts .btn-s { white-space: normal; text-align: center; flex: 0 1 auto; }
 .bk-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.bkd-row .bk-trow { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; font: inherit; color: var(--ink); padding: 10px 12px; margin: 4px 0; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--panel-2); min-height: 48px; cursor: pointer; }
+.bkd-row .bk-trow { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; font: inherit; color: var(--ink); padding: 10px 12px; margin: 4px 0; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--panel-2); min-height: 48px; cursor: pointer; white-space: normal; overflow: hidden; }
 .bk-trow .bk-ic { font-size: 18px; grid-row: auto; flex: none; }
 .bk-trow .bk-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.bk-trow .bk-tx b { font-weight: 600; overflow-wrap: anywhere; }
-.bk-trow .bk-tx small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.bk-trow .bk-tx b { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
+.bk-trow .bk-tx small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; white-space: normal; }
 .bk-trow .bk-nd { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--link); }
 .bk-view .dc-row { margin: 8px 0; }
 .bk-warn { font-size: 12px; color: var(--warn); }
@@ -333,8 +333,11 @@ export function init(ctx) {
     return h ? townOf(h).trim() : "";
   };
   // The stop (start..end, minutes) overlaps a flight/train: name the first one, else "".
-  ctx.bookingClash = (i, start, end) => {
-    const r = ctx.dayBookings(i).find((x) => x.end != null && x.at != null && start < x.end && end > x.at);
+  // A stop that IS the booking's flight (its name carries the flight code, e.g. "TO 3808") is not a clash with it.
+  const codeOf = (t) => ((t || "").match(/\b[A-Z][A-Z0-9]\s?\d{2,4}\b/g) || []).map((c) => c.replace(/\s/g, "").toUpperCase());
+  ctx.bookingClash = (i, start, end, name = "") => {
+    const mine = codeOf(name);
+    const r = ctx.dayBookings(i).find((x) => x.end != null && x.at != null && start < x.end && end > x.at && !(mine.length && codeOf(x.b.title).some((c) => mine.includes(c))));
     return r ? `${(KINDS[r.b.kind] || KINDS.other).label.toLowerCase()} at ${HM(r.at)}` : "";
   };
   ctx.bookingRowHtml = (r) => {
