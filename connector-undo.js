@@ -72,7 +72,7 @@ function plan(ops) {
     } else throw new Error("That change can't be undone here. Ask Claude to undo it.");
   }
   const patch = Object.fromEntries([...touched].map((k) => [k, trip[k]]));
-  return { patch, sets, updates, deletes: [...deletes] };
+  return { patch, sets, updates, deletes: [...deletes], before: S.trip };
 }
 
 // Takes one entry back, all or nothing.
@@ -85,7 +85,7 @@ export async function undoEntry(id) {
     const ops = opsOf(a).reverse(), w = plan(ops);
     for (const k of Object.keys(w.updates)) w.updates[k] = { ...w.updates[k], ...me };
     for (const k of Object.keys(w.sets)) w.sets[k] = { ...w.sets[k], ...me };
-    await S.store.applyUndo(tripId, { trip: Object.keys(w.patch).length ? { ...w.patch, ...me } : null, ...w, activityId: a.id });
+    await S.store.applyUndo(tripId, { trip: Object.keys(w.patch).length ? { ...w.patch, ...me } : null, ...w, before: structuredClone(w.before), activityId: a.id });
     for (const op of ops) if (op.op === "deleteJoin") await S.store.deleteJoin(op.code).catch(() => {});
     await S.store.log(tripId, { at: Date.now(), by: me.updatedBy, byName: me.updatedByName, text: `undid: ${a.text}` });
     ctx.toast("Undone.");
