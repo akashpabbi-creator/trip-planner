@@ -30,6 +30,7 @@ import * as docsMod from "./docs.js";
 import * as localMod from "./local.js";
 import * as budgetMod from "./budget.js";
 import * as offlineMod from "./offline.js";
+import * as phrasesMod from "./phrases.js";
 import * as shortcutsMod from "./shortcuts.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
@@ -447,6 +448,9 @@ function render() {
   S.scrollBack = null;
   S.askWas = !!S.askOpen;
   const sheetScroll = $app.querySelector(".ss-body")?.scrollTop || 0;
+  // Select mode: drop ticks that no longer apply (before drawing, so the count is right the first time)
+  if (S.sel && (S.tab !== "ideas" || S.selTrip !== S.tripId || !S.trip)) S.sel = null;
+  if (S.sel && S.items) { const live = new Set(ideas().map((i) => i.id)); for (const id of [...S.sel]) if (!live.has(id)) S.sel.delete(id); } // moved or deleted by someone else
   $app.innerHTML = (S.me ? iosTip() : "") + (!S.me ? viewSignIn() : S.tripId && S.trip ? viewTrip() : S.tripId ? `<div class="loading">Opening trip…</div>` : viewHome());
   lastView = viewKey();
   for (const [id, v] of drafts) { const el = document.getElementById(id); if (el) el.value = v; }
@@ -468,8 +472,6 @@ function render() {
   initStrip();
   scrollToToday();
   syncLayers();
-  if (S.sel && (S.tab !== "ideas" || S.selTrip !== S.tripId || !S.trip)) S.sel = null;
-  if (S.sel && S.items) { const live = new Set(ideas().map((i) => i.id)); for (const id of [...S.sel]) if (!live.has(id)) S.sel.delete(id); } // moved or deleted by someone else
   ideasMod.visit(S.me && S.tripId && S.trip ? S.tripId : null, !!(S.me && S.tripId && S.trip && S.tab === "ideas" && !S.askOpen));
   emit("render");
 }
@@ -2649,7 +2651,7 @@ ctx.action("dayShare", async (btn, i) => {
   }
   try { await navigator.clipboard.writeText(text); toast("Copied this day. Paste it into a message."); } catch { toast("Couldn't share this day here."); }
 });
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod, phrasesMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

@@ -98,6 +98,13 @@ export function init(ctx) {
     const a = anchor(i), p = trip()?.place;
     return (a && geo()[geoKey(a.lat, a.lng)]) || (p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && geo()[geoKey(p.lat, p.lng)]) || null;
   };
+  // Only the day's own first stop's place (null until looked up): no fall-back to the trip's place.
+  const dayOwnZone = (i) => {
+    const d = trip()?.days?.[i];
+    const it = d && S.items.filter((x) => x.dayId === d.id && Number.isFinite(x.lat) && Number.isFinite(x.lng)).sort((a, b) => (a.order || 0) - (b.order || 0))[0];
+    return (it && geo()[geoKey(it.lat, it.lng)]) || null;
+  };
+  const tripZone = () => { const p = trip()?.place; return (p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && geo()[geoKey(p.lat, p.lng)]) || null; };
   const dayIndexOf = (date) => (trip()?.days || []).findIndex((_, i) => ctx.dayDate(i) && ymd(ctx.dayDate(i)) === date);
   const dayCurrency = (i) => dayZone(i)?.cur || "";
   const zoneOfBooking = (b, end) => {
@@ -131,7 +138,7 @@ export function init(ctx) {
     for (let i = 0; i < (trip()?.days || []).length; i++) { const z = dayZone(i); if (z?.tz) return z.tz; }
     return "";
   };
-  ctx.local = { tripTz, geoKey, textKey, dayZone, dayCurrency, bookingWhen, zoneOfBooking, lookup, ensure };
+  ctx.local = { tripTz, geoKey, textKey, dayZone, dayOwnZone, tripZone, dayCurrency, bookingWhen, zoneOfBooking, lookup, ensure };
 
   // "Times are Rome time": the note on every day, so nobody has to wonder which clock a time is on.
   ctx.slot("dayHead", (day, i) => {

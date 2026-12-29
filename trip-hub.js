@@ -97,6 +97,7 @@ export function view(h) {
     <nav class="hub-list" aria-label="Before you go">
       ${row(h, { icon: "ticket", label: "Bookings and documents", status: st.bookings, tab: "docs" })}
       ${row(h, { icon: "check-circle", label: "To book and to do", status: st.tobook, tab: "tobook", warn: (h.toBookCount?.() || 0) > 0 })}
+      ${row(h, { icon: "speech", label: "Phrases", status: "Food and everyday words, for the town you are in", attrs: 'data-action="phrasesOpen"' })}
       ${row(h, { icon: "backpack", label: "Packing", status: st.packing, tab: "packing" })}
       ${row(h, { icon: "wallet", label: "Budget", status: st.budget, tab: "budget" })}
       ${row(h, { icon: "note", label: "Notes", status: st.notes, tab: "notes" })}
