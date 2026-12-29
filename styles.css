@@ -924,6 +924,6 @@ body.at-home .toast[hidden] { display: none; }
 
 /* Phones zoom the page when a field under 16px gets focus: keep every text field at 16px on touch screens. */
 @media (pointer: coarse) {
-  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea,
-  dialog label input, dialog label select, dialog label textarea, .smart-prefs select, .add-link input { font-size: 16px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.bd-amtrow input), select, textarea,
+  dialog label input:not(.bd-amtrow input), dialog label select, dialog label textarea, .smart-prefs select, .add-link input { font-size: 16px; }
 }

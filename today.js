@@ -140,6 +140,14 @@ function card() {
   </section>`;
 }
 
+// "Next" and "Now" move with the clock: redraw just the card each minute, never the page.
+export function refreshCard() {
+  const el = document.getElementById("todayCard");
+  if (!el || el.contains(document.activeElement) || !S.trip) return;
+  const nxt = Object.assign(document.createElement("div"), { innerHTML: card() }).querySelector("#todayCard");
+  if (nxt && nxt.outerHTML !== el.outerHTML) el.replaceWith(nxt);
+}
+
 /* ------------------------------------------------------------ actions */
 async function tick(id) {
   const it = stop(id);

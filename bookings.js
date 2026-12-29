@@ -378,6 +378,7 @@ export function init(ctx) {
     document.activeElement?.blur?.();
     ctx.$form.innerHTML = html + `<div class="m-actions"><button type="button" value="cancel" data-close>Cancel</button><button class="primary" value="ok">${esc(okLabel)}</button></div>`;
     ctx.$form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => ctx.$modal.close()));
+    ctx.resetModalDirty?.(); // a step swapped in place starts clean
     const mine = async (e) => {
       e.preventDefault();
       const fd = Object.fromEntries(new FormData(ctx.$form).entries());

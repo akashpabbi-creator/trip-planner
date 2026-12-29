@@ -2249,7 +2249,8 @@ document.addEventListener("click", async (e) => {
       case "invite": return invite();
       case "joinMake": case "joinReset": {
         if (a === "joinReset" && !confirm("Make a new invite link? The old one stops working.")) return;
-        await makeJoin(a === "joinReset");
+        const code = await makeJoin(a === "joinReset");
+        S.trip = { ...S.trip, join: { code, at: Date.now() } }; // the dialog reopens before the snapshot lands
         return invite();
       }
       case "joinCopy": {
@@ -2267,6 +2268,7 @@ document.addEventListener("click", async (e) => {
         if (!confirm(`Remove ${nameOf(id)} from this trip?`)) return;
         await S.store.txTrip(S.tripId, (cur) => ({ members: (cur.members || []).filter((m) => m !== id), ...stampMe() }));
         await log(`removed ${id} from the trip`);
+        S.trip = { ...S.trip, members: S.trip.members.filter((m) => m !== id) }; // the dialog reopens before the snapshot lands
         return invite();
       }
       case "leaveTrip": {
@@ -2374,6 +2376,7 @@ document.addEventListener("paste", (e) => {
 // Only the text changes each minute; a full redraw (clocks, "today") waits for a quiet moment every 15 minutes.
 setInterval(() => {
   document.querySelectorAll("[data-ago]").forEach((el) => { const t = ago(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
+  try { todayMod.refreshCard(); } catch (e) { console.error(e); }
 }, 60000);
 setInterval(() => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
@@ -2386,7 +2389,7 @@ const ctx = {
   openAsk,
   S, $form, $modal,
   esc, safeUrl, uid, money, ago, stamp, dayDate, fmtDay, toMin, fromMin, dur, nameOf, who, firstName, toast, friendlyError, stampMe, log, touchTrip,
-  openTab, extractUrl, render, renderIdeasGrid, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
+  openTab, extractUrl, render, renderIdeasGrid, resetModalDirty: () => { modalDirty = false; }, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
   untouched, waitFor, planSnapshot, profileOf, profileText, card, runAnalyse,
   CATEGORIES, MODES, CURRENCIES,
   openTrip, invite, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,

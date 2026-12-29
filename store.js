@@ -69,11 +69,11 @@ async function firebaseStore(config) {
   // settle() lets callers continue when offline, or after 0.8s online (flaky signal); the write itself stays queued in the SDK.
   // Errors that land after we settled can't reach the caller, so they go to onWriteError callbacks.
   const errCbs = new Set();
-  const settle = (p) =>
+  const settle = (p, ms = 800) =>
     new Promise((res, rej) => {
       let done = false;
       const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
-      const t = setTimeout(fin, 800);
+      const t = setTimeout(fin, ms);
       if (!navigator.onLine) fin();
       p.then(fin, (e) => {
         if (!done) { done = true; clearTimeout(t); return rej(e); }
@@ -289,7 +289,8 @@ async function firebaseStore(config) {
   };
   for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "deleteItems", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "applyUndo", "putFile", "deleteFile"]) {
     const fn = store[k];
-    store[k] = (...a) => settle(track(fn(...a)));
+    // txTrip runs the caller's function inside the transaction (it builds what the caller reads afterwards): give it the full 3 s, or the caller resumes before it ran.
+    store[k] = (...a) => settle(track(fn(...a)), k === "txTrip" ? 3000 : 800);
   }
   return store;
 }

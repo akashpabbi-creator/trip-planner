@@ -68,19 +68,29 @@ export function init(ctx) {
   /* ------------------------------------------------------------ the quiet bar */
   const waiting = () => S.store?.pendingCount?.() || 0;
   const offline = () => navigator.onLine === false;
+  const barText = (n, off) => (off ? (n ? `Offline. ${plural(n, "change")} will sync when you are back.` : "Offline. You can keep planning and ticking things off. It all syncs when you are back.") : `${plural(n, "change")} waiting to sync.`);
   function bar() {
     const n = waiting(), off = offline();
     if (!off && !n) return "";
-    const text = off ? (n ? `Offline. ${plural(n, "change")} will sync when you are back.` : "Offline. You can keep planning and ticking things off. It all syncs when you are back.") : `${plural(n, "change")} waiting to sync.`;
+    const text = barText(n, off);
     return `<div class="off-bar" id="offBar" role="status">${ic("cloud-off")}<span>${esc(text)}</span></div>`;
   }
   ctx.slot("planTop", bar);
   ctx.slot("kitTop", bar);
+  // The bar is the only thing that changes: update its text in place, and only draw the screen when the bar has to appear (offline at once,
+  // online once changes have waited about 2 s, so a quick save never flashes it).
+  let barT = 0;
+  const onScreen = () => S.trip && ["plan", "tobook", "packing", "budget"].includes(S.tab) && !ctx.$modal.open;
   const refreshBar = () => {
     const n = waiting(), off = offline();
     if (n === lastN && off === lastOff) return;
     lastN = n; lastOff = off;
-    if (S.trip && ["plan", "tobook", "packing", "budget"].includes(S.tab) && !ctx.$modal.open) ctx.render();
+    const el = document.getElementById("offBar");
+    if (!off && !n) { el?.remove(); clearTimeout(barT); return; }
+    if (el) { const sp = el.querySelector("span"); if (sp) sp.textContent = barText(n, off); return; }
+    const show = () => { if (onScreen() && !document.getElementById("offBar") && (waiting() || offline())) ctx.render(); };
+    clearTimeout(barT);
+    if (off) show(); else barT = setTimeout(show, 2000);
   };
   window.addEventListener("online", () => { refreshBar(); warm(); });
   window.addEventListener("offline", refreshBar);
