@@ -222,6 +222,7 @@ async function firebaseStore(config) {
     arrayAdd: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayUnion(value) }),
     arrayRemove: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayRemove(value) }),
     log: (tripId, entry) => wr(fs.setDoc(fs.doc(sub(tripId, "activity")), entry)),
+    updateActivity: (tripId, id, patch) => fs.updateDoc(fs.doc(db, "trips", tripId, "activity", id), patch),
 
     // AI users: an `aiUsers/{email}` doc (made by hand in the console) turns on Gemini and Claude for that account.
     // Their key and Claude link token live in `private/{email}`, which nobody else can read.
@@ -263,7 +264,7 @@ async function firebaseStore(config) {
         return inbox;
       }),
   };
-  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "putFile", "deleteFile"]) {
+  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "updateActivity", "putFile", "deleteFile"]) {
     const fn = store[k];
     store[k] = (...a) => settle(track(fn(...a)));
   }
@@ -508,6 +509,12 @@ function demoStore() {
     },
     async log(tripId, entry) {
       (state.activity[tripId] ||= []).push({ id: uid(), ...entry });
+      save();
+    },
+    async updateActivity(tripId, id, patch) {
+      state = load();
+      const e = (state.activity[tripId] || []).find((x) => x.id === id);
+      if (e) Object.assign(e, patch);
       save();
     },
   };

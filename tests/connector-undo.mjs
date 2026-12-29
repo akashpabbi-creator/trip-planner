@@ -1,0 +1,116 @@
+// Undo of connector changes from the Recent changes screen (connector-undo.js), in demo mode.
+// Run: node tests/changes.mjs   (copies the repo to a temp dir in demo mode and serves it itself)
+import { createRequire } from "module";
+import { execSync, spawn } from "child_process";
+import { mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+const { chromium } = createRequire(import.meta.url)("/opt/node-tools/node_modules/playwright");
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const dir = mkdtempSync(join(tmpdir(), "tp-connundo-"));
+execSync(`cp -r "${root}/." "${dir}" && rm -rf "${dir}/.git"`);
+writeFileSync(join(dir, "config.js"), "window.FIREBASE_CONFIG = null;\n");
+const PORT = 8900 + Math.floor(Math.random() * 90);
+const srv = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1"], { cwd: dir, stdio: "ignore" });
+await new Promise((r) => setTimeout(r, 800));
+
+let fails = 0;
+const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + msg); };
+const b = await chromium.launch();
+const errors = [];
+
+try {
+  const ctxB = await b.newContext({ viewport: { width: 1100, height: 900 } });
+  const p = await ctxB.newPage();
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
+    const u = new URL(r.request().url());
+    if (u.hostname === "nominatim.openstreetmap.org") return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([{ lat: "41.9", lon: "12.5" }]) });
+    return r.fulfill({ status: 404, body: "" });
+  });
+  await p.goto(`http://127.0.0.1:${PORT}/`);
+  await p.fill("#demoName", "Akash");
+  await p.click("[data-action=signin]");
+  await p.click("[data-action=newTrip]");
+  await p.fill("[name=name]", "Rome");
+  await p.fill("[name=destination]", "Rome");
+  await p.fill("[name=numDays]", "3");
+  await p.fill("[name=startDate]", "2026-11-10");
+  await p.click("#modalForm button[value=ok]");
+  await p.waitForSelector(".tab-body");
+  const ids = await p.evaluate(async () => {
+    const c = window.__tripCtx, S = c.S, d = S.trip.days, ids = {};
+    const mk = async (k, data) => (ids[k] = await S.store.addItem(S.tripId, { description: "", image: "", siteName: "", url: "", time: "", cost: 0, mustDo: false, notes: "", durationMin: 60, addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...c.stampMe(), ...data }));
+    await mk("a", { title: "Colosseum", category: "sight", location: "Rome", lat: 41.89, lng: 12.49, dayId: d[0].id, order: 1 });
+    await mk("b", { title: "Pantheon", category: "sight", location: "Rome", lat: 41.9, lng: 12.47, dayId: d[0].id, order: 2 });
+    return ids;
+  });
+
+    console.log("connector entries in Recent changes");
+  // Entries exactly as the Worker writes them (mcp/src/undo.js record()).
+  await p.evaluate(async (ids) => {
+    const c = window.__tripCtx, S = c.S, st = S.store, t = S.trip;
+    S.aiUser = true;
+    const log = (text, ops, extra = {}) => st.log(S.tripId, { at: Date.now(), by: S.me.email, byName: "Claude", via: "Claude", text, undo: JSON.stringify(ops), undone: false, ...extra });
+    const a = S.items.find((i) => i.id === ids.a);
+    // 1) a move: patchItem
+    await st.updateItem(S.tripId, ids.a, { time: "11:00" });
+    await log("Claude set the time of Colosseum to 11:00", [{ op: "patchItem", id: ids.a, before: { time: a.time }, after: { time: "11:00" } }]);
+    // 2) a kit to-do added: removeListed
+    await st.updateTrip(S.tripId, { checklist: [{ id: "todo1", text: "Book Vatican", done: false }] });
+    await log("Claude added a Kit to-do", [{ op: "removeListed", field: "checklist", ids: ["todo1"] }]);
+    // 3) a stop deleted: restoreItem
+    const b = S.items.find((i) => i.id === ids.b), { id, ...data } = b;
+    await st.deleteItem(S.tripId, ids.b);
+    await log("Claude removed Pantheon", [{ op: "restoreItem", id: ids.b, data }]);
+    // 4) a stale entry: the stop was changed again afterwards
+    await st.updateItem(S.tripId, ids.a, { notes: "Go early" });
+    await log("Claude noted Colosseum", [{ op: "patchItem", id: ids.a, before: { notes: "" }, after: { notes: "Skip it" } }]);
+    // 5) an unsupported one, and a plain entry
+    await log("Claude made a trip", [{ op: "deleteTrip", id: "x" }]);
+    await st.log(S.tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text: "added a stop" });
+    c.render();
+  }, ids);
+  await p.evaluate(() => window.__tripCtx.openTab("changes"));
+  await p.waitForSelector(".feed");
+  const rows = () => p.$$eval(".feed li:not(.feed-day)", (l) => l.map((x) => ({ t: x.textContent.replace(/\s+/g, " ").trim(), btn: !!x.querySelector("[data-action=undoEntry]") })));
+  let r = await rows();
+  ok(r.some((x) => /Claude\s*set the time/.test(x.t) || /Claude set the time/.test(x.t)), "a connector entry shows Claude's name, not You: " + r.map((x) => x.t.slice(0, 30)).join(" | "));
+  ok(r.find((x) => /set the time/.test(x.t))?.btn && r.find((x) => /Kit to-do/.test(x.t))?.btn && r.find((x) => /removed Pantheon/.test(x.t))?.btn, "entries with an undo record have an Undo button");
+  ok(!r.find((x) => /made a trip/.test(x.t))?.btn && !r.find((x) => /added a stop/.test(x.t))?.btn, "no button on a plain entry or on create_trip");
+  const q = (n) => p.evaluate((n) => [...document.querySelectorAll(".feed li")].find((l) => l.textContent.includes(n)).querySelector("[data-action=undoEntry]").click(), n);
+  const st = () => p.evaluate((ids) => { const S = window.__tripCtx.S; return { time: S.items.find((i) => i.id === ids.a)?.time || "", todo: (S.trip.checklist || []).length, pantheon: !!S.items.find((i) => i.id === ids.b), undone: S.activity.filter((a) => a.undone).length }; }, ids);
+
+  console.log("undo");
+  await q("removed Pantheon");
+  await p.waitForFunction((id) => window.__tripCtx.S.items.some((i) => i.id === id), ids.b);
+  await q("Kit to-do");
+  await p.waitForFunction(() => !(window.__tripCtx.S.trip.checklist || []).length);
+  await q("set the time");
+  await p.waitForFunction((id) => !window.__tripCtx.S.items.find((i) => i.id === id).time, ids.a);
+  let s = await st();
+  ok(s.pantheon && s.todo === 0 && s.time === "" , "the stop is back, the to-do is gone, the time is restored");
+  await p.waitForFunction(() => document.querySelectorAll(".feed .tag.undone").length === 3);
+  r = await rows();
+  ok(r.filter((x) => /Undone/.test(x.t)).length === 3 && !r.find((x) => /Undone/.test(x.t) && x.btn), "undone entries show an Undone badge and no button");
+  ok(r.some((x) => /undid: Claude removed Pantheon/.test(x.t)), "an 'undid' line is added to the feed");
+
+  console.log("guarded");
+  await q("noted Colosseum");
+  await p.waitForFunction(() => /left alone/.test(document.getElementById("toast")?.textContent || ""));
+  ok((await p.evaluate((id) => window.__tripCtx.S.items.find((i) => i.id === id).notes, ids.a)) === "Go early", "a change edited since is left alone, with a message");
+  ok(!(await p.evaluate(() => window.__tripCtx.S.activity.find((a) => /noted Colosseum/.test(a.text)).undone)), "and the entry is not marked undone");
+
+  console.log("friends");
+  await p.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });
+  r = await rows();
+  ok(!r.some((x) => x.btn) && !r.some((x) => /Claude/.test(x.t)), "without the connector account: no Undo buttons and no Claude in the feed");
+  ok(errors.length === 0, "no page errors " + errors.join("; "));
+} finally {
+  await b.close();
+  srv.kill();
+}
+console.log(fails ? `\n${fails} FAILED` : "\nAll passed");
+process.exit(fails ? 1 : 0);
