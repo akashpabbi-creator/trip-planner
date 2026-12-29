@@ -184,7 +184,7 @@ export function init(ctx) {
   });
   // Swipe left or right on a phone to go to the next or previous day.
   let t0 = null;
-  const skip = "input, textarea, select, .dstrip, .leaflet-container, .mp-wrap, .modal, dialog, [draggable=true], .leg-btn";
+  const skip = "input, textarea, select, .dstrip, .chips, .idea-chips, .dc-filters, .mp-chips, .bd-days, .ov-grip, .leaflet-container, .mp-wrap, .modal, dialog, [draggable=true], .leg-btn";
   const root = document.getElementById("app") || document.body;
   root.addEventListener("touchstart", (e) => {
     const t = e.touches[0];

@@ -171,6 +171,20 @@ try {
   await until(async () => !/uT/.test(JSON.stringify(await tripJson(tripId))));
   const ids = ((await tripJson(tripId)).fields.extras.arrayValue.values || []).map((v) => v.mapValue.fields.id.stringValue).sort().join();
   ok(ids.includes("uW") && ids.includes("uV") && !ids.includes("uT"), "the undo removed only the Taxi; the other phone's expense survived: " + ids);
+  // One tick on the Plan = a handful of redraws at most (the sync bar updates in place, Activity doesn't redraw this screen).
+  const renders = await p.evaluate(async () => {
+    const c = window.__tripCtx; c.S.tab = "plan"; c.render();
+    const a = document.getElementById("app"), d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+    let n = 0;
+    Object.defineProperty(a, "innerHTML", { get() { return d.get.call(this); }, set(v) { n++; d.set.call(this, v); }, configurable: true });
+    const it = c.S.items[0];
+    await c.S.store.updateItem(c.S.tripId, it.id, { done: !it.done });
+    c.log("ticked off"); c.touchTrip();
+    await new Promise((r) => setTimeout(r, 2500));
+    delete a.innerHTML;
+    return n;
+  });
+  ok(renders <= 3, "a tick plus its log and stamp redraws the screen at most 3 times (got " + renders + ")");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

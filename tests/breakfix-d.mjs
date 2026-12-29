@@ -96,11 +96,13 @@ try {
   ok(st.trips[lisbonId].members.length === 2, "Finn is now a member");
 
   console.log("#trip=<id> while open");
+  await fr.waitForSelector(".thead [data-action=home]"); // the trip is drawn a frame after its data arrives
   await fr.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await fr.waitForSelector("[data-action=newTrip]");
   await fr.evaluate((id) => { location.hash = "#trip=" + id; }, lisbonId);
   await fr.waitForFunction((id) => window.__tripCtx.S.tripId === id, lisbonId, { timeout: 5000 });
   ok(true, "#trip=<id> for one of my trips opens it");
+  await fr.waitForSelector(".thead [data-action=home]"); // the trip is drawn a frame after its data arrives
   await fr.evaluate(() => document.querySelector(".thead [data-action=home]").click());
   await fr.waitForSelector("[data-action=newTrip]");
   await fr.evaluate(() => { location.hash = "#trip=nosuchtrip123"; });

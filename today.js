@@ -140,6 +140,20 @@ function card() {
   </section>`;
 }
 
+// "Next" and "Now" move with the clock: redraw just the card each minute, never the page.
+export function refreshCard() {
+  const el = document.getElementById("todayCard");
+  if (!el || !S.trip) return;
+  const f = document.activeElement;
+  if (f && el.contains(f) && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return; // typing: leave it alone
+  const nxt = Object.assign(document.createElement("div"), { innerHTML: card() }).querySelector("#todayCard");
+  if (!nxt || nxt.outerHTML === el.outerHTML) return;
+  // A tapped link or button keeps the focus: put it back on the matching control after the swap.
+  const key = f && el.contains(f) ? (f.dataset.action ? `[data-action="${f.dataset.action}"]` : f.className ? "." + f.classList[0] : "") : "";
+  el.replaceWith(nxt);
+  if (key) nxt.querySelector(key)?.focus({ preventScroll: true });
+}
+
 /* ------------------------------------------------------------ actions */
 async function tick(id) {
   const it = stop(id);

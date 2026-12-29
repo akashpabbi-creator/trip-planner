@@ -223,7 +223,7 @@ async function deleteBackupDay(id) {
   const back = list.filter((x) => !x.rest), rest = list.filter((x) => x.rest).map((x) => JSON.parse(JSON.stringify(x)));
   const before = back.map((x) => [x.id, { dayId: id, order: x.order || 0, time: x.time || "" }]);
   if (back.length) await S.store.batchUpdateItems(S.tripId, back.map((x) => [x.id, { dayId: null, order: 0, time: "", ...C.stampMe() }]));
-  for (const x of rest) await S.store.deleteItem(S.tripId, x.id);
+  if (rest.length) await S.store.deleteItems(S.tripId, rest.map((x) => x.id));
   await S.store.txTrip(S.tripId, (cur) => ({ backupDays: (cur.backupDays || []).filter((d) => d.id !== id), ...C.stampMe() }));
   await C.log(`deleted the backup day “${bd.title || bd.base || "backup"}”`);
   C.render();

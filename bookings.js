@@ -378,18 +378,21 @@ export function init(ctx) {
     document.activeElement?.blur?.();
     ctx.$form.innerHTML = html + `<div class="m-actions"><button type="button" value="cancel" data-close>Cancel</button><button class="primary" value="ok">${esc(okLabel)}</button></div>`;
     ctx.$form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => ctx.$modal.close()));
-    ctx.$form.onsubmit = async (e) => {
+    ctx.resetModalDirty?.(); // a step swapped in place starts clean
+    const mine = async (e) => {
       e.preventDefault();
       const fd = Object.fromEntries(new FormData(ctx.$form).entries());
       if (submitting) return;
       submitting = true;
       try {
-        if ((await onSubmit(fd)) !== false) ctx.$modal.close();
+        // If saving opened the next step, that step took over the form in place: keep the dialog open.
+        if ((await onSubmit(fd)) !== false && ctx.$form.onsubmit === mine) ctx.$modal.close();
       } catch (err) {
         console.error(err);
         toast("Couldn't save: " + err.message);
       } finally { submitting = false; }
     };
+    ctx.$form.onsubmit = mine;
     if (!ctx.$modal.open) ctx.$modal.showModal();
     ctx.$form.querySelector("input,select,textarea")?.focus();
   }
@@ -446,8 +449,8 @@ export function init(ctx) {
       const saved = await saveBooking(f);
       if (!saved) return false;
       toast("Booking saved.");
-      if (saved.kind === "hotel") setTimeout(() => offerStay(saved, queue.length ? () => nextFromQueue(total) : null), 80);
-      else if (queue.length) setTimeout(() => nextFromQueue(total), 80);
+      if (saved.kind === "hotel") offerStay(saved, queue.length ? () => nextFromQueue(total) : null);
+      else if (queue.length) nextFromQueue(total);
     });
   }
   function offerStay(b, then) {
@@ -462,9 +465,9 @@ export function init(ctx) {
         await S.store.txTrip(S.tripId, (c) => ({ days: c.days.map((d, i) => (idx.includes(i) ? { ...d, base } : d)), ...ctx.stampMe() }));
         await ctx.log(`set “staying in ${base}” for ${idx.length} night${idx.length > 1 ? "s" : ""} from the booking “${b.title}”`);
         toast(`Set “staying in ${base}”.`);
-        if (then) setTimeout(then, 80);
+        then?.();
       }, "Set it");
-    if (then) ctx.$form.querySelector("[data-close]").addEventListener("click", () => setTimeout(then, 80));
+    if (then) ctx.$form.querySelector("[data-close]").onclick = () => then();
   }
   // A town for "staying in": the booking's city field, else the last words of the address that aren't a number or code, else the destination.
   function townOf(b) {
@@ -475,8 +478,8 @@ export function init(ctx) {
 
   /* ---- actions */
   // Opens the booking form prefilled (To book list, stop sheet).
-  ctx.openBookingForm = (b) => { queue = []; modal(formHtml({ kind: "other", currency: cur(), ...b }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); };
-  ctx.action("bkNew", () => { queue = []; modal(formHtml({ kind: "flight", currency: cur() }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") setTimeout(() => offerStay(s), 80); }); });
+  ctx.openBookingForm = (b) => { queue = []; modal(formHtml({ kind: "other", currency: cur(), ...b }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") offerStay(s); }); };
+  ctx.action("bkNew", () => { queue = []; modal(formHtml({ kind: "flight", currency: cur() }), async (f) => { const s = await saveBooking(f); if (!s) return false; if (s.kind === "hotel") offerStay(s); }); });
   function editBooking(id) {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
     if (b) modal(formHtml(b), (f) => saveBooking(f, id));

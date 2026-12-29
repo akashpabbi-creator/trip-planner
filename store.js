@@ -66,14 +66,14 @@ async function firebaseStore(config) {
     return p;
   };
   // Firestore write promises only resolve on a server ack, so offline they'd hang (pop-ups stay open, follow-up writes never issue).
-  // settle() lets callers continue when offline, or after 3s online (flaky signal); the write itself stays queued in the SDK.
+  // settle() lets callers continue when offline, or after 0.8s online (flaky signal); the write itself stays queued in the SDK.
   // Errors that land after we settled can't reach the caller, so they go to onWriteError callbacks.
   const errCbs = new Set();
-  const settle = (p) =>
+  const settle = (p, ms = 800) =>
     new Promise((res, rej) => {
       let done = false;
       const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
-      const t = setTimeout(fin, 3000);
+      const t = setTimeout(fin, ms);
       if (!navigator.onLine) fin();
       p.then(fin, (e) => {
         if (!done) { done = true; clearTimeout(t); return rej(e); }
@@ -209,6 +209,13 @@ async function firebaseStore(config) {
     },
     updateItem: (tripId, itemId, patch) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), patch),
     deleteItem: (tripId, itemId) => fs.deleteDoc(fs.doc(db, "trips", tripId, "items", itemId)),
+    // Many stops at once: one batch, one wait (a loop of awaited deletes took a round trip each).
+    deleteItems(tripId, itemIds) {
+      if (!itemIds.length) return Promise.resolve();
+      const b = fs.writeBatch(db);
+      for (const id of itemIds) b.delete(fs.doc(db, "trips", tripId, "items", id));
+      return b.commit();
+    },
     // Puts a deleted stop back under its old id (Undo).
     restoreItem: (tripId, itemId, data) => fs.setDoc(fs.doc(db, "trips", tripId, "items", itemId), data),
     batchUpdateItems(tripId, updates) {
@@ -280,9 +287,10 @@ async function firebaseStore(config) {
         return inbox;
       }),
   };
-  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "applyUndo", "putFile", "deleteFile"]) {
+  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "deleteItems", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "applyUndo", "putFile", "deleteFile"]) {
     const fn = store[k];
-    store[k] = (...a) => settle(track(fn(...a)));
+    // txTrip runs the caller's function inside the transaction (it builds what the caller reads afterwards): give it the full 3 s, or the caller resumes before it ran.
+    store[k] = (...a) => settle(track(fn(...a)), k === "txTrip" ? 3000 : 800);
   }
   return store;
 }
@@ -425,6 +433,10 @@ function demoStore() {
     },
     async deleteItem(tripId, itemId) {
       delete tripItems(tripId)[itemId];
+      save();
+    },
+    async deleteItems(tripId, itemIds) {
+      for (const id of itemIds) delete tripItems(tripId)[id];
       save();
     },
     async restoreItem(tripId, itemId, data) {
