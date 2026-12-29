@@ -222,6 +222,23 @@ async function firebaseStore(config) {
     arrayAdd: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayUnion(value) }),
     arrayRemove: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayRemove(value) }),
     log: (tripId, entry) => wr(fs.setDoc(fs.doc(sub(tripId, "activity")), entry)),
+    // Undo from Recent changes: the trip fields, stop writes and the entry's undone flag go in one batch (all or nothing, and it also works offline).
+    applyUndo(tripId, w) {
+      const b = fs.writeBatch(db), item = (id) => fs.doc(db, "trips", tripId, "items", id);
+      if (w.trip) {
+        // Lists go in as "take these entries out, put these in" (as in txTrip offline), never as a whole: another phone's
+        // entries that arrive before this lands would otherwise be wiped. days and backupDays stay last write wins.
+        const { rest, gone, added } = listChanges(w.before || {}, w.trip);
+        const first = { ...rest, ...Object.fromEntries(Object.entries(gone).map(([k, v]) => [k, fs.arrayRemove(...v)])) };
+        if (Object.keys(first).length) b.update(tripRef(tripId), first);
+        if (Object.keys(added).length) b.update(tripRef(tripId), Object.fromEntries(Object.entries(added).map(([k, v]) => [k, fs.arrayUnion(...v)])));
+      }
+      for (const [id, d] of Object.entries(w.sets)) b.set(item(id), d);
+      for (const [id, d] of Object.entries(w.updates)) b.update(item(id), d);
+      for (const id of w.deletes) b.delete(item(id));
+      b.update(fs.doc(db, "trips", tripId, "activity", w.activityId), { undone: true });
+      return b.commit();
+    },
 
     // AI users: an `aiUsers/{email}` doc (made by hand in the console) turns on Gemini and Claude for that account.
     // Their key and Claude link token live in `private/{email}`, which nobody else can read.
@@ -263,7 +280,7 @@ async function firebaseStore(config) {
         return inbox;
       }),
   };
-  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "putFile", "deleteFile"]) {
+  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "applyUndo", "putFile", "deleteFile"]) {
     const fn = store[k];
     store[k] = (...a) => settle(track(fn(...a)));
   }
@@ -508,6 +525,17 @@ function demoStore() {
     },
     async log(tripId, entry) {
       (state.activity[tripId] ||= []).push({ id: uid(), ...entry });
+      save();
+    },
+    async applyUndo(tripId, w) {
+      state = load();
+      if (w.trip) Object.assign(state.trips[tripId], w.trip);
+      const m = tripItems(tripId);
+      for (const [id, d] of Object.entries(w.sets)) m[id] = { id, ...d };
+      for (const [id, d] of Object.entries(w.updates)) if (m[id]) Object.assign(m[id], d);
+      for (const id of w.deletes) delete m[id];
+      const e = (state.activity[tripId] || []).find((x) => x.id === w.activityId);
+      if (e) e.undone = true;
       save();
     },
   };

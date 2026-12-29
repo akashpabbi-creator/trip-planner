@@ -14,6 +14,7 @@ import * as connectorMod from "./connector.js";
 import * as bookingsMod from "./bookings.js";
 import * as notesMod from "./notes.js";
 import * as undoMod from "./undo.js";
+import * as connUndoMod from "./connector-undo.js";
 import * as shareMod from "./share.js";
 import * as driveMod from "./drive.js";
 import * as hubMod from "./trip-hub.js";
@@ -911,7 +912,7 @@ function viewChanges() {
     const d = new Date(a.at).toDateString();
     const head = d !== lastDay ? `<li class="feed-day">${new Date(a.at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</li>` : "";
     lastDay = d;
-    return `${head}<li><span class="f-time">${new Date(a.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span><span class="f-who">${esc(who(a.by))}</span> ${esc(plainLog(a.text))}</li>`;
+    return head + connUndoMod.rowHtml(a, plainLog);
   }).join("")}</ol>`;
 }
 
@@ -2394,7 +2395,7 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Recent changes", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
-for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
+for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
 

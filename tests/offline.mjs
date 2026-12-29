@@ -148,6 +148,29 @@ try {
   ok(got.extras === "xA,xB", "both offline expenses are kept: " + got.extras);
   ok(got.bookings === "bA,bB", "both offline bookings are kept: " + got.bookings);
   ok(got.checklist === "k1+,k2+", "both ticks and the delete are kept: " + got.checklist);
+
+  console.log("undo of a connector change, offline, while another phone adds an expense");
+  await p.evaluate(async () => {
+    const S = window.__tripCtx.S, st = S.store;
+    S.aiUser = true;
+    await st.txTrip(S.tripId, (c) => ({ extras: [...(c.extras || []), { id: "uV", label: "Visa", cost: 50, at: 5 }, { id: "uT", label: "Taxi", cost: 20, at: 6 }] }));
+    await st.log(S.tripId, { at: Date.now(), by: S.me.email, byName: "Claude", via: "Claude", text: "Claude added a Taxi expense", undo: JSON.stringify([{ op: "removeListed", field: "extras", ids: ["uT"] }]), undone: false });
+    window.__tripCtx.openTab("changes");
+  });
+  await until(async () => /uT/.test(JSON.stringify(await tripJson(tripId))));
+  await p.waitForSelector("[data-action=undoEntry]");
+  await ctx.setOffline(true);
+  await p.waitForFunction(() => !navigator.onLine);
+  await p.click("[data-action=undoEntry]");
+  await p.waitForFunction(() => !(window.__tripCtx.S.trip.extras || []).some((x) => x.id === "uT"), null, { timeout: 5000 });
+  // meanwhile the other phone's expense reaches the server
+  const cur = (await tripJson(tripId)).fields.extras.arrayValue.values;
+  const wife = { mapValue: { fields: { id: { stringValue: "uW" }, label: { stringValue: "Wife dinner" }, cost: { integerValue: "80" }, at: { integerValue: "7" } } } };
+  await fetch(`${FS}/trips/${tripId}?updateMask.fieldPaths=extras`, { method: "PATCH", headers: { Authorization: "Bearer owner", "content-type": "application/json" }, body: JSON.stringify({ fields: { extras: { arrayValue: { values: [...cur, wife] } } } }) });
+  await ctx.setOffline(false);
+  await until(async () => !/uT/.test(JSON.stringify(await tripJson(tripId))));
+  const ids = ((await tripJson(tripId)).fields.extras.arrayValue.values || []).map((v) => v.mapValue.fields.id.stringValue).sort().join();
+  ok(ids.includes("uW") && ids.includes("uV") && !ids.includes("uT"), "the undo removed only the Taxi; the other phone's expense survived: " + ids);
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);
