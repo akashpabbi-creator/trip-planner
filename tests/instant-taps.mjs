@@ -89,6 +89,18 @@ try {
   // batch delete leaves the other stops alone
   const left = await p.evaluate(async () => { const c = window.__tripCtx; const ids = c.S.items.slice(0, 2).map((i) => i.id); const before = c.S.items.length; await c.S.store.deleteItems(c.S.tripId, ids); await new Promise((r) => setTimeout(r, 300)); return before - c.S.items.length; });
   ok(left === 2, "deleteItems removes both in one call");
+  // multi-step booking flow swaps the dialog in place (no close and reopen)
+  const flow = await p.evaluate(async () => {
+    const c = window.__tripCtx; let closes = 0;
+    const m = document.getElementById("modal") || c.$modal;
+    m.addEventListener("close", () => closes++);
+    c.openBookingForm({ kind: "hotel", title: "Hotel Test", start: "2026-12-30T14:00", end: "2026-12-31T11:00", to: "Elsewhere" });
+    await new Promise((r) => setTimeout(r, 200));
+    c.$form.querySelector("button[value=ok]").click();
+    await new Promise((r) => setTimeout(r, 500));
+    return { open: c.$modal.open, h: c.$form.querySelector("h3")?.textContent || "", closes };
+  });
+  ok(flow.open && /staying in/i.test(flow.h) && flow.closes === 0, "Save then Set staying in swaps in place: " + JSON.stringify(flow));
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
   ok(/const CACHE = "trips-shell-v83"/.test(sw), "CACHE is trips-shell-v83");
 } catch (e) {

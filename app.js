@@ -1259,7 +1259,7 @@ function openModal(html, onSubmit) {
   $form.innerHTML = html + `<div class="m-actions"><button type="button" value="cancel" data-close>Cancel</button><button class="primary" value="ok">Save</button></div>`;
   $form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => $modal.close()));
   let pending = false; // a second tap on Save while the first is still saving must not save twice
-  $form.onsubmit = async (e) => {
+  const mine = async (e) => {
     e.preventDefault();
     if (pending) return;
     pending = true;
@@ -1268,7 +1268,8 @@ function openModal(html, onSubmit) {
     const okBtn = $form.querySelector("button[value=ok]");
     if (okBtn) okBtn.disabled = true;
     try {
-      if ((await onSubmit(fd, e.submitter)) !== false) $modal.close();
+      // A step that opened the next step took over the form in place: keep the dialog open.
+      if ((await onSubmit(fd, e.submitter)) !== false && $form.onsubmit === mine) $modal.close();
     } catch (err) {
       console.error(err);
       const fe = friendlyError(err);
@@ -1279,7 +1280,9 @@ function openModal(html, onSubmit) {
       if (okBtn) okBtn.disabled = false;
     }
   };
-  $modal.showModal();
+  $form.onsubmit = mine;
+  modalDirty = false; // a step swapped in place starts clean
+  if (!$modal.open) $modal.showModal();
   syncLayers();
   $form.querySelector("input:not([type=radio]),select,textarea")?.focus();
 }
@@ -2246,8 +2249,7 @@ document.addEventListener("click", async (e) => {
       case "joinMake": case "joinReset": {
         if (a === "joinReset" && !confirm("Make a new invite link? The old one stops working.")) return;
         await makeJoin(a === "joinReset");
-        $modal.close();
-        return setTimeout(invite, 50);
+        return invite();
       }
       case "joinCopy": {
         const url = joinUrl(S.trip.join?.code);
@@ -2264,8 +2266,7 @@ document.addEventListener("click", async (e) => {
         if (!confirm(`Remove ${nameOf(id)} from this trip?`)) return;
         await S.store.txTrip(S.tripId, (cur) => ({ members: (cur.members || []).filter((m) => m !== id), ...stampMe() }));
         await log(`removed ${id} from the trip`);
-        $modal.close();
-        return setTimeout(invite, 50);
+        return invite();
       }
       case "leaveTrip": {
         if (!confirm(`Leave “${S.trip.name}”? You'll need a new invite to come back.`)) return;
