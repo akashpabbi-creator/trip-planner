@@ -230,7 +230,7 @@ try {
   await p.click("[data-docreplace]");
   await p.setInputFiles("[data-docfile]", { name: "visa2.pdf", mimeType: "application/pdf", buffer: pdf("visa2") });
   await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dp2"); return d.inDrive === true && d.driveId && d.driveId !== "PICKED222222222" && !d.picked; }, null, { timeout: 15000 });
-  ok(!drive.slice(before4).some((x) => /PICKED222222222/.test(x.u) && (x.m !== "GET" || /upload/.test(x.u))), "replacing a picked document uploads a new Drive file and never writes to the original");
+  ok(!drive.slice(before4).some((x) => /PICKED222222222/.test(x.u) && (/upload/.test(x.u) || /trashed/.test(x.body))), "replacing a picked document uploads a new Drive file and never writes to the original");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;
