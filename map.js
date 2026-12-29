@@ -67,7 +67,16 @@ const M = {
   sel: "all", ideas: false, list: false, sig: "", fitKey: "", scrolled: false, ctx: null,
 };
 
+// Try the map library again after a failed load (back online, or the route map opened again).
+export function retryLoad(ctx) {
+  if (!M.failed) return;
+  M.failed = false;
+  M.loading = null;
+  ctx?.render();
+}
+
 export function init(ctx) {
+  window.addEventListener("online", () => retryLoad(ctx));
   window.__tripMaps = { main: () => M.map, mini: () => MINI.map }; // read by tests/real-use.mjs
   M.ctx = ctx;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-map", textContent: CSS }));
@@ -229,6 +238,8 @@ function syncMini(ctx) {
     MINI.sig = "";
   }
   MINI.map.invalidateSize();
+  // On a phone the route map sits in the middle of the page: one finger must scroll the page, not drag the map (pinch and the Open map tab still work).
+  if (host.classList.contains("mini-map")) MINI.map.dragging.disable(); else MINI.map.dragging.enable();
   const fb = empty ? emptyView(ctx, sel) : null;
   const sig = JSON.stringify([S.tripId, sel, days.map((x) => x.pts.map((p) => [p.id, p.lat, p.lng, !!p.done])), fb]);
   if (sig === MINI.sig) return;

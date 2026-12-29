@@ -97,6 +97,92 @@ export function dayMapsLinks(h, dayId) {
 }
 export const dayMapsUrl = (h, dayId) => dayMapsLinks(h, dayId)[0]?.url || "";
 
+// Sunset on day i, in minutes after midnight, from the weather saved with the trip. null when the day has none (the divider then stays out).
+export function sunsetMin(h, i) {
+  const t = String(h.S.trip?.weather?.days?.[i]?.sunset || "").match(/^(\d{1,2}):(\d{2})$/);
+  return t ? +t[1] * 60 + +t[2] : null;
+}
+
+// Closed days written on a stop ("Closed Mondays", "Closed Mon-Wed", "Monday: Closed", "Mondays closed", "closed weekends"), checked against
+// the date the stop is on. Returns "Mon" when the stop is on a day it is closed, else "". Whole day names only, right next to "closed";
+// "not closed", "never closed", part-day ("closed Sunday evening", "closed after sunset") and "first Monday" wording never count.
+// It only knows what a link or the guide wrote in the notes.
+const DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DOW_LABEL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY = "(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\\b";
+const ITEM = `(?:\\b${DAY}(?:\\s*(?:-|–|—|to|until|through)\\s*${DAY})?|\\bweekends?\\b)`;
+const SPEC = `${ITEM}(?:\\s*(?:,|&|and|/)\\s*${ITEM})*`;
+const AFTER = new RegExp(`\\bclosed\\b(?:\\s+on)?(?:\\s+every)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during|\\d))`, "gi");
+const BEFORE = new RegExp(`(${SPEC})\\s*:?\\s*closed\\b`, "gi");
+const dayNo = (w) => DOW.indexOf(w.slice(0, 3).toLowerCase());
+function daysOf(spec) {
+  const out = new Set();
+  for (const m of spec.matchAll(new RegExp(`\\bweekends?\\b|\\b${DAY}(?:\\s*(?:-|–|—|to|until|through)\\s*${DAY})?`, "gi"))) {
+    if (/^weekend/i.test(m[0])) { out.add(0); out.add(6); continue; }
+    const ds = [...m[0].matchAll(new RegExp(`\\b${DAY}`, "gi"))].map((d) => dayNo(d[0]));
+    if (ds.length === 2) for (let k = ds[0]; ; k = (k + 1) % 7) { out.add(k); if (k === ds[1]) break; }
+    else out.add(ds[0]);
+  }
+  return out;
+}
+const negated = (text, at) => /\b(?:not|never|isn['’]t|aren['’]t|rarely|seldom|no longer)\s*$/i.test(text.slice(Math.max(0, at - 14), at));
+export function closedOn(it, date) {
+  if (!date || isNaN(date)) return "";
+  const text = [it.hours, it.notes].filter(Boolean).join(" · ");
+  const today = date.getDay();
+  for (const re of [AFTER, BEFORE]) {
+    for (const m of text.matchAll(re)) {
+      const at = m.index + (re === AFTER ? 0 : m[0].search(/closed/i));
+      if (negated(text, at)) continue;
+      if (daysOf(m[1]).has(today)) return DOW_LABEL[today];
+    }
+  }
+  return "";
+}
+
+// Stops with a pin, in order: how many and the straight-line distance between them in km (for "4 stops · ~3.4 km").
+export function routeInfo(h, dayId) {
+  const pts = h.schedule(dayId).map((s) => s.it).filter((it) => !it.rest && Number.isFinite(it.lat) && Number.isFinite(it.lng));
+  let km = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k], r = Math.PI / 180;
+    const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+    km += 12742 * Math.asin(Math.sqrt(x));
+  }
+  return { n: pts.length, km };
+}
+
+// One day as plain text to send to a driver, a concierge or family: the date and town, where you sleep, every stop and booking in
+// time order (with the booking reference) and the Google Maps route.
+export function dayText(h, i) {
+  const S = h.S, d = S.trip.days[i];
+  if (!d) return "";
+  const date = h.dayDate(i);
+  const town = h.dayTown ? h.dayTown(i) : d.base || "";
+  const head = [`Day ${i + 1}`, date ? h.fmtDay(date) : "", d.title || town].filter(Boolean).join(" · ");
+  const ds = date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : "";
+  const lines = [head, S.trip.name ? S.trip.name : ""].filter(Boolean);
+  const stay = ds ? (S.trip.bookings || []).find((b) => b.kind === "hotel" && String(b.start || "").slice(0, 10) <= ds && String(b.end || "").slice(0, 10) > ds) : null;
+  if (stay) lines.push(`Staying at ${[stay.title, stay.address].filter(Boolean).join(", ")}${stay.ref ? ` (ref ${stay.ref})` : ""}`);
+  lines.push("");
+  const hm = (m) => h.fromMin(m);
+  const rows = [];
+  for (const s of h.schedule(d.id)) {
+    const refs = (S.trip.bookings || []).filter((b) => b.itemId === s.it.id && b.ref).map((b) => b.ref).join(", "); // a booking linked to this stop shows on the stop
+    rows.push({ at: s.start, text: `${hm(s.start)}  ${s.it.title || "Stop"}${s.it.rest ? "" : s.it.location && s.it.location !== s.it.title ? ` (${s.it.location})` : ""}${refs ? ` · ref ${refs}` : ""}` });
+  }
+  for (const r of h.dayBookings ? h.dayBookings(i) : []) {
+    const b = r.b, kind = (h.bookingKinds?.[b.kind] || {}).label || "Booking";
+    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : kind;
+    rows.push({ at: r.at ?? -1, text: `${r.at != null ? hm(r.at) : "  –  "}  ${what}: ${b.title || kind}${b.from || b.to ? ` (${[b.from, b.to].filter(Boolean).join(" → ")})` : ""}${b.ref ? ` · ref ${b.ref}` : ""}${b.address ? ` · ${b.address}` : ""}` });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  lines.push(...rows.map((r) => r.text));
+  const links = dayMapsLinks(h, d.id);
+  if (links.length) lines.push("", ...links.map((l) => (links.length > 1 ? `Route, part ${l.part} of ${l.of}: ` : "Route: ") + l.url));
+  return lines.join("\n");
+}
+
 const CSS = `
 .ov-item { display: flex; align-items: stretch; gap: 4px; position: relative; }
 .ov-item .ov-row { flex: 1; min-width: 0; }
@@ -123,6 +209,15 @@ const CSS = `
 .dchip .wxs { display: block; font-style: normal; font-size: 12px; color: var(--muted); font-weight: 600; }
 .dchip.on .wxs { color: var(--accent-ink); opacity: .9; }
 .dchip .wxs svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
+.sun-div { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; color: var(--warn); font-size: 12.5px; font-weight: 600; }
+.sun-div::before, .sun-div::after { content: ""; flex: 1; border-top: 1px dashed color-mix(in srgb, var(--warn) 45%, transparent); }
+.sun-div .i { width: 14px; height: 14px; }
+.mini-route { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 10px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; text-align: left; }
+.mini-route .i { width: 18px; height: 18px; flex: none; }
+.mini-route span { flex: 1; min-width: 0; }
+.mini-route b { color: var(--link); font-size: 13px; }
+.mini-map { position: relative; isolation: isolate; height: 220px; margin: -2px 0 12px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--accent-soft); }
+.mini-map .mp-load { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
 .hub-now { margin: 4px 0 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .hub-now svg { width: 18px; height: 18px; }
 .tz-note { margin: 4px 0 0; }

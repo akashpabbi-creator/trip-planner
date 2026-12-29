@@ -208,6 +208,12 @@ const CSS = `
 .bk-trow .bk-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .bk-trow .bk-tx b { font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
 .bk-trow .bk-tx small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; white-space: normal; }
+.bkd-row .bk-wrap { min-width: 0; }
+.bkd-row .bk-wrap .bk-trow { margin-bottom: 0; }
+.bk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.bk-chips .bk-ref, .bk-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.bk-chips .bk-ref { border-style: dashed; background: var(--panel-2); font-weight: 500; }
+.bk-chip .i { width: 14px; height: 14px; }
 .bk-trow .bk-nd { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--link); }
 .bk-view .dc-row { margin: 8px 0; }
 .bk-warn { font-size: 12px; color: var(--warn); }
@@ -344,14 +350,23 @@ export function init(ctx) {
     const { b } = r, k = KINDS[b.kind] || KINDS.other;
     const route = [b.from, b.to].filter(Boolean).join(" → ");
     const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : "";
-    const meta = [what, route, r.role === "start" && b.end && (b.end || "").slice(0, 10) === dateOf(b) && timeOf(b.end) ? `arrives ${timeOf(b.end)}` : "", b.ref ? `Ref ${b.ref}` : ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [what, route, r.role === "start" && b.end && (b.end || "").slice(0, 10) === dateOf(b) && timeOf(b.end) ? `arrives ${timeOf(b.end)}` : ""].filter(Boolean).map(esc).join(" · ");
     const nd = (b.docs || []).length;
+    // Quiet chips under the row: the reference (tap to copy), the pass or ticket (opens offline), and the way to the airport, station or hotel.
+    const dirTo = r.role === "out" ? "" : b.address || (b.kind === "flight" && b.from ? `${b.from} airport` : TRANSIT.has(b.kind) ? b.from || "" : "");
+    const where = b.kind === "flight" ? "Airport" : b.kind === "train" ? "Station" : b.kind === "bus" ? "Bus stop" : b.kind === "ferry" ? "Port" : "Directions";
+    const label = (d) => String(d.title || "Pass").length > 18 ? String(d.title).slice(0, 17) + "…" : String(d.title || "Pass");
+    const chips = [
+      b.ref ? `<button type="button" class="bk-ref" data-action="bkCopy" data-id="${esc(b.id)}" title="Tap to copy" aria-label="Copy reference ${esc(b.ref)}">${esc(b.ref)}</button>` : "",
+      ...(b.docs || []).slice(0, 3).map((d) => `<button type="button" class="bk-chip" data-action="docOpen" data-id="${esc(d.id)}" aria-label="Open ${esc(d.title || "pass")}">${ic("paperclip")} ${nd > 1 ? esc(label(d)) : "Pass"}</button>`),
+      dirTo ? `<a class="bk-chip" href="${esc(mapLink(dirTo))}" target="_blank" rel="noopener" aria-label="Directions to ${esc(where.toLowerCase())}">${ic("map")} ${where}</a>` : "",
+    ].filter(Boolean).join("");
     return `<div class="stop bkd-row"><span class="tm">${r.at != null ? HM(r.at) : ""}</span>
-      <button type="button" class="bk-trow" data-action="bkView" data-id="${esc(b.id)}" aria-label="Open ${esc(b.title || k.label)}">
+      <div class="bk-wrap"><button type="button" class="bk-trow" data-action="bkView" data-id="${esc(b.id)}" aria-label="Open ${esc(b.title || k.label)}">
         <span class="bk-ic">${k.icon}</span>
         <span class="bk-tx"><b>${esc(b.title || k.label)}</b>${meta ? `<small>${meta}</small>` : ""}</span>
         ${nd ? `<span class="bk-nd" title="${nd} document${nd > 1 ? "s" : ""}">${ic("paperclip")}${nd}</span>` : ""}
-      </button></div>`;
+      </button>${chips ? `<div class="bk-chips">${chips}</div>` : ""}</div></div>`;
   };
   ctx.action("bkView", (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
@@ -503,7 +518,7 @@ export function init(ctx) {
   });
   ctx.action("bkCopy", async (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
-    try { await navigator.clipboard.writeText(b.ref); toast(`Copied ${b.ref}`); } catch { toast(b.ref); }
+    try { await navigator.clipboard.writeText(b.ref); toast(`Copied ref ${b.ref}`); } catch { toast(b.ref); }
   });
   ctx.action("bkStay", (btn, id) => { const b = (S.trip.bookings || []).find((x) => x.id === id); if (b) offerStay(b); });
   ctx.action("bkEmail", () => {

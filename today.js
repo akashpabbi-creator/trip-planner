@@ -19,15 +19,20 @@ const CSS = `
 .today-card .tc-line { font-size: 14px; }
 .today-card .tc-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .today-card .tc-acts a, .today-card .tc-acts button { min-height: 48px; border-radius: 24px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; text-decoration: none; }
-.today-card .tc-dir { flex: 1 1 0; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
-.today-card .tc-late { background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.today-card .tc-dir { flex: 1 1 100%; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+.today-card .tc-big { flex: 1 1 0; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.today-card .tc-late { flex: 1 1 0; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
 .today-card .tc-late-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .today-card .tc-late-row span { font-size: 13px; color: var(--muted); flex-basis: 100%; }
 .today-card .tc-late-row button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; }
-.today-rain { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 16px; border-radius: 14px; border: 1px solid var(--warn); margin: 0 0 12px; font-size: 13px; }
-.today-rain p { margin: 0; flex: 1; min-width: 0; }
-.today-rain button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; }
+.today-rain { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 14px; border-radius: 22px; border: 1px solid var(--warn); margin: 0 0 12px; font-size: 13px; min-height: 44px; }
+.today-rain p { margin: 0; flex: 1; min-width: 0; padding: 4px 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.today-rain button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 22px; border: 0; background: transparent; color: var(--link); font-weight: 700; }
 .today-rain .tr-x { padding: 0; width: 44px; border: 0; color: var(--muted); }
+.tc-bigcard { text-align: center; padding: 8px 4px; }
+.tc-bigk { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tc-bigt { margin: 8px 0 12px; font-size: 34px; line-height: 1.15; overflow-wrap: anywhere; }
+.tc-bigaddr { margin: 0 0 16px; padding: 16px; border-radius: 14px; background: var(--panel-2); font-size: 24px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
 .stop-row.done .c-title, .stop-row.done .c-meta { text-decoration: line-through; color: var(--muted); }
 .stop-row.done { opacity: .75; }
 .stop-row .sr-tick { order: 2; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; padding: 0; color: var(--muted); }
@@ -95,8 +100,8 @@ function rainPrompt(sch, now, i) {
     const b = S.items.filter((x) => x.backupFor === s.it.id).find(indoorish);
     if (!b) continue;
     const E = C.esc;
-    return `<div class="today-rain" id="todayRain" role="status"><p>Rain from ${C.fromMin(from * 60)}. Swap “${E(s.it.title)}” for its indoor backup “${E(b.title)}”?</p>
-      <button type="button" data-action="bkSwap" data-id="${s.it.id}" data-b="${b.id}">Swap</button>
+    return `<div class="today-rain" id="todayRain" role="status"><p title="Swap “${E(s.it.title)}” for its indoor backup “${E(b.title)}”"><b>Rain ${C.fromMin(from * 60)}</b> · ${E(b.title)} instead?</p>
+      <button type="button" data-action="bkSwap" data-id="${s.it.id}" data-b="${b.id}" aria-label="Swap ${E(s.it.title)} for its indoor backup ${E(b.title)}">Swap</button>
       <button type="button" class="tr-x" data-action="todayRainHide" data-key="${E(key)}" aria-label="Not now">${ic("x")}</button></div>`;
   }
   return "";
@@ -119,7 +124,7 @@ function card() {
   const m = nextS && C.MODES[nextS.it.travel?.mode];
   const date = C.dayDate(i);
   const d8 = date ? ymd(date) : "";
-  const books = (S.trip.bookings || []).filter((b) => d8 && String(b.start || "").slice(0, 10) === d8);
+  const nBooked = C.dayBookings ? C.dayBookings(i).length : (S.trip.bookings || []).filter((b) => d8 && String(b.start || "").slice(0, 10) === d8).length; // they sit in the day below, in time order
   let body;
   if (nextS) {
     const it = nextS.it;
@@ -128,15 +133,15 @@ function card() {
     body = `<div><span class="tc-kick">Next${leg ? ` · leave by ${C.fromMin(nextS.start - leg)}` : ` · at ${C.fromMin(nextS.start)}`}</span>
         <div class="tc-t">${E(it.title)}</div><div class="tc-sub">${E(sub)}</div></div>
       <div class="tc-acts"><a class="tc-dir dir-link" href="${C.directionsUrl(it)}" target="_blank" rel="noopener">${ic("map")} Directions</a>
+        <button type="button" class="tc-big" data-action="todayBig" data-id="${it.id}" aria-label="Show ${E(it.title)} big, for a driver">Show driver</button>
         <button type="button" class="tc-late" data-action="todayLate" aria-expanded="${ui.late}">Running late</button></div>
       ${ui.late ? `<div class="tc-late-row" id="todayLateRow"><span>Push the rest of today back by</span>${[15, 30, 60].map((n) => `<button type="button" data-action="todayLateBy" data-min="${n}">${n} min</button>`).join("")}</div>` : ""}`;
   } else {
-    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : books.length ? "Booked for today" : "Nothing planned for today."}</div></div>`;
+    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : nBooked ? "Booked for today" : "Nothing planned for today."}</div></div>`;
   }
   return `${rainPrompt(sch, now, i)}<section class="today-card" id="todayCard" aria-label="Today, Day ${i + 1}">
     ${cur ? `<div class="tc-line">Now: <b>${E(cur.it.title)}</b> <span class="muted">until ${C.fromMin(cur.end)}</span></div>` : ""}
     ${body}
-    ${books.map((b) => `<div class="tc-line">${ic("ticket")} ${E(b.title)}${String(b.start || "").length > 10 ? ` · ${E(b.start.slice(11, 16))}` : ""}${b.ref ? ` · <b>${E(b.ref)}</b>` : ""}</div>`).join("")}
   </section>`;
 }
 
@@ -192,12 +197,31 @@ async function pushRest(mins) {
   C.undoBar(`Rest of today pushed back ${mins} min`, C.restoreOrder(before, what));
 }
 
+// Show driver big: the next stop's name and address in large type, for a cab or tuk-tuk driver or a hotel drop-off. No network needed.
+function showBig(id) {
+  const it = stop(id);
+  if (!it) return;
+  const E = C.esc;
+  const addr = it.location && it.location !== it.title ? it.location : [it.location || "", S.trip.destination].filter(Boolean).join(", ");
+  C.$form.innerHTML = `<div class="tc-bigcard"><p class="tc-bigk">Show driver</p><h3 class="tc-bigt">${E(it.title || "Stop")}</h3>
+    ${addr ? `<p class="tc-bigaddr">${E(addr)}</p>` : ""}
+    <div class="m-actions"><button type="button" id="tcBigCopy">Copy</button><button type="button" class="primary" data-close>Done</button></div></div>`;
+  C.$form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => C.$modal.close()));
+  C.$form.querySelector("#tcBigCopy").onclick = async () => {
+    const txt = [it.title, addr].filter(Boolean).join("\n");
+    try { await navigator.clipboard.writeText(txt); C.toast("Copied"); } catch { C.toast(txt); }
+  };
+  C.$form.onsubmit = (e) => { e.preventDefault(); C.$modal.close(); };
+  if (!C.$modal.open) C.$modal.showModal();
+}
+
 export function init(c) {
   C = c;
   S = c.S;
   document.head.append(Object.assign(document.createElement("style"), { id: "css-today", textContent: CSS }));
   C.slot("planToday", card);
   C.action("todayTick", (btn, id) => tick(id));
+  C.action("todayBig", (btn, id) => showBig(id));
   C.action("todayLate", () => { ui.late = !ui.late; C.render(); });
   C.action("todayLateBy", (btn) => pushRest(Number(btn.dataset.min)));
   C.action("todayRainHide", (btn) => { ui.hideRain = btn.dataset.key; C.render(); });

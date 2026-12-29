@@ -72,7 +72,7 @@ try {
     console.log("rain prompt");
     await p.waitForSelector("#todayRain");
     const rp = await text("#todayRain");
-    ok(/Rain from 16:00/.test(rp) && /Trastevere walk/.test(rp) && /Museo di Roma/.test(rp), "offers the indoor backup: " + rp.slice(0, 120));
+    ok(/Rain 16:00/.test(rp) && /Museo di Roma instead/.test(rp) && /Trastevere walk/.test(await p.getAttribute("#todayRain p", "title")), "offers the indoor backup: " + rp.slice(0, 120));
     ok((await time("Trastevere walk")) === "" && (await C(() => window.__tripCtx.S.items.find((x) => x.title === "Trastevere walk").dayId)) !== null, "nothing swapped by itself");
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/today-rain-${scheme}.png` });
 

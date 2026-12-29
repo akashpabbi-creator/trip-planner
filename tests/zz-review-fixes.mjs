@@ -229,7 +229,8 @@ const tests = {
     const p = await newPage(PHONE, { query: "?today=2026-12-30&now=09:00" });
     await tab(p, "plan");
     const t = await p.textContent("#todayCard");
-    ok(/Booked for today/.test(t) && !/Nothing planned/.test(t) && /QX7K2P/.test(t), "a day with only a flight says what is booked, not 'Nothing planned'");
+    const flow = await p.textContent(".tl");
+    ok(/Booked for today/.test(t) && !/Nothing planned/.test(t) && /QX7K2P/.test(flow), "a day with only a flight says what is booked, not 'Nothing planned', and the reference sits in the day below");
     await tab(p, "itinerary");
     ok(!/Free day/.test(await p.textContent(".itin-day >> nth=0")), "and the itinerary doesn't call it a free day");
     await p.context().close();

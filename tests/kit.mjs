@@ -101,7 +101,8 @@ try {
   const tc = await A.textContent("#todayCard");
   ok(/Now:\s*Roman Forum/.test(tc) && /Trevi Fountain/.test(tc), "now = Roman Forum, next = Trevi: " + tc.replace(/\s+/g, " ").slice(0, 160));
   ok(/Next · leave by 13:35/.test(tc), "Next · leave by 13:35 (14:00 minus 25 min)");
-  ok(/Flight AI 123/.test(tc) && /XK7P2Q/.test(tc), "today's booking with ref");
+  const flow = await A.textContent(".tl");
+  ok(/Flight AI 123/.test(flow) && /XK7P2Q/.test(flow) && !/XK7P2Q/.test(tc), "today's booking with its ref sits in the day below, not repeated on the card");
   const dir = await A.$eval("#todayCard a.dir-link", (a) => a.href);
   ok(/destination=41\.9009%2C12\.4833/.test(dir) && !/origin=/.test(dir), "Directions link: destination only, " + dir);
   const B0 = await bctx.newPage();
