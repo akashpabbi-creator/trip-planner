@@ -1839,7 +1839,7 @@ async function move(id, dir) {
 // option is true (or the linksToDays preference is on, off by default), puts it on the best day. Callers log and touch the trip. Returns [{ id, title, where }].
 const HOLD_SKIP = new Set(["dayId", "order", "time", "addedBy", "addedByName", "addedAt", "fromLink", "url", "updatedBy", "updatedByName", "updatedAt"]);
 async function addPlaces(places, { url = "", source = "", autoPlace, typed = false, hold = null } = {}) {
-  const t = S.trip;
+  const t = S.trip, tripId = S.tripId; // the trip the link was saved in: if the person opens another meanwhile, nothing more is written
   const now = Date.now();
   const auto = autoPlace ?? !!profileOf(t).linksToDays;
   const out = [], made = [];
@@ -1847,12 +1847,13 @@ async function addPlaces(places, { url = "", source = "", autoPlace, typed = fal
   const fold = async (dup, data) => {
     const patch = mergePatch(dup, data);
     if (Object.keys(patch).length) {
-      await S.store.updateItem(S.tripId, dup.id, { ...patch, ...stampMe() });
+      await S.store.updateItem(tripId, dup.id, { ...patch, ...stampMe() });
       Object.assign(dup, patch);
     }
     out.push({ id: dup.id, title: dup.title, where: null, merged: true, day: S.trip.days.findIndex((d) => d.id === dup.dayId) + 1 });
   };
   for (const p of places) {
+    if (S.tripId !== tripId) return null;
     const data = {
       title: p.title || "Saved link", description: p.description || "", image: p.image || "", siteName: p.siteName || "",
       location: p.location || "", ...(Number.isFinite(p.lat) ? { lat: p.lat, lng: p.lng } : {}),
@@ -1868,6 +1869,7 @@ async function addPlaces(places, { url = "", source = "", autoPlace, typed = fal
     if (dup) { await fold(dup, data); continue; }
     if (!has(data) && !p.noGeo) {
       const g = await geocode(`${data.location || data.title}${data.location.includes(t.destination) ? "" : ", " + t.destination}`).catch(() => null);
+      if (S.tripId !== tripId) return null;
       if (g) Object.assign(data, { lat: g.lat, lng: g.lng });
       dup = findDup(pool(), data); // and again with the pin
       if (dup) { await fold(dup, data); continue; }
@@ -1880,14 +1882,14 @@ async function addPlaces(places, { url = "", source = "", autoPlace, typed = fal
       if (!cur) return null;
       const patch = {};
       for (const k of Object.keys(data)) if (!HOLD_SKIP.has(k) && cur[k] === hold.init[k]) patch[k] = data[k];
-      await S.store.updateItem(S.tripId, hold.id, { ...patch, ...stampMe() });
+      await S.store.updateItem(tripId, hold.id, { ...patch, ...stampMe() });
       Object.assign(cur, patch);
       made.push({ ...cur });
       const where = auto && !p.unread && !cur.dayId ? await placeIdea({ ...cur }) : null;
       out.push({ id: hold.id, title: cur.title, where });
       continue;
     }
-    const id = await S.store.addItem(S.tripId, data);
+    const id = await S.store.addItem(tripId, data);
     made.push({ ...data, id });
     const where = auto && !p.unread ? await placeIdea({ ...data, id }) : null;
     out.push({ id, title: data.title, where });
@@ -2034,7 +2036,7 @@ async function finishLink(url, holder) {
     const places = readLink(m, t);
     const tips = [];
     const added = await addPlaces(places, { url, hold: holder });
-    if (!added) return; // the saved card was deleted while the page was read: nothing more to do
+    if (!added || S.tripId !== tripId) return; // the saved card was deleted, or another trip was opened, while the page was read: nothing more to do
     // Every place was already saved elsewhere: the card made first is a leftover, and goes unless the person has changed it.
     const cur = S.items.find((i) => i.id === holder.id);
     if (cur && !holder.used && Object.keys(holder.init).every((k) => HOLD_SKIP.has(k) && k !== "dayId" && k !== "order" && k !== "time" ? true : cur[k] === holder.init[k])) await S.store.deleteItem(S.tripId, holder.id);

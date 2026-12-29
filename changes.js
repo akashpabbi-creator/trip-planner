@@ -313,7 +313,7 @@ async function claim(c, i) {
   await p;
   // On a weak connection the call above gives up waiting after 3 s while the transaction is still on its way. Two people tapping at once
   // are told apart by the server, so wait for it: if the transaction fails, nothing was claimed.
-  if (got && p.confirmed && navigator.onLine) {
+  if (p.confirmed && navigator.onLine) {
     try { await Promise.race([p.confirmed, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("slow"), { slow: true })), 25000))]); }
     catch (e) { if (!e?.slow) return false; }
   }
