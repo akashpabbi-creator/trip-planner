@@ -71,8 +71,8 @@ export const LANGS = {
     ["howmuch", "Πόσο κάνει αυτό;", "POH-so KAH-nee af-TOH", "B"], ["bill", "Τον λογαριασμό, παρακαλώ.", "ton loh-ghah-ree-az-MOH, pah-rah-kah-LOH", "B"],
     ["toilet", "Πού είναι η τουαλέτα;", "poo EE-neh ee too-ah-LEH-tah", "A"], ["water", "Νερό", "neh-ROH", "B"]] },
   tr: { name: "Turkish", rows: [
-    ["veg", "Ben vejetaryenim. Et yemem.", "ben veh-zheh-tar-yeh-NEEM. et yeh-MEHM", "B"],
-    ["nomeat", "Et, tavuk ve balık yemem.", "et, tah-VOOK veh bah-LUHK yeh-MEHM", "B"],
+    ["veg", "Ben vejetaryenim. Et yemem.", "ben veh-zheh-tar-yeh-NEEM. et YEH-mem", "B"],
+    ["nomeat", "Et, tavuk ve balık yemem.", "et, tah-VOOK veh bah-LUHK YEH-mem", "B"],
     ["eggs", "Yumurta olur.", "yoo-moor-TAH oh-LOOR", "B"],
     ["hasmeat", "İçinde et, tavuk veya balık var mı?", "ee-chin-DEH et, tah-VOOK veh-YAH bah-LUHK var muh", "B"],
     ["vegdish", "Etsiz yemeğiniz var mı?", "et-SEEZ yeh-meh-ee-NEEZ var muh", "B"],

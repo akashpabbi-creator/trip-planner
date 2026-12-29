@@ -103,7 +103,10 @@ function draw(keep) {
   C.$form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => C.$modal.close()));
   C.$form.onsubmit = (e) => { e.preventDefault(); C.$modal.close(); };
   const sel = C.$form.querySelector('select[data-action="phraseLangPick"]');
-  if (sel) sel.onchange = () => { if (LANGS[sel.value]) { ui.lang = sel.value; draw(); } };
+  if (sel) {
+    sel.oninput = (e) => e.stopPropagation(); // a choice is not typed text: keep it from marking the dialog as edited
+    sel.onchange = (e) => { e.stopPropagation(); if (LANGS[sel.value]) { ui.lang = sel.value; draw(); } };
+  }
 }
 const find = (btn) => LANGS[btn.dataset.lang]?.rows.find((r) => r[0] === btn.dataset.k);
 

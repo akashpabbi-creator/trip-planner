@@ -137,9 +137,12 @@ try {
   console.log("tap outside after choosing a language");
   await setup(async () => { const c = window.__tripCtx; c.S.trip.destination = "Italy"; c.S.trip.geo = { "41.9,12.5": { tz: "Europe/Rome", cc: "IT", cur: "EUR" } }; c.render(); });
   await open(0);
-  await p.selectOption('select[data-action="phraseLangPick"]', "th");
-  await p.waitForFunction(() => /Thai/.test(document.getElementById("modalForm").textContent));
-  const closed = await p.evaluate(async () => { const m = document.getElementById("modal"); m.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); m.dispatchEvent(new MouseEvent("click", { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); return !m.open; });
+  await p.focus('select[data-action="phraseLangPick"]');
+  await p.keyboard.press("V"); // a real (trusted) change: picks Vietnamese
+  await p.waitForFunction(() => /Vietnamese/.test(document.getElementById("modalForm").textContent), null, { timeout: 5000 });
+  await p.touchscreen.tap(180, 12);
+  await p.waitForTimeout(200);
+  const closed = await p.evaluate(() => !document.getElementById("modal").open);
   ok(closed, "a tap outside closes the sheet after another language was picked");
   ok(!/Tap Cancel/.test(await p.textContent("#toast")), "and does not ask for a Cancel button");
   await open(0);
