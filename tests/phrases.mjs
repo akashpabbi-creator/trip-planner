@@ -15,6 +15,7 @@ const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL "
 
 console.log("the lists");
 const D = await import(join(root, "phrases-data.js"));
+const get = (l, k) => D.LANGS[l].rows.find((r) => r[0] === k);
 const KEYS = new Set([...D.BASICS, ...D.FOOD].map((x) => x[0]));
 ok(Object.keys(D.LANGS).length >= 12, "12 languages: " + Object.keys(D.LANGS).join(", "));
 for (const [k, L] of Object.entries(D.LANGS)) {
@@ -22,16 +23,20 @@ for (const [k, L] of Object.entries(D.LANGS)) {
   const bad = L.rows.filter((r) => r.length < 4 || r.length > 5 || !r[1] || !r[2] || !["A", "B"].includes(r[3]) || !KEYS.has(r[0]) || seen.has(r[0]) || !seen.add(r[0]));
   ok(!bad.length, `${L.name}: every row has text, pronunciation, a tier and a known label` + (bad.length ? " (bad: " + bad.map((r) => r[0]).join(",") + ")" : ""));
   const has = (x) => L.rows.some((r) => r[0] === x);
-  ok(["veg", "nomeat", "hasmeat", "toilet", "bill", "thanks"].every((x) => has(x) || (k === "ja" && x === "hasmeat")), `${L.name}: the food and everyday basics are there`);
+  ok(["veg", "nomeat", "hasmeat", "toilet", "bill", "thanks"].every(has), `${L.name}: the food and everyday basics are there`);
   ok(!L.rows.some((r) => r[0] === "eggs" && /\b(jay|jeh)\b/i.test(r[1] + r[2])), `${L.name}: the egg line does not use a strict vegan word`);
 }
-const get = (l, k) => D.LANGS[l].rows.find((r) => r[0] === k);
 ok(get("ja", "nodashi") && get("ja", "nobonito") && get("ja", "stock"), "Japanese has the dashi and bonito lines");
 ok(get("th", "nofishsauce") && get("th", "nooyster") && get("th", "noshrimp"), "Thai has fish sauce, oyster sauce and shrimp paste");
 ok(get("vi", "nofishsauce"), "Vietnamese has no fish sauce");
 ok(get("th", "veg") && !/กินเจ/.test(get("th", "veg")[1]), "Thai does not use kin jay (strict vegan, no egg) for vegetarian");
 ok(/ครับ/.test(get("th", "thanks")[1]) && /ค่ะ/.test(get("th", "thanks")[1]), "Thai shows both the man's and the woman's ending");
 ok(Object.values(D.OF_COUNTRY).flat().every((l) => D.LANGS[l]), "every country points at a language we have");
+const hit = (t) => D.OF_NAME.filter(([r]) => r.test(t)).map((x) => x[1]).join();
+ok(["Indianapolis", "Romania", "Romantic Road", "capital", "Turku", "Portofino", "Turkmenistan"].every((t) => hit(t) === "" || (t === "Romania" && hit(t) === "RO")), "place names match whole words only (Indianapolis, Romantic Road, capital, Turku, Portofino)");
+ok(hit("Rome, Italy") === "IT" && hit("Zurich, Switzerland") === "CH" && hit("Vienna, Austria") === "AT" && hit("Rio, Brazil") === "BR" && hit("Kyoto") === "JP", "real names still match, also Switzerland, Austria, Brazil");
+ok(!/\(man\)|\(woman\)|\(Brazil/.test(Object.values(D.LANGS).flatMap((L) => L.rows.map((r) => r[1])).join("|")), "no English notes inside the text shown or copied");
+ok(get("vi", "nomeat")[2].includes("kah") && !/\bga\b/.test(get("vi", "nomeat")[2]), "Vietnamese fish is respelled kah, never ga (chicken)");
 const sw = readFileSync(join(root, "sw.js"), "utf8");
 ok(/"phrases\.js"/.test(sw) && /"phrases-data\.js"/.test(sw), "both files are in the offline shell");
 
@@ -102,6 +107,46 @@ try {
   await p.selectOption('select[data-action="phraseLangPick"]', "ja");
   await p.waitForFunction(() => /Japanese/.test(document.getElementById("modalForm").textContent));
   ok(/だし/.test(await text()) && /かつお節/.test(await text()), "the picker switches to another language (Japanese: dashi, bonito)");
+  await p.click("#modalForm [data-close] >> nth=-1");
+
+  console.log("the day's own town wins over the trip's country");
+  const setup = (fn, arg) => p.evaluate(fn, arg);
+  await setup(async () => { const c = window.__tripCtx, S = c.S; S.trip.days[1].base = "Bangkok"; S.items.filter((x) => x.dayId === S.trip.days[1].id).forEach((x) => (x.dayId = null)); c.render(); });
+  await open(1);
+  ok(/· Thai$/.test(await p.textContent(".ph-sub")), "trip place Rome, day 2 staying in Bangkok with no stops: Thai");
+  await p.click("#modalForm [data-close] >> nth=-1");
+  await setup(async () => { const c = window.__tripCtx, S = c.S; S.trip.days[1].base = "Kyoto"; S.trip.destination = "Italy and Japan"; c.render(); });
+  await open(1);
+  ok(/· Japanese$/.test(await p.textContent(".ph-sub")), "destination Italy and Japan, day 2 in Kyoto: Japanese");
+  await p.click("#modalForm [data-close] >> nth=-1");
+  await setup(async () => { const c = window.__tripCtx, S = c.S; S.trip.days[1].base = ""; S.trip.days[0].base = ""; S.trip.place = null; S.trip.geo = {}; c.render(); });
+  await open(0);
+  ok((await p.$$eval(".ph-chips button", (e) => e.map((x) => x.textContent))).join() === "Italian,Japanese", "two countries in the destination offer both languages as chips");
+  await p.click("#modalForm [data-close] >> nth=-1");
+
+  console.log("a known country without a list");
+  await setup(async () => { const c = window.__tripCtx, S = c.S; S.trip.place = { for: "Romania", title: "Romania", extract: "", lat: 41.9, lng: 12.5, covers: [] }; S.trip.days[0].base = "Bucharest, Romania"; S.trip.destination = "Romania"; S.trip.geo = { ...S.trip.geo, "41.9,12.5": { tz: "Europe/Bucharest", cc: "RO", cur: "RON" } }; S.items.forEach((x) => (x.dayId = null)); c.render(); });
+  await open(0);
+  ok(/No language list for this place yet/.test(await text()) && !(await p.$(".ph-list")), "Bucharest, Romania: no list, and not Italian (the 'roma' in Romania)");
+  await p.click("#modalForm [data-close] >> nth=-1");
+  await setup(async () => { const c = window.__tripCtx, S = c.S; S.trip.days[0].base = ""; S.trip.destination = "Amsterdam and Paris"; S.trip.geo = { "41.9,12.5": { tz: "Europe/Amsterdam", cc: "NL", cur: "EUR" } }; c.render(); });
+  await open(0);
+  ok(/No language list for this place yet/.test(await text()) && !(await p.$(".ph-list")), "country NL, destination Amsterdam and Paris: no list, not French");
+  await p.click("#modalForm [data-close] >> nth=-1");
+
+  console.log("tap outside after choosing a language");
+  await setup(async () => { const c = window.__tripCtx; c.S.trip.destination = "Italy"; c.S.trip.geo = { "41.9,12.5": { tz: "Europe/Rome", cc: "IT", cur: "EUR" } }; c.render(); });
+  await open(0);
+  await p.selectOption('select[data-action="phraseLangPick"]', "th");
+  await p.waitForFunction(() => /Thai/.test(document.getElementById("modalForm").textContent));
+  const closed = await p.evaluate(async () => { const m = document.getElementById("modal"); m.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); m.dispatchEvent(new MouseEvent("click", { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); return !m.open; });
+  ok(closed, "a tap outside closes the sheet after another language was picked");
+  ok(!/Tap Cancel/.test(await p.textContent("#toast")), "and does not ask for a Cancel button");
+  await open(0);
+  await p.evaluate(() => { document.getElementById("modal").scrollTop = 400; document.getElementById("modalForm").scrollTop = 400; });
+  await p.click(".ph-show >> nth=6");
+  await p.click("#phBack");
+  ok(await p.evaluate(() => document.getElementById("modal").scrollTop > 0 || document.getElementById("modalForm").scrollTop > 0), "Back from the big view keeps your place in the list");
   await p.click("#modalForm [data-close] >> nth=-1");
 
   console.log("unknown place");

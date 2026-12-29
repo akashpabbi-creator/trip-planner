@@ -5,14 +5,14 @@
 // shrimp paste or meat stock.
 
 export const BASICS = [["hello", "Hello"], ["please", "Please"], ["thanks", "Thank you"], ["excuse", "Excuse me"], ["howmuch", "How much is this?"], ["bill", "The bill, please"], ["toilet", "Where is the toilet?"], ["water", "Water"]];
-export const FOOD = [["veg", "I eat vegetarian food"], ["nomeat", "No meat, no fish"], ["eggs", "Eggs are fine"], ["hasmeat", "Does this have meat or fish?"], ["vegdish", "Do you have a vegetarian dish?"], ["stock", "Is it made with meat stock or lard?"],
+export const FOOD = [["veg", "I eat vegetarian food"], ["nomeat", "No meat, no fish"], ["eggs", "Eggs are fine"], ["hasmeat", "Does this have meat or fish?"], ["vegdish", "Do you have a vegetarian dish?"], ["stock", "Is it made with meat stock or lard?"], ["nomeatf", "No meat, no fish (said by a woman)"], ["hasshrimp", "Is there shrimp paste in it?"], ["vegpho", "Do you have vegetarian pho?"],
   ["nofishsauce", "No fish sauce"], ["nooyster", "No oyster sauce"], ["noshrimp", "No shrimp paste"], ["nodashi", "No fish stock (dashi)"], ["nobonito", "No bonito flakes"]];
 export const LABEL = Object.fromEntries([...BASICS, ...FOOD]);
 
 export const LANGS = {
   it: { name: "Italian", rows: [
     ["veg", "Sono vegetariano / vegetariana.", "SOH-noh veh-jeh-tah-RYAH-noh / -ah", "A"],
-    ["nomeat", "Non mangio carne. Non mangio pesce.", "nohn MAHN-joh KAR-neh. nohn MAHN-joh PEH-sheh", "A"],
+    ["nomeat", "Non mangio carne, pollo, prosciutto o pesce.", "nohn MAHN-joh KAR-neh, POHL-loh, proh-SHOOT-toh oh PEH-sheh", "B"],
     ["eggs", "Le uova vanno bene.", "leh WOH-vah VAHN-noh BEH-neh", "B"],
     ["hasmeat", "Contiene carne o pesce?", "kohn-TYEH-neh KAR-neh oh PEH-sheh", "B"],
     ["vegdish", "Avete cibo vegetariano?", "ah-VEH-teh CHEE-boh veh-jeh-tah-RYAH-noh", "A"],
@@ -22,7 +22,7 @@ export const LANGS = {
     ["toilet", "Dov'è un bagno?", "doh-VEH oon BAHN-yoh", "A"], ["water", "Acqua", "AHK-kwah", "A"]] },
   fr: { name: "French", rows: [
     ["veg", "Je suis végétarien / végétarienne.", "zhuh swee vey-zhey-tar-YENG / -YEN", "A"],
-    ["nomeat", "Je ne mange pas de viande ni de poisson.", "zhuh nuh monzh pah duh vee-AHND nee duh pwah-SOHN", "B"],
+    ["nomeat", "Je ne mange ni viande, ni poulet, ni jambon, ni poisson.", "zhuh nuh monzh nee vee-AHND, nee poo-LEH, nee zhahm-BOHN, nee pwah-SOHN", "B"],
     ["eggs", "Les œufs, oui.", "lehz UH, wee", "B"],
     ["hasmeat", "Il y a de la viande ou du poisson dedans ?", "eel ee ah duh lah vee-AHND oo doo pwah-SOHN duh-DAHN", "B"],
     ["vegdish", "Avez-vous un plat végétarien ?", "ah-vay-VOO uhn plah vey-zhey-tar-YENG", "B"],
@@ -32,7 +32,7 @@ export const LANGS = {
     ["toilet", "Où sont les toilettes ?", "OOH sohn leh twah-LET", "A"], ["water", "De l'eau plate / gazeuse", "duh LOH PLAT / gah-ZUHZ", "A"]] },
   es: { name: "Spanish", rows: [
     ["veg", "Soy vegetariano / vegetariana.", "soy beh-heh-tah-RYAH-noh / -nah", "A"],
-    ["nomeat", "No como carne ni pescado.", "noh KOH-moh KAHR-neh nee pehs-KAH-doh", "B"],
+    ["nomeat", "No como carne, pollo, jamón ni pescado.", "noh KOH-moh KAHR-neh, POH-yoh, hah-MOHN nee pehs-KAH-doh", "B"],
     ["eggs", "Huevos, sí.", "WEH-bohs, SEE", "B"],
     ["hasmeat", "¿Lleva carne o pescado?", "YEH-bah KAHR-neh oh pehs-KAH-doh", "B"],
     ["vegdish", "¿Tienen algún plato vegetariano?", "TYEH-nen ahl-GOON PLAH-toh beh-heh-tah-RYAH-noh", "B"],
@@ -52,29 +52,31 @@ export const LANGS = {
     ["toilet", "Wo ist die Toilette, bitte?", "voh eest dee twah-LET-uh BIT-tuh", "A"], ["water", "Wasser", "VAH-ser", "A"]] },
   pt: { name: "Portuguese", rows: [
     ["veg", "Eu sou vegetariano / vegetariana.", "EH-oo soh veh-zheh-tah-ree-AH-noo / -nah", "A"],
-    ["nomeat", "Não como carne nem peixe.", "nowng KOH-moo KAR-neh nayng PAY-sheh", "B"],
+    ["nomeat", "Não como carne, frango, presunto nem peixe.", "nowng KOH-moo KAR-neh, FRANG-goo, preh-ZOON-too nayng PAY-sheh", "B"],
     ["eggs", "Ovos, sim.", "OH-voosh, seeng", "B"],
     ["hasmeat", "Leva carne ou peixe?", "LEH-vah KAR-neh oh PAY-sheh", "B"],
     ["vegdish", "Têm algum prato vegetariano?", "tayng ahl-GOONG PRAH-too veh-zheh-tah-ree-AH-noo", "B"],
     ["stock", "Leva caldo de carne ou banha?", "LEH-vah KAHL-doo deh KAR-neh oh BAH-nyah", "B"],
-    ["hello", "Olá", "oh-LAH", "A"], ["please", "Por favor", "poor fah-VOHR", "A"], ["thanks", "Obrigado (man) / Obrigada (woman)", "oh-bree-GAH-doo / oh-bree-GAH-dah", "A"], ["excuse", "Com licença", "kohng lee-SEHN-sah", "A"],
+    ["hello", "Olá", "oh-LAH", "A"], ["please", "Por favor", "poor fah-VOHR", "A"], ["thanks", "Obrigado / Obrigada", "oh-bree-GAH-doo (a man says) / oh-bree-GAH-dah (a woman says)", "A"], ["excuse", "Com licença", "kohng lee-SEHN-sah", "A"],
     ["howmuch", "Quanto custa isto?", "KWAN-too KOOSH-tah EESH-too", "A"], ["bill", "A conta, por favor.", "ah KOHN-tah, poor fah-VOHR", "A"],
-    ["toilet", "Onde é a casa de banho? (Brazil: o banheiro)", "OHN-deh eh ah KAH-zah deh BAH-nyoo", "A"], ["water", "Água", "AH-gwah", "A"]] },
+    ["toilet", "Onde é a casa de banho?", "OHN-deh eh ah KAH-zah deh BAH-nyoo", "A"], ["water", "Água", "AH-gwah", "A"]] },
   el: { name: "Greek", rows: [
     ["veg", "Είμαι χορτοφάγος.", "EE-meh hor-toh-FAH-ghos", "A"],
     ["nomeat", "Δεν τρώω κρέας. Δεν τρώω ψάρι.", "den TROH-oh KREH-as. den TROH-oh PSAH-ree", "B"],
     ["eggs", "Τρώω αυγά.", "TROH-oh av-GHAH", "B"],
     ["hasmeat", "Έχει κρέας ή ψάρι αυτό;", "EH-hee KREH-as ee PSAH-ree af-TOH", "B"],
-    ["hello", "Γειά σας", "ya sas", "A"], ["please", "Παρακαλώ", "pah-rah-kah-LOH", "A"], ["thanks", "Ευχαριστώ", "ef-hah-ree-STOH", "A"], ["excuse", "Με συγχωρείτε", "meh seen-hoh-REE-teh", "A"],
-    ["howmuch", "Πόσα κοστίζει αυτό;", "POH-sah kos-TEE-zee af-TOH", "A"], ["bill", "Τον λογαριασμό, παρακαλώ.", "ton loh-ghah-ree-az-MOH, pah-rah-kah-LOH", "B"],
+    ["vegdish", "Έχετε κάτι χορτοφαγικό;", "EH-heh-teh KAH-tee hor-toh-fa-yee-KOH", "B"],
+    ["stock", "Έχει ζωμό κρέατος;", "EH-hee zoh-MOH KREH-ah-tos", "B"],
+    ["hello", "Γεια σας", "ya sas", "A"], ["please", "Παρακαλώ", "pah-rah-kah-LOH", "A"], ["thanks", "Ευχαριστώ", "ef-hah-ree-STOH", "A"], ["excuse", "Με συγχωρείτε", "meh seen-hoh-REE-teh", "A"],
+    ["howmuch", "Πόσο κάνει αυτό;", "POH-so KAH-nee af-TOH", "B"], ["bill", "Τον λογαριασμό, παρακαλώ.", "ton loh-ghah-ree-az-MOH, pah-rah-kah-LOH", "B"],
     ["toilet", "Πού είναι η τουαλέτα;", "poo EE-neh ee too-ah-LEH-tah", "A"], ["water", "Νερό", "neh-ROH", "B"]] },
   tr: { name: "Turkish", rows: [
     ["veg", "Ben vejetaryenim. Et yemem.", "ben veh-zheh-tar-yeh-NEEM. et yeh-MEHM", "B"],
-    ["nomeat", "Et ve balık yemem.", "et veh bah-LUHK yeh-MEHM", "B"],
+    ["nomeat", "Et, tavuk ve balık yemem.", "et, tah-VOOK veh bah-LUHK yeh-MEHM", "B"],
     ["eggs", "Yumurta olur.", "yoo-moor-TAH oh-LOOR", "B"],
-    ["hasmeat", "İçinde et var mı?", "ee-chin-DEH et var muh", "B"],
+    ["hasmeat", "İçinde et, tavuk veya balık var mı?", "ee-chin-DEH et, tah-VOOK veh-YAH bah-LUHK var muh", "B"],
     ["vegdish", "Etsiz yemeğiniz var mı?", "et-SEEZ yeh-meh-ee-NEEZ var muh", "B"],
-    ["stock", "Et suyu var mı?", "et soo-YOO var muh", "B"],
+    ["stock", "İçinde et suyu veya tavuk suyu var mı?", "ee-chin-DEH et soo-YOO veh-YAH tah-VOOK soo-YOO var muh", "B", "Is there meat or chicken stock in it?"],
     ["hello", "Merhaba", "mehr-hah-BAH", "A"], ["please", "Lütfen", "LOOT-fen", "A"], ["thanks", "Teşekkür ederim", "teh-shek-KEWR eh-deh-REEM", "A"], ["excuse", "Bakar mısınız?", "bah-KAR muh-suh-NUHZ", "A"],
     ["howmuch", "Kaç para?", "kach pah-RAH", "A"], ["bill", "Hesap lütfen.", "heh-SAHP LOOT-fen", "A"],
     ["toilet", "Tuvalet nerede?", "too-vah-LET neh-reh-DEH", "A"], ["water", "Su", "soo", "A"]] },
@@ -82,6 +84,7 @@ export const LANGS = {
     ["veg", "ベジタリアンです。", "bejitarian desu", "A"],
     ["nomeat", "肉と魚は食べません。", "niku to sakana wa tabemasen", "A"],
     ["eggs", "卵は食べられます。", "tamago wa taberaremasu", "B"],
+    ["hasmeat", "これに肉や魚は入っていますか？", "kore ni niku ya sakana wa haitte imasu ka?", "B"],
     ["vegdish", "肉や魚を使っていない料理はありますか？", "niku ya sakana o tsukatte inai ryōri wa arimasu ka?", "A"],
     ["nodashi", "かつおや煮干しのだしも食べられません。", "katsuo ya niboshi no dashi mo taberaremasen", "A"],
     ["stock", "これに魚のだしは入っていますか？", "kore ni sakana no dashi wa haitte imasu ka?", "A", "Does this contain fish stock (dashi)?"],
@@ -89,40 +92,45 @@ export const LANGS = {
     ["hello", "こんにちは", "konnichiwa", "A"], ["please", "お願いします", "onegaishimasu", "A"], ["thanks", "ありがとうございます", "arigatō gozaimasu", "B"], ["excuse", "すみません", "sumimasen", "A"],
     ["howmuch", "いくらですか？", "ikura desu ka?", "A"], ["bill", "お会計をお願いします。", "o-kaikei o onegaishimasu", "B"],
     ["toilet", "トイレはどこですか？", "toire wa doko desu ka?", "A"], ["water", "お水をください。", "o-mizu o kudasai", "B"]] },
-  th: { name: "Thai", note: "ครับ khráp is what a man ends a sentence with, ค่ะ khâ is for a woman.", rows: [
+  th: { name: "Thai", note: "A man ends with ครับ khráp. A woman ends with ค่ะ khâ, but in a question with คะ khá.", rows: [
     ["veg", "ผม / ดิฉัน กินมังสวิรัติ", "phǒm (man) / dì-chǎn (woman) kin mang-sà-wí-rát", "B"],
     ["nomeat", "ไม่เอาเนื้อสัตว์ ไม่เอาปลา ครับ / ค่ะ", "mâi ao néua sàt, mâi ao plaa, khráp / khâ", "A"],
     ["eggs", "กินไข่ได้ ครับ / ค่ะ", "kin khài dâi, khráp / khâ", "B"],
-    ["hasmeat", "มีเนื้อสัตว์ไหม ครับ / ค่ะ", "mii néua sàt mái, khráp / khâ", "B"],
-    ["vegdish", "มีอาหารมังสวิรัติไหม ครับ / ค่ะ", "mii aa-hǎan mang-sà-wí-rát mái, khráp / khâ", "A"],
+    ["hasmeat", "มีเนื้อสัตว์หรือปลาไหม ครับ / คะ", "mii néua sàt rʉ̌ʉ plaa mái, khráp / khá", "B"],
+    ["vegdish", "มีอาหารมังสวิรัติไหม ครับ / คะ", "mii aa-hǎan mang-sà-wí-rát mái, khráp / khá", "A"],
     ["nofishsauce", "ไม่ใส่น้ำปลา ครับ / ค่ะ", "mâi sài nám plaa, khráp / khâ", "A"],
-    ["nooyster", "ไม่ใส่ซอสหอยนางรม ครับ / ค่ะ", "mâi sài sót hǒi naang rom, khráp / khâ", "A"],
+    ["nooyster", "ไม่ใส่น้ำมันหอย ครับ / ค่ะ", "mâi sài nám man hǒi, khráp / khâ", "B"],
     ["noshrimp", "ไม่ใส่กะปิ ครับ / ค่ะ", "mâi sài gà-pì, khráp / khâ", "A"],
     ["hello", "สวัสดี ครับ / ค่ะ", "sa-wat-dii khráp / khâ", "A"], ["thanks", "ขอบคุณ ครับ / ค่ะ", "khòp khun khráp / khâ", "A"], ["excuse", "ขอโทษ", "khǒo thôot", "A"],
-    ["howmuch", "เท่าไหร่ ครับ / ค่ะ", "thâo-rài khráp / khâ", "B"], ["bill", "เก็บเงินด้วย", "kèp ngern dûai", "A"],
+    ["howmuch", "เท่าไหร่ ครับ / คะ", "thâo-rài khráp / khá", "B"], ["bill", "เก็บเงินด้วย", "kèp ngern dûai", "A"],
     ["toilet", "ห้องน้ำอยู่ที่ไหน", "hông náam yùu thîi nǎi", "A"], ["water", "น้ำเปล่า", "náam plào", "A"]] },
   vi: { name: "Vietnamese", rows: [
     ["veg", "Tôi ăn chay.", "toy an chai", "A"],
-    ["nomeat", "Không thịt. Không cá.", "khohm tit. khohm ga", "B"],
+    ["nomeat", "Không thịt. Không cá.", "khohng tit. khohng kah", "B"],
     ["eggs", "Trứng thì được.", "chuhng tee duh-uhk", "B"],
-    ["hasmeat", "Có thịt hoặc cá không?", "go tit hwak ga khohm", "B"],
-    ["vegdish", "Có món chay không?", "go mon chai khohm", "B"],
-    ["nofishsauce", "Không nước mắm.", "khohm nuhk mum", "A"],
-    ["hello", "Xin chào", "seen jow", "A"], ["please", "Làm ơn", "lam uhn", "A"], ["thanks", "Cảm ơn", "gam uhn", "A"],
+    ["hasmeat", "Có thịt hoặc cá không?", "kaw tit hwak kah khohng", "B"],
+    ["vegdish", "Có món chay không?", "kaw mon chai khohng", "B"],
+    ["vegpho", "Có phở chay không?", "kaw fuh chai khohng", "B"],
+    ["nofishsauce", "Không nước mắm.", "khohng nuhk mum", "A"],
+    ["noshrimp", "Không mắm tôm.", "khohng mum tohm", "B"],
+    ["hello", "Xin chào", "seen jow", "A"], ["please", "Làm ơn", "lam uhn", "A"], ["thanks", "Cảm ơn", "gahm uhn", "A"],
     ["howmuch", "Bao nhiêu tiền?", "bao nyew tyen", "A"], ["bill", "Thanh toán tiền giúp tôi.", "tang twan tyen zoop toy", "A"],
     ["toilet", "Nhà vệ sinh ở đâu?", "nya vay sin uh doh", "A"], ["water", "Nước", "nuhk", "A"]] },
   id: { name: "Indonesian", rows: [
     ["veg", "Saya vegetarian.", "SAH-yah veh-geh-tah-ree-AHN", "A"],
-    ["nomeat", "Saya tidak makan daging dan ikan.", "SAH-yah TEE-dahk MAH-kahn DAH-ging dahn EE-kahn", "B"],
+    ["nomeat", "Saya tidak makan daging, ayam, atau ikan.", "SAH-yah TEE-dahk MAH-kahn DAH-ging, AH-yahm, AH-tow EE-kahn", "B"],
     ["eggs", "Telur boleh.", "teh-LOOR BOH-leh", "B"],
-    ["hasmeat", "Ada daging atau ikan?", "AH-dah DAH-ging AH-tow EE-kahn", "B"],
+    ["hasmeat", "Ada daging, ayam, atau ikan di dalamnya?", "AH-dah DAH-ging, AH-yahm, AH-tow EE-kahn dee dah-LAHM-nyah", "B"],
+    ["vegdish", "Ada makanan vegetarian?", "AH-dah mah-KAH-nahn veh-geh-tah-ree-AHN", "B"],
+    ["hasshrimp", "Ada terasi?", "AH-dah teh-RAH-see", "B"],
     ["noshrimp", "Tanpa terasi, ya.", "TAHN-pah teh-RAH-see, yah", "B"],
     ["hello", "Halo", "HAH-loh", "B"], ["please", "Tolong", "TOH-long", "B"], ["thanks", "Terima kasih", "teh-REE-mah KAH-see", "B"], ["excuse", "Permisi", "per-MEE-see", "B"],
     ["howmuch", "Berapa harganya?", "beh-RAH-pah har-GAH-nyah", "B"], ["bill", "Minta bonnya, ya.", "MIN-tah BON-nyah, yah", "B"],
     ["toilet", "Toilet di mana?", "TOY-let dee MAH-nah", "B"], ["water", "Air putih", "AH-eer POO-tih", "B"]] },
   hi: { name: "Hindi", rows: [
     ["veg", "मैं शाकाहारी हूँ।", "main shākāhārī hūn", "A"],
-    ["nomeat", "मैं मांस और मछली नहीं खाता (man) / खाती (woman) हूँ।", "main māns aur machlī nahīn khātā / khātī hūn", "B"],
+    ["nomeat", "मैं मांस और मछली नहीं खाता हूँ।", "main māns aur machlī nahīn khātā hūn", "B"],
+    ["nomeatf", "मैं मांस और मछली नहीं खाती हूँ।", "main māns aur machlī nahīn khātī hūn", "B"],
     ["eggs", "अंडा चलेगा।", "anḍā chalegā", "B"],
     ["hasmeat", "इसमें मांस या मछली है?", "isme māns yā machlī hai?", "B"],
     ["vegdish", "शाकाहारी खाना है?", "shākāhārī khānā hai?", "B"],
@@ -131,22 +139,29 @@ export const LANGS = {
     ["toilet", "टॉयलेट कहाँ है?", "toilet kahān hai?", "A"], ["water", "पानी", "pānī", "A"]] },
 };
 
+// Brazil: the same list, with the Brazilian word for toilet.
+LANGS.br = { name: "Portuguese (Brazil)", tag: "pt-BR", rows: LANGS.pt.rows.map((r) => (r[0] === "toilet" ? ["toilet", "Onde é o banheiro?", "OHN-jee eh oo bah-NYAY-roo", "B"] : r)) };
+
 // Which language(s) to offer for a country (ISO code); the first is the default. Home is India, so India is Hindi.
 export const OF_COUNTRY = {
   IT: ["it"], SM: ["it"], VA: ["it"], FR: ["fr"], MC: ["fr"], ES: ["es"], AD: ["es"], MX: ["es"], AR: ["es"], CO: ["es"], PE: ["es"], CL: ["es"], CU: ["es"],
-  DE: ["de"], AT: ["de"], LI: ["de"], CH: ["de", "fr", "it"], BE: ["fr", "de"], LU: ["fr", "de"], PT: ["pt"], BR: ["pt"], GR: ["el"], CY: ["el", "tr"], TR: ["tr"],
+  DE: ["de"], AT: ["de"], LI: ["de"], CH: ["de", "fr", "it"], BE: ["fr", "de"], LU: ["fr", "de"], PT: ["pt"], BR: ["br"], GR: ["el"], CY: ["el", "tr"], TR: ["tr"],
   JP: ["ja"], TH: ["th"], VN: ["vi"], ID: ["id"], IN: ["hi"],
 };
 // When the country is not known yet: a word in the destination or town.
 export const OF_NAME = [
-  [/ital|rome|roma|milan|venice|venezia|florence|firenze|naples|napoli|amalfi|tuscan|sicil|sardin/i, "IT"], [/japan|tokyo|kyoto|osaka|nara|hiroshima|hokkaido|okinawa/i, "JP"],
-  [/thai|bangkok|phuket|chiang|krabi|pattaya/i, "TH"], [/vietnam|hanoi|saigon|ho chi minh|da nang|hoi an/i, "VN"], [/indonesia|bali|jakarta|java|lombok|ubud/i, "ID"],
-  [/greece|athens|santorini|crete|mykonos/i, "GR"], [/turk|istanbul|cappadocia|antalya/i, "TR"], [/portugal|lisbon|porto|algarve/i, "PT"], [/spain|madrid|barcelona|seville|andalus/i, "ES"],
-  [/france|paris|nice|lyon|provence/i, "FR"], [/germany|berlin|munich|bavaria|hamburg/i, "DE"], [/india|goa|delhi|mumbai|kerala|jaipur|rajasthan|bengaluru|bangalore/i, "IN"],
-];
+  ["italy|italia|italian|rome|roma|milan|milano|venice|venezia|florence|firenze|naples|napoli|amalfi|tuscany|toscana|sicily|sicilia|sardinia|sardegna", "IT"],
+  ["japan|tokyo|kyoto|osaka|nara|hiroshima|hokkaido|okinawa", "JP"], ["thailand|bangkok|phuket|chiang mai|krabi|pattaya", "TH"],
+  ["vietnam|hanoi|saigon|ho chi minh|da nang|hoi an", "VN"], ["indonesia|bali|jakarta|lombok|ubud", "ID"], ["greece|athens|santorini|crete|mykonos", "GR"],
+  ["turkey|türkiye|turkiye|istanbul|cappadocia|antalya", "TR"], ["portugal|lisbon|lisboa|porto|algarve", "PT"], ["spain|madrid|barcelona|seville|andalusia", "ES"],
+  ["france|paris|lyon|provence", "FR"], ["germany|berlin|munich|bavaria|hamburg", "DE"], ["switzerland|zurich|geneva|lucerne|zermatt", "CH"], ["austria|vienna|salzburg|innsbruck", "AT"],
+  ["belgium|brussels|bruges|antwerp", "BE"], ["brazil|brasil|rio de janeiro|rio|sao paulo|são paulo", "BR"], ["mexico|méxico|cancun|cancún", "MX"], ["cyprus|nicosia|paphos", "CY"],
+  ["netherlands|holland|amsterdam|rotterdam", "NL"], ["romania|bucharest", "RO"], ["slovenia|ljubljana", "SI"], ["poland|warsaw|krakow|kraków", "PL"], ["croatia|zagreb|dubrovnik|split", "HR"], ["hungary|budapest", "HU"], ["czechia|czech republic|prague", "CZ"], ["china|beijing|shanghai", "CN"], ["south korea|korea|seoul", "KR"],
+  ["india|goa|delhi|mumbai|kerala|jaipur|rajasthan|bengaluru|bangalore", "IN"],
+].map(([re, cc]) => [new RegExp(`(?<![\\p{L}])(?:${re})(?![\\p{L}])`, "iu"), cc]);
 export const SOURCES = [
   ["Wikivoyage phrasebooks (Italian, French, Spanish, German, Portuguese, Turkish, Thai, Vietnamese, Hindi) as copied on Sygic Travel", "https://guides.travel.sygic.com/production/en/Italian_phrasebook"],
-  ["Wikibooks, Vegan and vegetarian phrases (Italian)", "https://kwx.liehendr.com/content/wikibooks_en_all_maxi_2021-03/A/Vegan_and_vegetarian_phrases/Italian"],
+  ["Wikibooks, Vegan and vegetarian phrases (Italian)", "https://en.wikibooks.org/wiki/Vegan_and_vegetarian_phrases"],
   ["Get Around Japan, vegetarian phrases and dashi", "https://www.getaroundjapan.jp/?p=11472"],
   ["Messy Vegan Cook, vegetarian Thai phrases", "https://messyvegancook.com/vegetarian-thai-phrases-and-tips-on-ordering-vegan-food-in-thailand/"],
   ["Vietnam Tourism, a vegetarian guide to Vietnam", "https://vietnam.travel/things-to-do/vegetarian-guide-vietnam"],
