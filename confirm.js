@@ -29,7 +29,10 @@ export function askDialog(message, okLabel = "OK", { danger = true } = {}) {
     yes.onclick = () => { answer = true; d.close(); };
     no.onclick = () => d.close();
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // tap outside = cancel
-    d.addEventListener("close", () => { d.remove(); resolve(answer); });
+    const born = Date.now();
+    const back = () => { if (Date.now() - born > 120) d.close(); }; // the Back button answers no (not the menu that opened this closing itself)
+    window.addEventListener("popstate", back);
+    d.addEventListener("close", () => { window.removeEventListener("popstate", back); d.remove(); resolve(answer); });
     document.body.append(d);
     d.showModal();
     no.focus(); // the safe choice is the one a stray Enter picks

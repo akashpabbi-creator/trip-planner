@@ -302,19 +302,21 @@ let applyingAll = false;
 const samePlace = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
 const isGone = (c, i) => (c.applied || []).includes(i) || (c.skipped || []).includes(i);
 async function claim(c, i) {
-  let got = false, ran;
-  const ranP = new Promise((r) => (ran = r));
-  await ctx.S.store.txTrip(ctx.S.tripId, (cur) => {
+  let got = false;
+  const p = ctx.S.store.txTrip(ctx.S.tripId, (cur) => {
     got = false;
     const cc = cur.changes;
-    if (!cc || cc.at !== c.at || cc.by !== c.by || isGone(cc, i)) return (ran(), null);
+    if (!cc || cc.at !== c.at || cc.by !== c.by || isGone(cc, i)) return null;
     got = true;
-    ran();
     return { changes: { ...cc, applied: [...(cc.applied || []), i] }, ...ctx.stampMe() };
   });
-  // On a weak connection the write can still be on its way when the call returns (it gives up waiting after 3 s). Wait until
-  // the claim has really been decided, or the change would be marked taken without anything being applied, or applied twice.
-  await Promise.race([ranP, new Promise((r) => setTimeout(r, 25000))]);
+  await p;
+  // On a weak connection the call above gives up waiting after 3 s while the transaction is still on its way. Two people tapping at once
+  // are told apart by the server, so wait for it: if the transaction fails, nothing was claimed.
+  if (got && p.confirmed && navigator.onLine) {
+    try { await Promise.race([p.confirmed, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("slow"), { slow: true })), 25000))]); }
+    catch (e) { if (!e?.slow) return false; }
+  }
   return got;
 }
 // Gives a taken change back (it failed): to "skipped" when it can't be done, or to the waiting list when it was a hiccup.

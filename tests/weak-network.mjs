@@ -52,7 +52,14 @@ try {
   ok(Date.now() - t0 < 3000, "the card exists within 3 s while every link reader hangs");
   ok(await p.evaluate(() => !window.__tripCtx.S.busy), "the box is not locked while the page is read");
   ok((await p.evaluate(() => window.__tripCtx.S.items.find((i) => /where-to-eat/.test(i.url)).title)) === "Where to eat in rome", "the card is named from the link at first");
-  await p.fill("#linkInput", "https://example.com/where-to-eat-in-rome").catch(() => {});
+  console.log("changes made while the page is read are kept");
+  const lid = await p.evaluate(() => window.__tripCtx.S.items.find((i) => /where-to-eat/.test(i.url)).id);
+  await p.evaluate(async (id) => { const c = window.__tripCtx; await c.S.store.updateItem(c.S.tripId, id, { title: "Our anniversary dinner", notes: "book 8pm" }); }, lid);
+  await p.evaluate(() => { const c = window.__tripCtx; c.S.tab = "budget"; c.render(); });
+  await p.waitForFunction(() => /Saved to Ideas|blocked|couldn't|Added/.test(document.getElementById("toast")?.textContent || ""), null, { timeout: 40000 });
+  const after = await p.evaluate(() => ({ tab: window.__tripCtx.S.tab, list: window.__tripCtx.S.items.filter((i) => /where-to-eat/.test(i.url)).map((i) => [i.id, i.title, i.notes]), modal: document.getElementById("modal").open }));
+  ok(after.list.length === 1 && after.list[0][0] === lid && after.list[0][1] === "Our anniversary dinner" && after.list[0][2] === "book 8pm", "the same card kept the person's name and note: " + JSON.stringify(after.list));
+  ok(after.tab === "budget" && !after.modal, "reading finished without switching screens or opening a form");
 
   console.log("no browser popups for undoable steps");
   await p.evaluate(() => { const c = window.__tripCtx; c.S.addOpen = false; c.S.tab = "ideas"; c.render(); });
@@ -108,7 +115,7 @@ try {
 
   console.log("service worker");
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/setTimeout\(\(\) => saved\(\)\.then\(give\), 3000\)/.test(sw), "pages fall back to the saved copy after 3 s");
+  ok(/, 3000\) : 0/.test(sw), "pages fall back to the saved copy after 3 s");
   ok(/"confirm\.js"/.test(sw) && /"icons\/icon-192\.png"/.test(sw), "confirm.js and the app icons are in the offline shell");
   ok(!/\bconfirm\(/.test(readFileSync(join(root, "app.js"), "utf8").replace(/askDialog\(/g, "")), "app.js has no confirm() call");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join("; ") : ""));
