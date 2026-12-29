@@ -26,6 +26,8 @@ const route = (page) => page.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => 
   if (/googleapis\.com\/(upload\/)?drive\/v3\/files/.test(u)) {
     drive.push({ m, u: decodeURIComponent(u), body });
     const j = (o) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o) });
+    if (/PICKFAIL\w*\/copy/.test(u)) return r.fulfill({ status: 403, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{\"error\":{\"message\":\"copy refused\"}}" });
+    if (m === "GET" && /alt=media/.test(u)) return r.fulfill({ status: 200, contentType: "application/pdf", headers: { "access-control-allow-origin": "*" }, body: "bytes of " + (u.match(/files\/([^?/]+)/) || [])[1] });
     if (m === "GET") return j({ files: [] });
     if (/uploadType=multipart/.test(u)) { const name = (body.match(/"name":"([^"]+)"/) || [])[1]; return j({ id: "file" + drive.length, name, webViewLink: "https://drive.google.com/file/d/file" + drive.length + "/view" }); }
     if (m === "POST") { const name = (body.match(/"name":"([^"]+)"/) || [])[1]; return j({ id: "sub-" + name, name, webViewLink: "https://drive.google.com/x" }); }
@@ -231,6 +233,54 @@ try {
   await p.setInputFiles("[data-docfile]", { name: "visa2.pdf", mimeType: "application/pdf", buffer: pdf("visa2") });
   await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dp2"); return d.inDrive === true && d.driveId && d.driveId !== "PICKED222222222" && !d.picked; }, null, { timeout: 15000 });
   ok(!drive.slice(before4).some((x) => /PICKED222222222/.test(x.u) && (/upload/.test(x.u) || /trashed/.test(x.body))), "replacing a picked document uploads a new Drive file and never writes to the original");
+  console.log("picking from Drive copies the file into the trip folder and leaves the original alone");
+  const stubPicker = (f) => C((f) => {
+    window.google = { picker: { ViewId: { DOCS: 1 }, Action: { PICKED: "picked", CANCEL: "cancel" },
+      DocsView: class { setIncludeFolders() { return this; } },
+      PickerBuilder: class { addView() { return this; } setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; } setTitle() { return this; }
+        setCallback(cb) { this.cb = cb; return this; } build() { return { setVisible: () => setTimeout(() => this.cb({ action: "picked", docs: [f] }), 10) }; } } } };
+  }, f);
+  const pickOne = async (f, title) => {
+    await stubPicker(f);
+    await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+    await p.click("#dc-handy [data-action=docAdd]");
+    await p.click("[data-docpick=drive]");
+    await p.waitForSelector("[data-docsave]");
+    await p.fill("[name=title]", title);
+    await p.click("[data-docsave]");
+  };
+  const toastText = () => p.evaluate(() => [...document.querySelectorAll(".toast, #toast, [role=status]")].map((x) => x.textContent).join(" | "));
+  const before5 = drive.length;
+  await pickOne({ id: "PICKSMALL12345", name: "small.pdf", mimeType: "application/pdf", sizeBytes: "500", url: "https://drive.google.com/file/d/PICKSMALL12345/view" }, "Small pick");
+  await p.waitForFunction(() => { const d = (window.__tripCtx.S.trip.papers || []).find((x) => x.title === "Small pick"); return d && d.inDrive && d.driveId && d.driveId !== "PICKSMALL12345"; }, null, { timeout: 15000 });
+  await p.waitForTimeout(1500);
+  const sm = await C(() => window.__tripCtx.S.trip.papers.find((x) => x.title === "Small pick"));
+  ok(drive.slice(before5).some((x) => x.m === "POST" && /PICKSMALL12345\/copy/.test(x.u)) && !drive.slice(before5).some((x) => /uploadType=multipart/.test(x.u)) && sm.chunks >= 1, "a small file is copied by Google (full quality), no upload of the reduced phone copy, and the bytes are still saved for offline");
+  ok(!drive.slice(before5).some((x) => /PICKSMALL12345/.test(x.u) && x.m !== "GET" && !/\/copy/.test(x.u)), "the small original only got a download and the copy call");
+  const before6 = drive.length;
+  await pickOne({ id: "PICKBIG123456", name: "big.pdf", mimeType: "application/pdf", sizeBytes: String(9 * 1024 * 1024), url: "https://drive.google.com/file/d/PICKBIG123456/view" }, "Big pick");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.papers || []).some((x) => x.title === "Big pick" && x.driveId), null, { timeout: 15000 });
+  const big = await C(() => window.__tripCtx.S.trip.papers.find((x) => x.title === "Big pick"));
+  ok(drive.slice(before6).some((x) => x.m === "POST" && /PICKBIG123456\/copy/.test(x.u)) && big.driveId !== "PICKBIG123456" && big.inDrive && !big.linkOnly, "a big file is copied by Google and the document points at the copy");
+  await p.waitForTimeout(1500);
+  ok(!drive.slice(before6).some((x) => /PICKBIG123456/.test(x.u) && x.m !== "GET" && !/\/copy/.test(x.u)), "the big original is never renamed, moved or trashed");
+  console.log("when Google refuses the copy");
+  const before7 = drive.length;
+  await pickOne({ id: "PICKFAILSM12345", name: "refused.pdf", mimeType: "application/pdf", sizeBytes: "500", url: "https://drive.google.com/file/d/PICKFAILSM12345/view" }, "Refused small");
+  await p.waitForFunction(() => { const d = (window.__tripCtx.S.trip.papers || []).find((x) => x.title === "Refused small"); return d && d.driveId && d.driveId !== "PICKFAILSM12345"; }, null, { timeout: 15000 });
+  ok(drive.slice(before7).some((x) => /uploadType=multipart/.test(x.u)), "a small file whose copy fails is uploaded from the saved bytes instead");
+  await pickOne({ id: "PICKFAILBIG12345", name: "refusedbig.pdf", mimeType: "application/pdf", sizeBytes: String(9 * 1024 * 1024), url: "https://drive.google.com/file/d/PICKFAILBIG12345/view" }, "Refused big");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.papers || []).some((x) => x.title === "Refused big"), null, { timeout: 15000 });
+  const rb = await C(() => window.__tripCtx.S.trip.papers.find((x) => x.title === "Refused big"));
+  ok(rb.linkOnly === true && rb.driveId === "PICKFAILBIG12345" && /PICKFAILBIG12345/.test(rb.url), "a big file whose copy fails stays a link to the original");
+  ok(/Couldn.t copy it to the trip folder/.test(await toastText()), "and the user is told it only links to the original: " + (await toastText()).slice(0, 120));
+  console.log("no shared copy and no folder: the link is kept");
+  await C(() => { const S = window.__tripCtx.S; window.__oldPut = S.store.putFile; S.store.putFile = async () => { throw new Error("sync down"); }; const d = S.trip.driveFolder; window.__oldFolder = d; S.trip.driveFolder = null; });
+  await pickOne({ id: "PICKNOSYNC1234", name: "nosync.pdf", mimeType: "application/pdf", sizeBytes: "500", url: "https://drive.google.com/file/d/PICKNOSYNC1234/view" }, "No sync pick");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.papers || []).some((x) => x.title === "No sync pick"), null, { timeout: 15000 });
+  const ns = await C(() => window.__tripCtx.S.trip.papers.find((x) => x.title === "No sync pick"));
+  ok(ns.linkOnly === true && ns.driveId === "PICKNOSYNC1234" && ns.url, "if the shared copy can't be saved and there is no folder, the original's link is kept (never an empty document)");
+  await C(() => { const S = window.__tripCtx.S; S.store.putFile = window.__oldPut; S.trip.driveFolder = window.__oldFolder; });
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;

@@ -52,6 +52,8 @@ export async function renameMove(token, id, { name, from, to }) {
   const moves = from && to && from !== to ? `&addParents=${to}&removeParents=${from}` : !from && to ? `&addParents=${to}` : "";
   return api(token, `${FILES_URL}/${id}?fields=id,name,parents,webViewLink${moves}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(name ? { name } : {}) });
 }
+// A copy of a Drive file, made by Google inside the given folder (the original is not touched).
+export const copyFile = (token, id, { name, parent }) => api(token, `${FILES_URL}/${id}/copy?supportsAllDrives=true&fields=id,name,webViewLink`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, parents: [parent] }) });
 // Drive trash (recoverable for 30 days), never a permanent delete.
 export const trashFile = (token, id) => api(token, `${FILES_URL}/${id}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
 export async function fileParents(token, id) {

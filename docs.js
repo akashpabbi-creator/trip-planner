@@ -6,7 +6,7 @@
 // the normal sync, plus Cache Storage (trips-docs-v1) so the viewer opens at once, offline too.
 // Record: { id, title, kind: flight|stay|ticket|paper|other, name, ext, mime, size, hash, chunks, url?, driveId?, inDrive,
 //           driveName?, driveSub?, driveFolderId?, by, at }  (the id is also the file id in trips/{id}/files).
-import { DOC_FOLDERS, ensureSubfolder, docFileName, uploadFile, replaceContent, renameMove, trashFile, downloadFile, pickDriveFile } from "./drive.js";
+import { DOC_FOLDERS, ensureSubfolder, docFileName, uploadFile, replaceContent, renameMove, copyFile, trashFile, downloadFile, pickDriveFile } from "./drive.js";
 
 const MAX_BYTES = 5 * 1024 * 1024; // bigger files stay in Drive only
 const CHUNK = 600000; // raw bytes per chunk: about 800 KB of base64, under Firestore's 1 MiB doc limit
@@ -344,9 +344,22 @@ export function init(ctx) {
       return;
     }
     const id = "d" + uid() + uid();
-    const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: !!drive, by: S.me.email, at: Date.now() };
-    // picked: the user's own Drive file. It is filed into the trip folder as before, but removing the document never trashes it and Replace never overwrites it.
-    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name, picked: true });
+    // A file picked from Drive is COPIED into the trip folder (by Google, so photos keep their full quality): the original is never
+    // renamed, moved, overwritten or trashed. If Google can't copy it and we hold the bytes, they are uploaded instead; if we hold
+    // nothing either, the document stays a plain link to the original (linkOnly).
+    const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: false, by: S.me.email, at: Date.now() };
+    let copyFailed = false;
+    if (drive && canFile()) {
+      try {
+        const parent = pk === "booking" ? (S.trip.bookings || []).find((b) => b.id === pid) : pk === "stop" ? S.items.find((i) => i.id === pid) : null;
+        const fileName = docFileName(title, parent ? dateOfParent({ kind: pk, parent }) : "", rec.ext);
+        const sub = DOC_FOLDERS[kind] || DOC_FOLDERS.other;
+        const tk = await S.store.driveToken();
+        const subId = await ensureSubfolder(tk, folderId(), sub);
+        const c = await copyFile(tk, drive.id, { name: fileName, parent: subId });
+        Object.assign(rec, { driveId: c.id, url: c.webViewLink || "", inDrive: true, driveName: fileName, driveSub: sub, driveFolderId: subId });
+      } catch (e) { console.warn("drive copy", e); copyFailed = true; }
+    }
     let synced = false;
     if (file && size <= MAX_BYTES) {
       const small = await downscale(file);
@@ -358,9 +371,14 @@ export function init(ctx) {
     } else if (file && !drive && !canFile()) {
       throw new Error("That file is over 5 MB and this trip has no Drive folder for you to file it in.");
     } else if (file) { await cachePut({ id, mime }, file); cached.add(id); }
+    // Nothing of the picked file is saved anywhere (no copy, no bytes): keep the link to the original so it isn't lost.
+    const linked = !!drive && !rec.driveId && !synced;
+    if (linked) Object.assign(rec, { driveId: drive.id, url: drive.url, inDrive: true, linkOnly: true });
     await addToParent(pk, pid, rec);
     await ctx.log(`added the document “${title}”`);
-    if (file && !synced && size <= MAX_BYTES) toast("Saved on this phone. The shared copy isn't available yet, so the other phones will only get the Drive link.", 6000);
+    if (linked && (copyFailed || !canFile())) toast(copyFailed ? "Couldn't copy it to the trip folder, so this links to your original file in Drive." : "This trip has no Drive folder for you, so this links to your original file in Drive.", 6000);
+    else if (copyFailed && file) toast("Couldn't copy it inside Drive, so the copy saved on this phone is being uploaded instead.", 5000);
+    else if (file && !synced && size <= MAX_BYTES) toast("Saved on this phone. The shared copy isn't available yet, so the other phones will only get the Drive link.", 6000);
     else toast(canFile() ? "Document saved. Filing it in Drive…" : "Document saved.");
     fileAll(true).catch(() => {});
   }
