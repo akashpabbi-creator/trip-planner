@@ -345,7 +345,8 @@ export function init(ctx) {
     }
     const id = "d" + uid() + uid();
     const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: !!drive, by: S.me.email, at: Date.now() };
-    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name });
+    // picked: the user's own Drive file. It is filed into the trip folder as before, but removing the document never trashes it and Replace never overwrites it.
+    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name, picked: true });
     let synced = false;
     if (file && size <= MAX_BYTES) {
       const small = await downscale(file);
@@ -427,7 +428,7 @@ export function init(ctx) {
   function replaceStep(id) {
     const e = find(id); if (!e) return;
     modal(`<h3>${ic("paperclip")} Replace the file</h3>
-      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and ${linkOnly(e.d) ? "is saved in the app and uploaded to your Drive as a new file. The linked file is left alone." : "becomes a new version of the same file in Drive."}</p>
+      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and ${linkOnly(e.d) || e.d.picked ? "is saved in the app and uploaded to your Drive as a new file. The original file is left alone." : "becomes a new version of the same file in Drive."}</p>
       <input type="file" data-docfile accept="application/pdf,image/*">
       <div class="m-actions"><button type="button" data-close>Cancel</button></div>`);
     ctx.$form.querySelector("[data-docfile]").onchange = async (ev) => {
@@ -441,8 +442,8 @@ export function init(ctx) {
         await cachePut({ id, mime: small.type || f.type }, small);
         const ext = extOf(f.name, f.type);
         // A linked file isn't ours to overwrite: the new file becomes an app file of its own and is uploaded as a new Drive file.
-        const wasLink = linkOnly(e.d);
-        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name, ...(wasLink ? { linkOnly: false, url: "", driveId: "", inDrive: false, driveName: "", driveSub: "", driveFolderId: "" } : {}) }, true);
+        const wasLink = linkOnly(e.d) || e.d.picked === true;
+        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name, ...(wasLink ? { linkOnly: false, picked: false, url: "", driveId: "", inDrive: false, driveName: "", driveSub: "", driveFolderId: "" } : {}) }, true);
         const tk = canFile() && e.d.driveId && !wasLink ? S.store.driveTokenWarm?.() || (await S.store.driveToken().catch(() => null)) : null;
         if (tk) await replaceContent(tk, e.d.driveId, f, f.type);
         await ctx.log(`replaced the document “${e.d.title}”`);
@@ -456,7 +457,7 @@ export function init(ctx) {
     await removeFromParent(kind, pid, id);
     ctx.$modal.close();
     const stillUsed = all().some((x) => x.d.id === id);
-    if (!stillUsed) await S.store.txTrip(S.tripId, (c) => ({ docTrash: [...(c.docTrash || []), { id, driveId: linkOnly(rec) ? "" : rec.driveId || "", ...(linkOnly(rec) ? { linkOnly: true } : {}), chunks: rec.chunks || 1, at: Date.now() }] }));
+    if (!stillUsed) await S.store.txTrip(S.tripId, (c) => ({ docTrash: [...(c.docTrash || []), { id, driveId: linkOnly(rec) || rec.picked ? "" : rec.driveId || "", ...(linkOnly(rec) ? { linkOnly: true } : {}), chunks: rec.chunks || 1, at: Date.now() }] }));
     await ctx.log(`removed the document “${rec.title}”`);
     ctx.render();
     ctx.undoBar?.(`Removed “${rec.title}”`, async () => {

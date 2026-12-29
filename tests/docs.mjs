@@ -210,6 +210,27 @@ try {
   await p.setInputFiles("[data-docfile]", { name: "mine.pdf", mimeType: "application/pdf", buffer: pdf("mine") });
   await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dl2"); return d.inDrive === true && d.driveId && d.driveId !== "9ZyXwVuTsRqPoNmLk"; }, null, { timeout: 15000 });
   ok(!drive.slice(before2).some((x) => /9ZyXwVuTsRqPoNmLk/.test(x.u)), "the linked Drive file got no rename, move or content change; the replacement was uploaded as a new file");
+  console.log("a file picked from Drive is still filed, but removing or replacing the document never trashes or overwrites the original");
+  const before3 = drive.length;
+  await C(async () => { const S = window.__tripCtx.S; await S.store.txTrip(S.tripId, (c) => ({
+    bookings: c.bookings.map((x) => (x.id === "bk2" ? { ...x, docs: [...x.docs, { id: "dp1", title: "Picked passport", kind: "paper", name: "passport.pdf", ext: "pdf", mime: "application/pdf", size: 900, hash: "h-picked", chunks: 0, url: "https://drive.google.com/file/d/PICKED123456789/view", driveId: "PICKED123456789", driveName: "passport.pdf", inDrive: true, picked: true, by: "me" }] } : x)) })); });
+  await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+  await p.click(".bk-card[data-id=bk2] [data-action=docOpen][data-id=dp1]");
+  await p.waitForFunction(() => /Picked passport/.test(document.querySelector(".dc-view")?.textContent || ""));
+  await p.click("[data-docremove]");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.docTrash || []).some((t) => t.id === "dp1"));
+  await p.waitForTimeout(1200);
+  await C(async () => { await window.__tripCtx.fileDocs(true); });
+  ok(!drive.slice(before3).some((x) => /PICKED123456789/.test(x.u) && (x.m === "DELETE" || /trashed/.test(x.body))) && !(await C(() => window.__tripCtx.S.trip.docTrash.find((t) => t.id === "dp1").driveId)), "removing a picked document queues no Drive trash and no trash call reaches the original");
+  await C(async () => { const S = window.__tripCtx.S; await S.store.txTrip(S.tripId, (c) => ({ docTrash: [], bookings: c.bookings.map((x) => (x.id === "bk2" ? { ...x, docs: [...x.docs.filter((d) => d.id !== "dp1"), { id: "dp2", title: "Picked visa", kind: "paper", name: "visa.pdf", ext: "pdf", mime: "application/pdf", size: 900, hash: "h-picked2", chunks: 0, url: "https://drive.google.com/file/d/PICKED222222222/view", driveId: "PICKED222222222", driveName: "visa.pdf", inDrive: true, picked: true, by: "me" }] } : x)) })); });
+  const before4 = drive.length;
+  await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+  await p.click(".bk-card[data-id=bk2] [data-action=docOpen][data-id=dp2]");
+  await p.waitForFunction(() => /Picked visa/.test(document.querySelector(".dc-view")?.textContent || ""));
+  await p.click("[data-docreplace]");
+  await p.setInputFiles("[data-docfile]", { name: "visa2.pdf", mimeType: "application/pdf", buffer: pdf("visa2") });
+  await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dp2"); return d.inDrive === true && d.driveId && d.driveId !== "PICKED222222222" && !d.picked; }, null, { timeout: 15000 });
+  ok(!drive.slice(before4).some((x) => /PICKED222222222/.test(x.u) && (x.m !== "GET" || /upload/.test(x.u))), "replacing a picked document uploads a new Drive file and never writes to the original");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;
