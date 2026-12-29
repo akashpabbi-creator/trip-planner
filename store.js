@@ -254,7 +254,8 @@ async function firebaseStore(config) {
         return (await fs.getDoc(fs.doc(db, "aiUsers", email))).exists();
       } catch (e) {
         if (e.code === "permission-denied") return false;
-        return (await fs.getDocFromCache(fs.doc(db, "aiUsers", email)).catch(() => null))?.exists() || false; // offline: what we saw last time
+        const c = await fs.getDocFromCache(fs.doc(db, "aiUsers", email)).catch(() => null); // offline: what we saw last time
+        return c ? c.exists() : null; // null = couldn't tell yet, ask again when online
       }
     },
     // Creators: an `creators/{email}` doc lets that account create trips. Admins (AI users) manage the list and always count as creators.
@@ -263,7 +264,8 @@ async function firebaseStore(config) {
         return (await fs.getDoc(fs.doc(db, "creators", email))).exists();
       } catch (e) {
         if (e.code === "permission-denied") return false;
-        return (await fs.getDocFromCache(fs.doc(db, "creators", email)).catch(() => null))?.exists() || false; // offline: what we saw last time
+        const c = await fs.getDocFromCache(fs.doc(db, "creators", email)).catch(() => null); // offline: what we saw last time
+        return c ? c.exists() : null; // null = couldn't tell yet, ask again when online
       }
     },
     watchCreators: (cb, onErr) => fs.onSnapshot(fs.collection(db, "creators"), (s) => cb(s.docs.map((d) => ({ email: d.id, ...d.data() }))), onErr),

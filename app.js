@@ -1282,11 +1282,11 @@ function creatorsOpen() {
     try { await S.store.addCreator(email, S.me.email); inp.value = ""; toast(`${email} can now create trips.`); } catch (e) { toast(friendlyError(e).text); }
   };
   $form.querySelector("[data-cr-add]").onclick = add;
-  $form.addEventListener("click", async (e) => {
+  $form.querySelector("[data-creators]").onclick = async (e) => {
     const b = e.target.closest("[data-rm]");
     if (!b) return;
     try { await S.store.removeCreator(b.dataset.rm); toast(`${b.dataset.rm} can no longer create trips.`); } catch (er) { toast(friendlyError(er).text); }
-  });
+  };
   unsub = S.store.watchCreators((l) => { list = l; paint(); }, () => {});
   $modal.addEventListener("close", () => unsub?.(), { once: true });
   $modal.showModal();
@@ -2538,7 +2538,8 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, ch
   }
   S.store.onSync?.((st) => { S.sync = st; renderSync(); });
   S.store.onWriteError?.((e) => toast(friendlyError(e).text, 6000));
-  let tripsUnsub = null, privUnsub = null;
+  let tripsUnsub = null, privUnsub = null, rolesRetry = null;
+  window.addEventListener("online", () => rolesRetry?.());
   S.store.onUser((u) => {
     S.me = u;
     tripsUnsub?.();
@@ -2575,26 +2576,33 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, ch
         else if (linked) notInvited(linked, u.email);
       }
       if (!S.tripId) render();
+      if (S.creator === null) rolesRetry?.(); // the first check couldn't tell
       handlePendingShare();
     }, (e) => {
       console.error(e);
       toast("Couldn't load trips: " + e.message);
     });
-    // Only accounts with a creators doc (or an aiUsers doc) can start trips.
-    S.store.isCreator(u.email).then((yes) => {
+    // Only accounts with a creators doc (or an aiUsers doc) can start trips; only aiUsers get Gemini and Claude.
+    // null from the store = couldn't tell (offline, nothing cached): stay unknown and ask again when online and when trips load.
+    const checkRoles = () => {
       if (S.me?.email !== u.email) return;
-      S.creator = S.creator || !!yes;
-      render();
-    }).catch(() => { if (S.me?.email === u.email && S.creator === null) { S.creator = false; render(); } });
-    // Only accounts with an aiUsers doc get Gemini and Claude.
-    S.store.aiUser(u.email).then((yes) => {
-      if (S.me?.email !== u.email || !yes) return;
-      S.aiUser = true;
-      S.creator = true;
-      S.store.ensureCreator(u.email).catch(() => {});
-      privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); render(); });
-      render();
-    }).catch(() => {});
+      if (!S.aiUser) S.store.aiUser(u.email).then((yes) => {
+        if (S.me?.email !== u.email || !yes || S.aiUser) return;
+        S.aiUser = true;
+        S.creator = true;
+        S.store.ensureCreator(u.email).catch(() => {});
+        privUnsub?.();
+        privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); render(); });
+        render();
+      }).catch(() => {});
+      if (S.creator !== true) S.store.isCreator(u.email).then((yes) => {
+        if (S.me?.email !== u.email || yes === null || S.creator === true) return;
+        S.creator = !!yes;
+        render();
+      }).catch(() => {});
+    };
+    checkRoles();
+    rolesRetry = checkRoles;
     handleJoin();
     render();
   });
