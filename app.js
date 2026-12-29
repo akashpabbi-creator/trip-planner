@@ -655,7 +655,7 @@ function viewTrip() {
 // Town of day i: its own "staying in", else the hotel covering that night (bookings.js). Worked out here, never saved on the trip.
 const dayTown = (i) => (ctx.dayTown ? ctx.dayTown(i) : (S.trip?.days[i]?.base || "").trim());
 const townKey = (s) => String(s || "").split(",")[0].trim().toLowerCase();
-const planH = () => ({ S, esc, ic, dayBookings: (i) => ctx.dayBookings?.(i) || [], dayTown, bookingKinds: bookingsMod.KINDS, dayDate, fmtDay, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
+const planH = () => ({ S, esc, ic, dayBookings: (i) => ctx.dayBookings?.(i) || [], dayTown, bookingKinds: bookingsMod.KINDS, dayDate, fmtDay, fromMin, today, schedule, dayItems, dayCost, money, checks, dayWeather, wxShort, backupDays: () => backupsMod.daysHtml({ S, esc, ic }) });
 const dayStrip = () => planMod.stripHtml(planH());
 const stopsH = () => ({ S, esc, ic, card, slot, backups: (it) => backupsMod.sheetHtml({ S, esc, ic }, it), schedule, dayItems, fromMin, dur, money, km, MODES, directionsUrl });
 function layoutVars() {
@@ -763,7 +763,7 @@ function card(it, opts = {}) {
           ${it.durationMin ? `<span>${dur(+it.durationMin)}</span>` : ""}
           ${Number(it.cost) ? `<span>${costText(it)}</span>` : ""}
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
-          ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}${opts.over ? `<span class="tag clash" title="This stop overlaps a booking. Its time is not moved.">Overlaps the ${esc(opts.over)}</span>` : ""}
+          ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}${opts.over ? `<span class="tag clash" title="This stop overlaps a booking. Its time is not moved.">Overlaps the ${esc(opts.over)}</span>` : ""}${opts.closed ? `<span class="tag clash" title="Its notes say it is closed on ${esc(opts.closed)}s, and this day is a ${esc(opts.closed)}">Closed ${esc(opts.closed)}</span>` : ""}
         </div>
       </div>
       ${opts.today ? `<button type="button" class="sr-tick" data-action="todayTick" data-id="${it.id}" role="checkbox" aria-checked="${!!it.done}" aria-label="${it.done ? "Done: " : "Tick off "}${esc(it.title || "stop")}"><span class="ring">${ic("check")}</span></button>` : ""}
@@ -820,16 +820,32 @@ function legView(prev, it, dayIdx) {
 function dayRows(sch, bks, i, todayI) {
   const rows = [];
   let b = 0;
-  const flush = (upTo) => { while (b < bks.length && (upTo == null || (bks[b].at ?? -1) <= upTo)) rows.push(ctx.bookingRowHtml(bks[b++])); };
+  // The sunset divider sits at the first row that starts at or after sunset, or at the end of the day. No sunset saved: no divider.
+  const sunset = planMod.sunsetMin(planH(), i);
+  let sunDone = sunset == null;
+  const sun = () => { if (!sunDone) { sunDone = true; rows.push(`<div class="sun-div" role="separator" aria-label="Sunset ${fromMin(sunset)}">${ic("sun")} Sunset ${fromMin(sunset)}</div>`); } };
+  const flush = (upTo) => { while (b < bks.length && (upTo == null || (bks[b].at ?? -1) <= upTo)) { if (bks[b].at != null && sunset != null && bks[b].at >= sunset) sun(); rows.push(ctx.bookingRowHtml(bks[b++])); } };
+  const date = dayDate(i);
   sch.forEach((s, k) => {
     flush(s.start);
+    if (s.start >= (sunset ?? Infinity)) sun();
     if (k) rows.push(legView(sch[k - 1].it, s.it, i));
     else if (s.it.travel?.fromPrevDay && MODES[s.it.travel.mode]) rows.push(`<div class="leg"><button class="leg-btn" data-action="openLeg" data-id="${s.it.id}">From yesterday: ${MODES[s.it.travel.mode].icon} ${MODES[s.it.travel.mode].label} · ${dur(+s.it.travel.minutes)}</button></div>`);
     const over = ctx.bookingClash ? ctx.bookingClash(i, s.start, s.end, s.it.title || "") : "";
-    rows.push(`<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, over, today: i === todayI })}</div>`);
+    rows.push(`<div class="stop"><span class="tm ${s.auto ? "auto" : ""}" title="${s.auto ? "Estimated from the stops before it" : "Fixed time"}">${fromMin(s.start)}</span>${card(s.it, { inDay: true, time: fromMin(s.start), auto: s.auto, rail: true, clash: s.clash, over, closed: planMod.closedOn(s.it, date), today: i === todayI })}</div>`);
   });
   flush(null);
+  sun();
   return rows.join("");
+}
+// Phones: a collapsed "Day 2 route map" row. The map (and the map library) only load once it is opened. Wide screens have the side map instead.
+function miniRouteHtml(d, i) {
+  if (isWide()) return "";
+  const { n, km } = planMod.routeInfo(planH(), d.id);
+  if (!n) return "";
+  const open = !!S.miniMap;
+  const kmTxt = n > 1 ? ` · ~${km < 10 ? km.toFixed(1) : Math.round(km)} km` : "";
+  return `<button type="button" class="mini-route" data-action="miniMap" aria-expanded="${open}">${ic("map")}<span>Day ${i + 1} route map (${n} stop${n === 1 ? "" : "s"}${kmTxt})</span><b>${open ? "Hide" : "Show"}</b></button>${open ? `<div class="mini-map" id="sideMap" data-day="${i}"><div class="mp-load">Loading map…</div></div>` : ""}`;
 }
 function viewPlan() {
   const t = S.trip;
@@ -870,6 +886,7 @@ function viewPlan() {
           </div>
           <div class="day-side">${slot("dayHead", d, i)}</div>
         </header>
+        ${miniRouteHtml(d, i)}
         ${sch.length || bks.length ? `<div class="tl">${dayRows(sch, bks, i, todayI)}</div>` : ""}
         ${sch.length ? "" : emptyDayHtml(d, bks.length)}
         ${sch.length ? planMod.dayMapsLinks(planH(), d.id).map((l) => `<a class="day-maps link" href="${esc(l.url)}" target="_blank" rel="noopener">${ic("map")} ${l.of > 1 ? `Google Maps, part ${l.part} of ${l.of}` : "Start this day in Google Maps"}</a>`).join("") : ""}
@@ -2484,6 +2501,18 @@ ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#t
 ctx.tab({ id: "settings", icon: "<svg class=i aria-hidden=true><use href=icons.svg#settings /></svg>", label: "Settings", view: () => hubMod.settingsHtml({ S, ic, esc, coverOf, cssUrl }), order: 95, more: true });
 ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.svg#clock /></svg>", label: "Recent changes", view: viewChanges, order: 90, more: true });
 window.__tripCtx = ctx; // handy for tests and the console
+// Share this day (plan.js dayText): the day as plain text for a driver, a concierge or family. The share sheet where there is one, else copied.
+ctx.slot("dayHead", (d, i) => `<button class="btn-s" data-action="dayShare" data-id="${i}" title="Send this day as text">Share</button>`);
+ctx.action("miniMap", () => { S.miniMap = !S.miniMap; render(); });
+ctx.action("dayShare", async (btn, i) => {
+  const text = planMod.dayText(planH(), Number(i));
+  if (!text) return;
+  const title = text.split("\n")[0];
+  if (navigator.share) {
+    try { await navigator.share({ title, text }); return; } catch (e) { if (e?.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast("Copied this day. Paste it into a message."); } catch { toast("Couldn't share this day here."); }
+});
 for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, changesMod, connectorMod, bookingsMod, notesMod, planMod, stopsMod, askMod, shareMod, driveMod, searchMod, homeMod, ideasMod, backupsMod, todayMod, docsMod, localMod, budgetMod, offlineMod]) {
   try { m.init(ctx); } catch (e) { console.error("module init", e); }
 }
