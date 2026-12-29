@@ -173,6 +173,7 @@ const WRITE_TOOLS = [
       if (!list.length) throw new Error("Pass at least one idea.");
       const have = await c.fs.items(trip.id);
       const results = [], made = [], merged = [], ops = [], todos = [];
+      const b = c.fs.batch(); // every idea (and the entry) goes in one commit, however many were sent
       for (const p of list) {
         let d;
         try { d = ideaDoc(p, c); } catch (e) { results.push({ title: str(p?.title, 80), status: "skipped", why: e.message }); continue; }
@@ -183,7 +184,7 @@ const WRITE_TOOLS = [
           const keys = Object.keys(patch);
           if (keys.length) {
             const before = Object.fromEntries(keys.map((k) => [k, dup[k] ?? null]));
-            await c.fs.patch(`trips/${trip.id}/items/${dup.id}`, { ...patch, ...stamp(c) });
+            b.patch(`trips/${trip.id}/items/${dup.id}`, { ...patch, ...stamp(c) });
             ops.push({ op: "patchItem", id: dup.id, before, after: patch });
             merged.push({ id: dup.id, title: dup.title });
             Object.assign(dup, patch);
@@ -193,13 +194,14 @@ const WRITE_TOOLS = [
           continue;
         }
         const id = newId();
-        await c.fs.create(`trips/${trip.id}/items`, id, d.data);
-        made.push({ id, title: d.data.title });
+        b.create(`trips/${trip.id}/items/${id}`, d.data);
+        made.push({ id, title: d.data.title, location: d.data.location, lat: d.data.lat, lng: d.data.lng });
         ops.push({ op: "deleteItem", id });
         results.push({ title: d.data.title, status: "saved to ideas", id });
         if (d.tips.some((t) => BOOK.test(t)) || BOOK.test(d.data.notes)) todos.push(`Book ${d.data.title}`);
       }
       let kit = 0;
+      if (b.size) await b.commit();
       if (todos.length) {
         const ids = [];
         await c.fs.txTrip(trip.id, (cur) => {
@@ -222,8 +224,10 @@ const WRITE_TOOLS = [
         const mtext = merged.length ? `added new details to ${merged.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${merged.length > 3 ? ", …" : ""} (already saved)` : "";
         const text = !made.length ? mtext : (made.length === 1 ? `added “${made[0].title}” to ideas` : `added ${made.length} ideas (${made.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${made.length > 3 ? ", …" : ""})`) + (mtext ? " and " + mtext : "");
         const todoText = kit ? `${kit} booking to-do${kit > 1 ? "s" : ""}` : "";
-        const entry = await record(c, trip.id, [text, todoText].filter(Boolean).join(" and "), ops);
-        await c.fs.patch(`trips/${trip.id}`, stamp(c));
+        const eb = c.fs.batch();
+        const entry = await record(c, trip.id, [text, todoText].filter(Boolean).join(" and "), ops, eb);
+        eb.patch(`trips/${trip.id}`, stamp(c));
+        await eb.commit();
         return { trip: trip.name, saved: made.length, kitTodos: kit, results, undoWith: { tool: "undo_change", entry } };
       }
       return { trip: trip.name, saved: 0, results };

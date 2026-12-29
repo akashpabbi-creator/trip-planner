@@ -3,7 +3,7 @@
 // assistant can tell the user about vegetarian, rest and pace problems instead of hiding them.
 import { matchTrip, dayDate, onDay, stop, memberNameOf, ideasOf, isBackup, backupsOf } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
-import { stageFor } from "./import.js";
+import { stageFor } from "./stage.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
 
 const DAY = { type: ["integer", "string"], description: "Day number from 1, or 0 / \"ideas\" for the Ideas list." };
@@ -118,10 +118,11 @@ export function patchItem(b, c, trip, it, changes, ops) {
 }
 // In apply_changes the call is staged (see import.js): steps only collect their undo steps and text, and one entry is written at the end.
 export async function finish(b, c, trip, text, ops, extra = {}) {
-  await b.commit();
-  if (c.collect) { c.collect.ops.push(...ops); c.collect.texts.push(text); return { trip: trip.name, ...extra }; }
-  const entry = await record(c, trip.id, text, ops);
-  await c.fs.patch(`trips/${trip.id}`, stamp(c));
+  if (c.collect) { await b.commit(); c.collect.ops.push(...ops); c.collect.texts.push(text); return { trip: trip.name, ...extra }; }
+  // The place changes, the Activity entry and the trip's "last changed" stamp go in ONE atomic commit.
+  const entry = await record(c, trip.id, text, ops, b);
+  if (!b.touches(`trips/${trip.id}`)) b.patch(`trips/${trip.id}`, stamp(c));
+  await (c.staged ? c.staged.flush() : b.commit()); // a staged call (plan_day on its own) sends its collected writes together with the entry
   return { trip: trip.name, ...extra, undoWith: { tool: "undo_change", entry } };
 }
 const load = async (a, c) => {
@@ -141,6 +142,11 @@ export async function editList(c, trip, field, fn) {
   });
   return res;
 }
+// A guarded commit that fails because someone saved the trip in between says so plainly.
+export const changedMeanwhile = (p, what = "trip") => p.catch((e) => {
+  if (e?.status === 409 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED") throw new Error(`The ${what} changed while this ran, so nothing was changed. Try again.`);
+  throw e;
+});
 export async function editFields(c, trip, patchFn) {
   let res;
   await c.fs.txTrip(trip.id, (cur) => {
@@ -251,9 +257,8 @@ export const CONTROL = [
       // Rebuild: only the stops that are no longer on the day go to Ideas (and release their backups); the ones that stay keep theirs.
       if (a.replace) setOrder(b, c, trip, items, null, before.filter((id) => !list.includes(id)), ops);
       setOrder(b, c, trip, items, day.id, list, ops);
-      if (!c.collect) await st.flush();
       const text = `${a.replace ? "rebuilt" : "planned"} ${dayTag(trip, di)}: ${names.slice(0, 4).map((n) => "“" + n + "”").join(", ")}${names.length > 4 ? ", …" : ""}`;
-      const r = await finish(b, c, trip, text, ops, { day: di + 1, onDay: names, ...(notes.length ? { notes } : {}) });
+      const r = await finish(b, c.staged ? c : { ...c, staged: st }, trip, text, ops, { day: di + 1, onDay: names, ...(notes.length ? { notes } : {}) });
       return withWarn(r, warnFor(trip, items, touched));
     },
   },
@@ -382,12 +387,10 @@ export const CONTROL = [
       const mine = dayItemsOf(items, day.id);
       setOrder(b, c, trip, items, null, mine.map((i) => i.id), ops);
       const days = trip.days.filter((d) => d.id !== day.id);
-      await editFields(c, trip, (cur) => {
-        if (JSON.stringify(cur.days) !== JSON.stringify(trip.days)) throw new Error("The days changed while this ran. Try again.");
-        return { patch: { days, ...stamp(c) } };
-      });
+      // The day goes in the SAME commit as its stops moving to Ideas, and only if the trip hasn't changed since we read it.
+      b.patchIf(`trips/${trip.id}`, { days, ...stamp(c) }, trip.updateTime || (c.staged ? "staged" : undefined));
       ops.push({ op: "restoreFields", before: { days: trip.days }, after: { days } });
-      return finish(b, c, trip, `removed day ${di + 1}${mine.length ? ` (${mine.length} stop${mine.length > 1 ? "s" : ""} moved to ideas)` : ""}`, ops, { removedDay: di + 1, movedToIdeas: mine.map((i) => i.title) });
+      return changedMeanwhile(finish(b, c, trip, `removed day ${di + 1}${mine.length ? ` (${mine.length} stop${mine.length > 1 ? "s" : ""} moved to ideas)` : ""}`, ops, { removedDay: di + 1, movedToIdeas: mine.map((i) => i.title) }), "days");
     },
   },
   {

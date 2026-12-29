@@ -229,9 +229,19 @@ const attach = {
       const bk = bookingRef(trip, a.booking);
       parent = `booking “${bk.title || bk.ref}”`;
       if ((bk.docs || []).some((d) => d.url === url)) return { trip: trip.name, saved: false, why: "That link is already attached there." };
-      const docs = [...(bk.docs || []), rec];
-      await editList(c, trip, "bookings", (l) => { const x = l.find((y) => y.id === bk.id); if (!x) throw new Error("That booking has since been removed."); x.docs = docs; return { ok: true }; });
-      ops.push({ op: "patchListed", field: "bookings", id: bk.id, before: { docs: bk.docs || null }, after: { docs } });
+      // The new list is worked out from the booking AS IT IS when saved, so a document added a moment ago by someone else is kept.
+      let was = null, docs = null, dupe = false;
+      await editList(c, trip, "bookings", (l) => {
+        const x = l.find((y) => y.id === bk.id);
+        if (!x) throw new Error("That booking has since been removed.");
+        if ((x.docs || []).some((d) => d.url === url)) { dupe = true; return null; }
+        was = x.docs ? [...x.docs] : null;
+        x.docs = [...(x.docs || []), rec];
+        docs = x.docs;
+        return { ok: true };
+      });
+      if (dupe) return { trip: trip.name, saved: false, why: "That link is already attached there." };
+      ops.push({ op: "patchListed", field: "bookings", id: bk.id, before: { docs: was }, after: { docs } });
       if (bk.itemId) { const it = (await c.fs.items(trip.id)).find((x) => x.id === bk.itemId); if (it?.toBook) { cleared = it.title; patchItem(b, c, trip, it, { toBook: null }, ops); } }
     } else if (where[0] === "stop") {
       const it = findItem(await c.fs.items(trip.id), a.stop, trip);
@@ -242,7 +252,9 @@ const attach = {
     } else {
       parent = "Always handy";
       if ((trip.papers || []).some((d) => d.url === url)) return { trip: trip.name, saved: false, why: "That link is already in Always handy." };
-      await editList(c, trip, "papers", (l) => { l.push(rec); return { ok: true }; });
+      let dupe = false;
+      await editList(c, trip, "papers", (l) => { if (l.some((d) => d.url === url)) { dupe = true; return null; } l.push(rec); return { ok: true }; });
+      if (dupe) return { trip: trip.name, saved: false, why: "That link is already in Always handy." };
       ops.push({ op: "removeListed", field: "papers", ids: [rec.id] });
     }
     return finish(b, c, trip, `attached the document “${title}” to ${parent}`, ops, { saved: true, id: rec.id, linkOnly: true, ...(driveId ? { inDrive: true } : {}), ...(cleared ? { toBookCleared: cleared } : {}) });
@@ -264,13 +276,21 @@ const removeDoc = {
     const it = items.find((x) => (x.docs || []).some((d) => d.id === a.id));
     if (pi >= 0) {
       const rec = trip.papers[pi]; gone(rec); title = rec.title; parent = "Always handy";
-      await editList(c, trip, "papers", (l) => { const k = l.findIndex((d) => d.id === a.id); if (k >= 0) l.splice(k, 1); return { ok: true }; });
-      ops.push({ op: "reinsertListed", field: "papers", entries: [{ at: pi, item: rec }] });
+      let at = pi;
+      await editList(c, trip, "papers", (l) => { const k = l.findIndex((d) => d.id === a.id); if (k < 0) throw new Error("That document has since been removed."); at = k; l.splice(k, 1); return { ok: true }; });
+      ops.push({ op: "reinsertListed", field: "papers", entries: [{ at, item: rec }] });
     } else if (bk) {
       const rec = bk.docs.find((d) => d.id === a.id); gone(rec); title = rec.title; parent = `booking “${bk.title || bk.ref}”`;
-      const docs = bk.docs.filter((d) => d.id !== a.id);
-      await editList(c, trip, "bookings", (l) => { const x = l.find((y) => y.id === bk.id); if (x) x.docs = docs; return { ok: true }; });
-      ops.push({ op: "patchListed", field: "bookings", id: bk.id, before: { docs: bk.docs }, after: { docs } });
+      let was = null, docs = null;
+      await editList(c, trip, "bookings", (l) => {
+        const x = l.find((y) => y.id === bk.id);
+        if (!x || !(x.docs || []).some((d) => d.id === a.id)) throw new Error("That document has since been removed.");
+        was = [...x.docs];
+        x.docs = x.docs.filter((d) => d.id !== a.id);
+        docs = x.docs;
+        return { ok: true };
+      });
+      ops.push({ op: "patchListed", field: "bookings", id: bk.id, before: { docs: was }, after: { docs } });
     } else if (it) {
       const rec = it.docs.find((d) => d.id === a.id); gone(rec); title = rec.title; parent = `“${it.title}”`;
       patchItem(b, c, trip, it, { docs: it.docs.filter((d) => d.id !== a.id) }, ops);

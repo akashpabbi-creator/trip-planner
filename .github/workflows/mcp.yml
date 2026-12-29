@@ -38,6 +38,11 @@ jobs:
       - run: node tests/mcp-budget-docs.mjs
         env:
           FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
+      # Sign-in hardening (timeouts, shared sign-in, rotated tokens, read memo) with a stand-in server, then batched Undo, atomic remove_day, in-order batches.
+      - run: node tests/mcp-session.mjs
+      - run: node tests/mcp-harden.mjs
+        env:
+          FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
       # create_trip, settings, covers, weather, Google Maps links, members, invite link, Drive folder; weather/photo/image hosts mocked.
       - run: node tests/mcp-trip-settings.mjs
         env:

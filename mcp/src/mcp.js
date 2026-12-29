@@ -87,7 +87,9 @@ export async function handleMcp(request, env, props) {
   let body;
   try { body = await request.json(); } catch { return Response.json(rpcErr(null, -32700, "Parse error"), { status: 400 }); }
   const msgs = Array.isArray(body) ? body : [body];
-  const out = (await Promise.all(msgs.map((m) => handle(m, env, props, new URL(env.PUBLIC_URL || request.url).origin)))).filter(Boolean);
+  // One at a time, in order: a batch may hold several changes to the same trip, and they must not race each other.
+  const origin = new URL(env.PUBLIC_URL || request.url).origin, out = [];
+  for (const m of msgs) { const r = await handle(m, env, props, origin); if (r) out.push(r); }
   if (!out.length) return new Response(null, { status: 202 });
   return Response.json(Array.isArray(body) ? out : out[0]);
 }
