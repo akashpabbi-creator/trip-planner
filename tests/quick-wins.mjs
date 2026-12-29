@@ -230,6 +230,26 @@ try {
   });
   ok(/opened another trip/i.test(res.text) && !/Couldn.t save/.test(res.text), "it says so calmly instead of an error: " + res.text);
 
+  console.log("a pasted link with places while another trip is opened");
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)(?!fonts)/, async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.fulfill({ status: 200, contentType: "text/plain", body: "" }).catch(() => {}); });
+  const lk = await p.evaluate(async () => {
+    const c = window.__tripCtx, S = c.S, first = S.tripId;
+    S.tab = "ideas";
+    document.getElementById("toast").textContent = "";
+    c.S.addOpen = true; c.render();
+    const box = document.getElementById("linkInput");
+    box.value = "https://example.com/best-places-in-rome";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector("[data-action=addLink]").click();
+    await new Promise((r) => setTimeout(r, 500));
+    S.tripId = "other-trip";
+    let text = "";
+    for (let k = 0; k < 150 && !/another trip/.test(text); k++) { await new Promise((r) => setTimeout(r, 200)); text = document.getElementById("toast").textContent; }
+    S.tripId = first;
+    return text;
+  });
+  ok(/opened another trip/i.test(lk), "a link read while another trip is opened says what happened: " + lk);
+
   ok(errors.length === 0, "no page errors " + errors.slice(0, 3).join("; "));
 } finally {
   await b.close();

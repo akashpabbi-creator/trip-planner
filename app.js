@@ -1956,6 +1956,8 @@ async function move(id, dir) {
 // Adds places (from a link, a screenshot, Claude or an email) to Ideas: geocodes each one and, only when the autoPlace
 // option is true (or the linksToDays preference is on, off by default), puts it on the best day. Callers log and touch the trip. Returns [{ id, title, where }].
 const HOLD_SKIP = new Set(["dayId", "order", "time", "addedBy", "addedByName", "addedAt", "fromLink", "url", "updatedBy", "updatedByName", "updatedAt"]);
+// A link or list was still being added when another trip was opened: what was already saved stays in its trip; say what happened.
+const switchedNote = () => toast("You opened another trip, so the rest of that link's places weren't added. Open the link again from the trip you want.", 6000);
 async function addPlaces(places, { url = "", source = "", autoPlace, typed = false, hold = null } = {}) {
   const t = S.trip, tripId = S.tripId; // the trip the link was saved in: if the person opens another meanwhile, nothing more is written
   const now = Date.now();
@@ -2151,12 +2153,13 @@ async function finishLink(url, holder) {
   try {
     // Never wait longer than this for a page: whatever was read by then is used, and the card stays as saved.
     const m = await Promise.race([unfurl(url), new Promise((r) => setTimeout(() => r({ url, ok: false, title: "", description: "", image: "", location: "" }), 22000))]);
-    if (S.tripId !== tripId) return;
+    if (S.tripId !== tripId) return switchedNote();
     const t = S.trip;
     const places = readLink(m, t);
     const tips = [];
     const added = await addPlaces(places, { url, hold: holder });
-    if (!added || S.tripId !== tripId) return; // the saved card was deleted, or another trip was opened, while the page was read: nothing more to do
+    if (S.tripId !== tripId) return switchedNote(); // another trip was opened while the page was read: say so, nothing more to write
+    if (!added) return; // the saved card was deleted meanwhile: nothing more to do
     // Every place was already saved elsewhere: the card made first is a leftover, and goes unless the person has changed it.
     const cur = S.items.find((i) => i.id === holder.id);
     if (cur && !holder.used && Object.keys(holder.init).every((k) => HOLD_SKIP.has(k) && k !== "dayId" && k !== "order" && k !== "time" ? true : cur[k] === holder.init[k])) await S.store.deleteItem(S.tripId, holder.id);
