@@ -179,6 +179,28 @@ try {
   await p.click(".stop-undo button");
   await p.waitForFunction(() => !(window.__tripCtx.S.trip.docTrash || []).length);
   ok(true, "Undo cancels the pending trash");
+  console.log("links the connector attached are never moved, renamed or trashed");
+  const before = drive.length;
+  await C(async () => { const S = window.__tripCtx.S; await S.store.txTrip(S.tripId, (c) => ({
+    bookings: c.bookings.map((x) => (x.id === "bk2" ? { ...x, docs: [
+      { id: "dl1", title: "Hotel voucher", kind: "stay", url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQ/view", driveId: "1AbCdEfGhIjKlMnOpQ", inDrive: true, linkOnly: true, chunks: 0, by: "claude@x" },
+      { id: "dl2", title: "Old connector link", kind: "stay", url: "https://drive.google.com/file/d/9ZyXwVuTsRqPoNmLk/view", driveId: "9ZyXwVuTsRqPoNmLk", inDrive: true, chunks: 0, by: "claude@x" },
+      { id: "dl3", title: "Booking page", kind: "other", url: "https://example.com/booking/1", chunks: 0, by: "claude@x" }] } : x)) })); });
+  await C(async () => { await window.__tripCtx.fileDocs(true); });
+  await p.waitForTimeout(1500);
+  ok(drive.length === before, "filing makes no Drive call for linked files (no move, rename, upload or trash): " + drive.slice(before).map((x) => x.m + " " + x.u).join(" | "));
+  await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+  await p.waitForSelector(".bk-card[data-id=bk2] [data-id=dl3]");
+  await p.click(".bk-card[data-id=bk2] [data-action=docOpen][data-id=dl3]");
+  await p.waitForFunction(() => /Booking page/.test(document.querySelector(".dc-view")?.textContent || ""));
+  ok(/Open link/.test(await p.textContent(".dc-view")) && !/Not in Drive yet/.test(await p.textContent(".dc-view")), "a non-Drive link says Open link, not Open in Drive or Not in Drive yet");
+  await p.click("[data-close]");
+  await p.click(".bk-card[data-id=bk2] [data-action=docOpen][data-id=dl1]");
+  await p.waitForFunction(() => /Hotel voucher/.test(document.querySelector(".dc-view")?.textContent || ""));
+  ok(/Open in Drive/.test(await p.textContent(".dc-view")), "a Drive link still says Open in Drive");
+  await p.click("[data-docremove]");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.docTrash || []).some((t) => t.id === "dl1"));
+  ok(!(await C(() => window.__tripCtx.S.trip.docTrash.find((t) => t.id === "dl1").driveId)), "removing a linked document never queues a Drive trash for it");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;

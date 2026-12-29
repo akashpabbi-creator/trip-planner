@@ -137,6 +137,23 @@ const nrmT = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 // "Today" in IST, the project's time zone: decides what is overdue.
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
+// How much 1 INR is worth in the trip's currency, from the rates the app saved on the trip (budget.js homeRate), or null.
+function homeRateOf(trip) {
+  const cur = String(trip?.currency || "INR").toUpperCase(), r = trip?.rates;
+  if (cur === "INR") return 1;
+  return r && String(r.base).toUpperCase() === cur && Number(r.map?.INR) > 0 ? Number(r.map.INR) : null;
+}
+// A booking's cost in INR, or null without a rate (budget.js bookingINR).
+function bookingINROf(trip, b) {
+  const amount = Number(b.cost) || 0;
+  if (!(amount > 0)) return 0;
+  const c = String(b.currency || trip.currency || "INR").toUpperCase();
+  if (c === "INR") return amount;
+  const own = String(trip.currency || "INR").toUpperCase(), h = homeRateOf(trip);
+  if (c === own) return h ? amount / h : null;
+  const r = trip.rates, inOwn = r && String(r.base).toUpperCase() === own && Number(r.map?.[c]) > 0 ? amount * Number(r.map[c]) : null;
+  return inOwn != null && h ? inOwn / h : null;
+}
 // The budget the way the app's Budget screen shows it: everything in INR, each expense at its own day's rate; points bookings count only the money paid.
 export function budgetView(trip) {
   const ex = (trip.extras || []).filter((e) => e && typeof e === "object");
@@ -154,12 +171,27 @@ export function budgetView(trip) {
   for (const s of lg) put({ date: s.date }, Number(s.inTrip) || 0);
   const spent = ex.reduce((t, e) => t + (Number(e.cost) || 0), 0) + lg.reduce((t, s) => t + (Number(s.inTrip) || 0), 0);
   const saved = ex.reduce((t, e) => t + (e.paidWith === "points" && Number(e.valueINR) > 0 ? Math.max(0, Number(e.valueINR) - (Number(e.cashPaid) || 0)) : 0), 0);
-  const pending = lg.filter((x) => x.inTrip == null).length + ex.filter((e) => e.currency && e.currency !== "INR" && !(e.rate > 0)).length;
-  const budget = Number(trip.budget) || 0;
+  const pending = lg.filter((x) => x.inTrip == null).length + ex.filter((e) => e.currency && e.currency !== "INR" && !(e.rate > 0)).length + 0;
+  // Same figures as the app's budget.js figures(): the budget is typed in the trip's own currency and compared in INR through the
+  // rate saved on the trip; bookings count unless an expense already stands in for them.
+  const own = String(trip.currency || "INR").toUpperCase();
+  const h = homeRateOf(trip);
+  const typed = Number(trip.budget) || 0;
+  const budget = typed ? (h ? Math.round(typed / h) : 0) : 0;
+  const covered = new Set(ex.map((e) => e.bookingId).filter(Boolean));
+  let booked = 0, bookedPending = 0;
+  for (const b of trip.bookings || []) {
+    if (!b || typeof b !== "object" || !(Number(b.cost) > 0) || covered.has(b.id)) continue;
+    const v = bookingINROf(trip, b);
+    if (v == null) bookedPending++; else booked += v;
+  }
+  const committed = spent + booked;
   return clean({
-    currency: "INR", budget: budget || undefined, spent: r2(spent),
-    left: budget && spent <= budget ? r2(budget - spent) : undefined, over: budget && spent > budget ? r2(spent - budget) : undefined,
-    savedWithPoints: saved ? r2(saved) : undefined, waitingForRate: pending || undefined,
+    currency: "INR", budget: budget || undefined, budgetAsSet: typed && own !== "INR" ? `${typed} ${own}` : undefined,
+    budgetNote: typed && !budget ? `The budget (${typed} ${own}) can't be compared yet: the app has no exchange rate for ${own} saved on this trip. Open the trip in the app once.` : undefined,
+    spent: r2(spent), booked: booked ? r2(booked) : undefined, committed: r2(committed),
+    left: budget && committed <= budget ? r2(budget - committed) : undefined, over: budget && committed > budget ? r2(committed - budget) : undefined,
+    savedWithPoints: saved ? r2(saved) : undefined, waitingForRate: (pending + bookedPending) || undefined,
     byDay: groups.filter((g) => g.count).map((g) => clean({ label: g.label, date: g.date, total: r2(g.total), expenses: g.count })),
   });
 }

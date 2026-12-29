@@ -284,6 +284,21 @@ const toIdeas = await tool(T, "move_item", { trip: H, item: "Lotus Mahal", day: 
 ok((await tool(T, "get_day", { trip: H, day: "ideas" })).v.ideas.some((i) => i.title === "Lotus Mahal"), "move_item back to Ideas");
 const reb = await tool(T, "plan_day", { trip: H, day: 3, replace: true, stops: [{ item: "Lotus Mahal", time: "09:00" }, { title: "Anegundi village", category: "nature" }] });
 ok(reb.v.onDay.join() === "Lotus Mahal,Anegundi village" && !(reb.v.notes || []).length, "plan_day moves an existing idea onto a day and creates a new place");
+// F10: a NEW stop placed at position 1 (create + position patch on the same doc) and a rebuild that keeps the backups of stops that stay
+const posn = await tool(T, "plan_day", { trip: H, day: 3, stops: [{ title: "Dawn walk", category: "nature", position: 1 }] });
+ok(!posn.isError && posn.v.onDay.join() === "Dawn walk" , "plan_day: a new stop at position 1 saves in one commit: " + (posn.isError ? posn.v : ""));
+const d3p = await tool(T, "get_day", { trip: H, day: 3 });
+ok(d3p.v.schedule.map((x) => x.title).join() === "Dawn walk,Lotus Mahal,Anegundi village", "...and sits first, before the stops already there");
+await tool(T, "add_backup", { trip: H, stop: "Anegundi village", backup: { title: "Pampa Sarovar", category: "nature" } });
+const rb2 = await tool(T, "plan_day", { trip: H, day: 3, replace: true, stops: [{ item: "Anegundi village" }, { title: "Sunset point", category: "sight" }] });
+ok(!rb2.isError && rb2.v.onDay.join() === "Anegundi village,Sunset point", "replace: rebuilt day 3: " + (rb2.isError ? rb2.v : ""));
+const bk3 = await tool(T, "get_day", { trip: H, day: 3 });
+ok(JSON.stringify(bk3.v).includes("Pampa Sarovar"), "replace keeps the backup of a stop that stays on the day");
+ok(!(await tool(T, "get_day", { trip: H, day: "ideas" })).v.ideas.some((i) => i.title === "Pampa Sarovar"), "...and does not drop it into Ideas");
+const lv = (await tool(T, "get_day", { trip: H, day: "ideas" })).v.ideas.map((i) => i.title);
+ok(lv.includes("Lotus Mahal") && lv.includes("Dawn walk"), "stops that left the day went to Ideas");
+ok((await tool(T, "move_item", { trip: H, item: "Anegundi village", day: 3, time: "9am" })).isError, "a time like 9am is refused, not silently cleared");
+for (let k = 0; k < 3; k++) await tool(T, "undo_change", { trip: H }); // rebuild, backup, new stop: back to the day-3 rebuild
 const amb = await tool(T, "move_item", { trip: H, item: "temple", day: 2 });
 ok(amb.isError && /matches several/.test(amb.v), "an ambiguous place name asks for an id");
 

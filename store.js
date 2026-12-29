@@ -139,7 +139,7 @@ async function firebaseStore(config) {
     // The cached Drive token when there is one (no popup), else null: for background filing.
     driveTokenWarm: () => (window.FIREBASE_EMULATORS ? "emulator-drive-token" : driveTok.t && driveTok.exp > Date.now() + 120000 ? driveTok.t : null),
     signOut: () => authMod.signOut(auth),
-    idToken: () => auth.currentUser?.getIdToken(),
+    idToken: (force) => auth.currentUser?.getIdToken(!!force),
 
     watchTrips(email, cb, onErr) {
       const q = fs.query(fs.collection(db, "trips"), fs.where("members", "array-contains", email));

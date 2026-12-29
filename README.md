@@ -61,7 +61,7 @@ There is no AI inside the app. Gemini and Claude work through the Trips connecto
 
 ## Trips connector (MCP) for Claude and Gemini
 
-A small free Cloudflare Worker in `mcp/` that speaks MCP, so Claude and Gemini can read (and, in later steps, change) your trips from their own apps.
+A small free Cloudflare Worker in `mcp/` that speaks MCP, so Claude and Gemini can read and change your trips from their own apps.
 
 - **Sign-in.** The assistant registers itself (OAuth, dynamic client registration) and sends you to the Worker's consent page, then to `connect.html` on this site for Google sign-in. `connect.html` hands your Firebase refresh token to the Worker, which keeps it encrypted inside the OAuth grant. It only ever posts to the address in `mcp-config.js`.
 - **Runs as you.** Every call turns that token into a short-lived Firebase ID token and calls the Firestore REST API with it, so `firestore.rules` still decide everything: only your trips, and only accounts with an `aiUsers` doc can connect (checked at sign-in and every few minutes after). No rules or console changes.
