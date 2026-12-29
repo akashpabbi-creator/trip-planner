@@ -52,7 +52,7 @@ The planner is one app for everyone. Gemini and Claude are only for accounts lis
 - **Make an AI user.** In the Firebase console, Firestore → Start collection `aiUsers`, document id = the lowercase Google email, any field (for example `on: true`). The app never writes it, and no email is in the code.
 - **Invite link.** Invite (top of a trip) → Invite link → Create. Share or copy it; anyone who opens it and signs in with Google joins the trip. Reset link makes a new one and the old one stops working. The owner can also Remove people; everyone else can Leave this trip. Invite by email still works.
 - **iPhone.** In Safari (not yet on the Home Screen) the app shows a one-time tip to add it to the Home Screen and sign in in Safari first.
-- **Rules.** Publish the new `firestore.rules` (they add `aiUsers`, `private`, `joins`, leaving a trip, joining by link, and make the Claude link AI-user only).
+- **Rules.** Publish the new `firestore.rules` (they add `aiUsers`, `private`, `joins`, leaving a trip, joining by link, and close the old Claude link, and add `creators`: only approved people can start trips).
 - **Demo mode.** Everyone is an AI user, unless the address has `?noai` or `localStorage["tripplanner-demo-noai"] = "1"`.
 
 ## Gemini and Claude

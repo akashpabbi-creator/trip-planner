@@ -108,15 +108,16 @@ ok((await create("joins", "NEW4", { tripId: "T2", by: A, at: 2 }, akash)).s === 
 ok((await req("DELETE", "/joins/NEW1", { token: jo })).s === 403, "a non-owner can't delete one");
 ok((await req("DELETE", "/joins/NEW1", { token: akash })).s === 200, "the owner can");
 
-console.log("(e) Claude link needs an AI user");
+console.log("(e) the old Claude link is closed; only an AI member can clean one up");
 const doc = { tripId: "T1", by: "Akash", at: 1, on: true, snapshot: "", snapshotAt: 0, inbox: [] };
+const BR = "tok_ak_" + "a".repeat(21);
+await create("bridges", BR, doc, "owner");
 ok((await create("bridges", "tok_jo_" + "j".repeat(21), doc, jo)).s === 403, "a non-AI member can't create a bridge");
-ok((await create("bridges", "tok_ak_" + "a".repeat(21), doc, akash)).s === 200, "the AI user can");
-ok((await patch(`bridges/tok_ak_${"a".repeat(21)}`, { snapshot: "{}" }, jo)).s === 403, "a non-AI member can't update it");
-ok((await req("DELETE", `/bridges/tok_ak_${"a".repeat(21)}`, { token: jo })).s === 403, "…or delete it");
-ok((await commit([{ transform: { document: `${DOC}/bridges/tok_ak_${"a".repeat(21)}`, fieldTransforms: [
-  { fieldPath: "inbox", appendMissingElements: { values: [val({ id: "e1", at: 1, json: "{}" })] } }, { fieldPath: "inboxAt", setToServerValue: "REQUEST_TIME" }] }, currentDocument: { exists: true } }])).s === 200, "Claude's unauthenticated inbox append still works");
-ok((await req("DELETE", `/bridges/tok_ak_${"a".repeat(21)}`, { token: akash })).s === 200, "the AI user deletes it");
+ok((await create("bridges", "tok_new_" + "n".repeat(21), doc, akash)).s === 403, "…and neither can the AI user any more");
+ok((await patch(`bridges/${BR}`, { snapshot: "{}" }, akash)).s === 403, "nobody can update one");
+ok((await req("GET", `/bridges/${BR}`)).s === 403, "nobody can read one");
+ok((await req("DELETE", `/bridges/${BR}`, { token: jo })).s === 403, "a non-AI member can't delete one");
+ok((await req("DELETE", `/bridges/${BR}`, { token: akash })).s === 200, "the AI user deletes it");
 
 console.log(fails ? `\n${fails} failure(s)` : "\nAll friends rules checks passed");
 process.exit(fails ? 1 : 0);

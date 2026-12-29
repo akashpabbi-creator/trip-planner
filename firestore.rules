@@ -10,9 +10,12 @@ service cloud.firestore {
     // Gemini and Claude are for accounts that have an aiUsers doc (made by hand in the console).
     function aiUser() { return signedIn() && exists(/databases/$(database)/documents/aiUsers/$(me())); }
 
+    // Only approved people (a creators doc, or an AI user/admin) may start new trips. Everyone else can join trips by invite link.
+    function creator() { return signedIn() && (exists(/databases/$(database)/documents/creators/$(me())) || aiUser()); }
+
     match /trips/{tripId} {
       allow read: if signedIn() && me() in resource.data.members;
-      allow create: if signedIn() && request.resource.data.owner == me()
+      allow create: if creator() && request.resource.data.owner == me()
                     && request.resource.data.members == [me()];
       allow update: if signedIn() && request.resource.data.owner == resource.data.owner && (
         // The owner can change anything, but stays on the trip.
@@ -43,6 +46,11 @@ service cloud.firestore {
     match /aiUsers/{email} {
       allow get: if signedIn() && me() == email;
     }
+    // Who may create trips. An account can look at its own doc; admins (AI users) can list, add and remove.
+    match /creators/{email} {
+      allow get: if signedIn() && (me() == email || aiUser());
+      allow list, create, update, delete: if aiUser();
+    }
     // An AI user's Gemini key and Claude link tokens. Nobody else can read or write it.
     match /private/{email} {
       allow read, write: if signedIn() && me() == email && aiUser();
@@ -56,18 +64,9 @@ service cloud.firestore {
       allow delete: if signedIn() && get(/databases/$(database)/documents/trips/$(resource.data.tripId)).data.owner == me();
     }
 
-    // Claude link. The doc id is a secret token: anyone who has it can read the doc, nobody can list them.
-    // Signed-in AI users who are on the trip manage it. Claude has no sign-in, so without one it may only add to the inbox
-    // (and stamp inboxAt): the plan snapshot and everything else stays untouchable.
+    // The old Claude link (paste bridge) was removed from the app. Nobody can read, create or change these docs any more.
+    // Delete stays so that AI users on the trip can still clear out leftovers when they delete or clean up an old trip.
     match /bridges/{token} {
-      allow get: if true;
-      allow create: if aiUser() && request.resource.data.tripId is string && isMember(request.resource.data.tripId);
-      allow update: if (aiUser() && isMember(resource.data.tripId)
-                        && request.resource.data.tripId == resource.data.tripId)
-                    || (resource.data.on == true
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inbox', 'inboxAt'])
-                        && request.resource.data.inbox is list
-                        && request.resource.data.inbox.size() <= 30);
       allow delete: if aiUser() && isMember(resource.data.tripId);
     }
   }

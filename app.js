@@ -598,12 +598,15 @@ function viewSignIn() {
   </section>`;
 }
 
+// Only approved people (creators/{email}, or an AI user) start trips; everyone else joins by invite link.
+const canCreate = () => S.creator === true;
+
 function viewHome() {
   const trips = homeMod.list(S.trips);
   return `<section class="home">
     ${homeMod.view(S.trips)}
-    <button class="home-new" data-action="newTrip"><svg class=i aria-hidden=true><use href=icons.svg#plus /></svg>New trip</button>
-    ${trips.length ? "" : `<p class="empty">No trips yet. Create one, then invite your partner by email.</p>`}
+    ${canCreate() ? `<button class="home-new" data-action="newTrip"><svg class=i aria-hidden=true><use href=icons.svg#plus /></svg>New trip</button>` : ""}
+    ${trips.length ? "" : S.creator === false ? `<p class="empty">This is a private app. Ask the person planning your trip for an invite link.</p>` : canCreate() ? `<p class="empty">No trips yet. Create one, then invite your partner by email.</p>` : ""}
   </section>`;
 }
 
@@ -1257,6 +1260,38 @@ function orderForTime(dayId, time) {
   return k === 0 ? list[0].order - 1 : (list[k - 1].order + list[k].order) / 2;
 }
 /* ------------------------------------------------------------------ modals */
+// Who can create trips (admins only): the list lives in creators/{email}.
+function creatorsOpen() {
+  if (!S.aiUser) return;
+  let list = [], unsub = null;
+  const paint = () => {
+    const el = $form.querySelector("[data-creators]");
+    if (!el) return unsub?.();
+    el.innerHTML = list.length ? list.sort((a, b) => a.email.localeCompare(b.email)).map((c) => `<li><span>${esc(c.email)}${c.email === S.me.email ? ' <small class="muted">(you)</small>' : ""}</span>${c.email === S.me.email ? "" : `<button type="button" class="btn-s danger" data-rm="${esc(c.email)}">Remove</button>`}</li>`).join("") : `<li class="muted small">Just you for now.</li>`;
+  };
+  $form.innerHTML = `<h3>Who can create trips</h3>
+    <p class="muted small">These people can start new trips. Anyone else who signs in can only join trips they are invited to.</p>
+    <ul class="creators-list" data-creators></ul>
+    <label>Add an email<input name="email" type="email" autocomplete="off" placeholder="name@gmail.com" data-cr-email></label>
+    <div class="m-actions"><button type="button" data-close>Done</button><button type="button" class="primary" data-cr-add>Add</button></div>`;
+  $form.querySelector("[data-close]").onclick = () => $modal.close();
+  $form.onsubmit = (e) => { e.preventDefault(); $form.querySelector("[data-cr-add]").click(); };
+  const add = async () => {
+    const inp = $form.querySelector("[data-cr-email]"), email = inp.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("Enter a full email address.");
+    try { await S.store.addCreator(email, S.me.email); inp.value = ""; toast(`${email} can now create trips.`); } catch (e) { toast(friendlyError(e).text); }
+  };
+  $form.querySelector("[data-cr-add]").onclick = add;
+  $form.querySelector("[data-creators]").onclick = async (e) => {
+    const b = e.target.closest("[data-rm]");
+    if (!b) return;
+    try { await S.store.removeCreator(b.dataset.rm); toast(`${b.dataset.rm} can no longer create trips.`); } catch (er) { toast(friendlyError(er).text); }
+  };
+  unsub = S.store.watchCreators((l) => { list = l; paint(); }, () => {});
+  $modal.addEventListener("close", () => unsub?.(), { once: true });
+  $modal.showModal();
+  syncLayers();
+}
 function openModal(html, onSubmit) {
   $form.innerHTML = html + `<div class="m-actions"><button type="button" value="cancel" data-close>Cancel</button><button class="primary" value="ok">Save</button></div>`;
   $form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => $modal.close()));
@@ -1313,6 +1348,7 @@ function tripFormProblem(f) {
   return "";
 }
 async function newTrip() {
+  if (!canCreate()) return toast("Only approved people can start a trip. Ask for an invite link instead.");
   openModal(tripForm(), async (f) => {
     const bad = tripFormProblem(f);
     if (bad) return toast(bad), false;
@@ -2301,6 +2337,7 @@ document.addEventListener("click", async (e) => {
         await S.store.signOut();
         break;
       case "newTrip": return newTrip();
+      case "creators": return creatorsOpen();
       case "open": return openTrip(id);
       case "editTrip": return editTrip();
       case "invite": return invite();
@@ -2501,13 +2538,15 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, ch
   }
   S.store.onSync?.((st) => { S.sync = st; renderSync(); });
   S.store.onWriteError?.((e) => toast(friendlyError(e).text, 6000));
-  let tripsUnsub = null, privUnsub = null;
+  let tripsUnsub = null, privUnsub = null, rolesRetry = null;
+  window.addEventListener("online", () => rolesRetry?.());
   S.store.onUser((u) => {
     S.me = u;
     tripsUnsub?.();
     privUnsub?.();
     privUnsub = null;
     S.aiUser = false;
+    S.creator = null; // unknown until the creators doc has been looked up
     S.priv = null;
     if (!u) {
       stopTrip();
@@ -2537,18 +2576,33 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, ch
         else if (linked) notInvited(linked, u.email);
       }
       if (!S.tripId) render();
+      if (S.creator === null) rolesRetry?.(); // the first check couldn't tell
       handlePendingShare();
     }, (e) => {
       console.error(e);
       toast("Couldn't load trips: " + e.message);
     });
-    // Only accounts with an aiUsers doc get Gemini and Claude.
-    S.store.aiUser(u.email).then((yes) => {
-      if (S.me?.email !== u.email || !yes) return;
-      S.aiUser = true;
-      privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); render(); });
-      render();
-    }).catch(() => {});
+    // Only accounts with a creators doc (or an aiUsers doc) can start trips; only aiUsers get Gemini and Claude.
+    // null from the store = couldn't tell (offline, nothing cached): stay unknown and ask again when online and when trips load.
+    const checkRoles = () => {
+      if (S.me?.email !== u.email) return;
+      if (!S.aiUser) S.store.aiUser(u.email).then((yes) => {
+        if (S.me?.email !== u.email || !yes || S.aiUser) return;
+        S.aiUser = true;
+        S.creator = true;
+        S.store.ensureCreator(u.email).catch(() => {});
+        privUnsub?.();
+        privUnsub = S.store.watchPrivate(u.email, (p) => { S.priv = p || {}; emit("priv"); render(); });
+        render();
+      }).catch(() => {});
+      if (S.creator !== true) S.store.isCreator(u.email).then((yes) => {
+        if (S.me?.email !== u.email || yes === null || S.creator === true) return;
+        S.creator = !!yes;
+        render();
+      }).catch(() => {});
+    };
+    checkRoles();
+    rolesRetry = checkRoles;
     handleJoin();
     render();
   });
