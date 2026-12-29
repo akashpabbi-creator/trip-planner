@@ -134,10 +134,12 @@ function card() {
         <div class="tc-t">${E(it.title)}</div><div class="tc-sub">${E(sub)}</div></div>
       <div class="tc-acts"><a class="tc-dir dir-link" href="${C.directionsUrl(it)}" target="_blank" rel="noopener">${ic("map")} Directions</a>
         <button type="button" class="tc-big" data-action="todayBig" data-id="${it.id}" aria-label="Show ${E(it.title)} big, for a driver">Show driver</button>
-        <button type="button" class="tc-late" data-action="todayLate" aria-expanded="${ui.late}">Running late</button></div>
+        <button type="button" class="tc-late" data-action="todayLate" aria-expanded="${ui.late}">Running late</button>
+        <button type="button" class="tc-big" data-action="phrasesOpen" data-id="${i}" aria-label="Phrases for today's town">Phrases</button></div>
       ${ui.late ? `<div class="tc-late-row" id="todayLateRow"><span>Push the rest of today back by</span>${[15, 30, 60].map((n) => `<button type="button" data-action="todayLateBy" data-min="${n}">${n} min</button>`).join("")}</div>` : ""}`;
   } else {
-    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : nBooked ? "Booked for today" : "Nothing planned for today."}</div></div>`;
+    body = `<div><span class="tc-kick">Today</span><div class="tc-t">${sch.length ? "That's everything for today." : nBooked ? "Booked for today" : "Nothing planned for today."}</div></div>
+      <div class="tc-acts"><button type="button" class="tc-big" data-action="phrasesOpen" data-id="${i}" aria-label="Phrases for today's town">Phrases</button></div>`;
   }
   return `${rainPrompt(sch, now, i)}<section class="today-card" id="todayCard" aria-label="Today, Day ${i + 1}">
     ${cur ? `<div class="tc-line">Now: <b>${E(cur.it.title)}</b> <span class="muted">until ${C.fromMin(cur.end)}</span></div>` : ""}
