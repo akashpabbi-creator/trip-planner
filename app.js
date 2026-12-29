@@ -432,7 +432,8 @@ function openSections() {
 let soon = 0;
 function renderSoon() {
   if (soon) return;
-  soon = setTimeout(() => { soon = 0; render(); }, 16);
+  soon = 1;
+  queueMicrotask(() => { soon = 0; render(); }); // same task, so nothing observes a stale screen; snapshots arriving together draw once
 }
 function render() {
   if (S.dragging) { S.renderLater = true; return; } // a stop or day is under the finger: draw once it is dropped
