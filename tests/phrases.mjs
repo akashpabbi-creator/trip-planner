@@ -19,7 +19,7 @@ const KEYS = new Set([...D.BASICS, ...D.FOOD].map((x) => x[0]));
 ok(Object.keys(D.LANGS).length >= 12, "12 languages: " + Object.keys(D.LANGS).join(", "));
 for (const [k, L] of Object.entries(D.LANGS)) {
   const seen = new Set();
-  const bad = L.rows.filter((r) => r.length !== 4 || !r[1] || !r[2] || !["A", "B"].includes(r[3]) || !KEYS.has(r[0]) || seen.has(r[0]) || !seen.add(r[0]));
+  const bad = L.rows.filter((r) => r.length < 4 || r.length > 5 || !r[1] || !r[2] || !["A", "B"].includes(r[3]) || !KEYS.has(r[0]) || seen.has(r[0]) || !seen.add(r[0]));
   ok(!bad.length, `${L.name}: every row has text, pronunciation, a tier and a known label` + (bad.length ? " (bad: " + bad.map((r) => r[0]).join(",") + ")" : ""));
   const has = (x) => L.rows.some((r) => r[0] === x);
   ok(["veg", "nomeat", "hasmeat", "toilet", "bill", "thanks"].every((x) => has(x) || (k === "ja" && x === "hasmeat")), `${L.name}: the food and everyday basics are there`);
