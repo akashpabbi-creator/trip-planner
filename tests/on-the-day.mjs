@@ -22,6 +22,7 @@ const ok = (c, msg) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL "
 const b = await chromium.launch();
 const errors = [];
 const calls = { leaflet: 0 };
+let leafOn = true;
 try {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
@@ -29,6 +30,7 @@ try {
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await p.route("https://unpkg.com/leaflet@1.9.4/dist/**", (r) => {
     calls.leaflet++;
+    if (!leafOn) return r.abort();
     const f = LEAF + new URL(r.request().url()).pathname.split("/dist/")[1];
     return existsSync(f) ? r.fulfill({ status: 200, contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".png") ? "image/png" : "application/javascript", body: readFileSync(f) }) : r.fulfill({ status: 404, body: "" });
   });
@@ -50,7 +52,7 @@ try {
     await S.store.updateTrip(S.tripId, { place: { ...S.trip.place, lat: 41.9, lng: 12.5 } });
     const d0 = S.trip.days[0].id;
     const mk = (o) => S.store.addItem(S.tripId, { title: "x", category: "sight", dayId: d0, order: 1, time: "", durationMin: 60, cost: 0, lat: 41.9, lng: 12.48, addedBy: S.me.email, addedAt: Date.now(), ...o });
-    await mk({ title: "Colosseum", order: 1, time: "09:00", notes: "Hours: 9-19 · Closed Mondays" });
+    const col = await mk({ title: "Colosseum", order: 1, time: "09:00", notes: "Hours: 9-19 · Closed Mondays" });
     await mk({ title: "Pizzarium", category: "food", order: 2, time: "11:30", lat: 41.91, lng: 12.45 });
     await mk({ title: "Pincio Terrace", order: 3, time: "17:30", lat: 41.91, lng: 12.48, notes: "Closed Tuesdays" });
     await S.store.updateTrip(S.tripId, {
@@ -58,6 +60,7 @@ try {
       bookings: [
         { id: "bk1", kind: "flight", title: "AZ 203 · FCO → DEL", ref: "AZ9K42", start: "2026-11-09T13:00", end: "2026-11-09T14:00", from: "FCO", to: "DEL", docs: [{ id: "doc1", title: "Boarding pass", mime: "application/pdf" }] },
         { id: "bk2", kind: "flight", title: "AZ 210 · DEL → FCO", ref: "ZZ1", start: "2026-11-09T18:40", from: "DEL", to: "FCO" },
+        { id: "bk4", kind: "tickets", title: "Colosseum entry", ref: "COL88", start: "2026-11-09T09:00", itemId: S.items.find((x) => x.title === "Colosseum").id, docs: [{ id: "doc2", title: "Entry ticket" }] },
         { id: "bk3", kind: "hotel", title: "Hotel Roma", ref: "H77", start: "2026-11-09T14:00", end: "2026-11-11T11:00", address: "Via Roma 1" },
       ],
     });
@@ -74,14 +77,20 @@ try {
   console.log("   ", o.join(" | "));
   ok(o.join("|") === "Colosseum|Pizzarium|BK:AZ 203|BK:Hotel |SUN|Pincio Terrace|BK:AZ 210", "stops and bookings sit in one time order, sunset (16:48) before the 17:30 stop: " + o.join("|"));
   ok(!/Booked for today|AZ9K42/.test(await txt("#todayCard")), "the Today card no longer repeats the bookings");
-  ok((await C(() => document.querySelector(".bk-chips .bk-ref")?.textContent)) === "AZ9K42", "the reference is a chip");
+  ok((await C(() => document.querySelector(".bkd-row .bk-ref")?.textContent)) === "AZ9K42", "the reference is a chip");
   ok(!!(await p.$(".bkd-row .bk-chip[data-action=docOpen]")), "a Pass chip opens the attached document");
   const air = await p.$eval(".bkd-row a.bk-chip", (a) => a.textContent.trim() + " " + a.href);
   ok(/^Airport .*FCO%20airport|^Airport .*FCO\+airport/.test(air), "an Airport chip gives directions: " + air.slice(0, 90));
   ok(!!(await p.$(".bkd-row .bk-trow[data-action=bkView]")), "the row still opens the booking");
-  await p.click(".bk-chips .bk-ref");
+  await p.click(".bkd-row .bk-ref");
   await p.waitForTimeout(300);
   ok((await C(() => navigator.clipboard.readText())) === "AZ9K42" && /Copied ref AZ9K42/.test(await txt("#toast")), "tap copies the reference and says so");
+
+  const linked = await C(() => [...document.querySelectorAll(".stop-row")].find((r) => /Colosseum/.test(r.textContent)).querySelector(".bk-chips")?.textContent.replace(/\s+/g, " ") || "");
+  ok(/COL88/.test(linked) && /Pass/.test(linked), "a booking linked to a stop shows its reference and pass on the stop's row: " + linked);
+  await p.click(".stop-row .bk-ref");
+  await p.waitForTimeout(300);
+  ok((await C(() => navigator.clipboard.readText())) === "COL88" && !(await C(() => !!document.querySelector(".ssheet"))), "tapping it copies and does not open the stop");
 
   console.log("sunset divider");
   ok(/Sunset 16:48/.test(await txt(".sun-div")), "divider reads Sunset 16:48");
@@ -118,7 +127,7 @@ try {
   await p.click("[data-action=dayShare]");
   await p.waitForTimeout(300);
   const sh = await C(() => window.__shared?.text || "");
-  ok(/^Day 1/.test(sh) && /9:00 {2}Colosseum/.test(sh) && /ref AZ9K42/.test(sh) && /Staying at Hotel Roma, Via Roma 1/.test(sh) && /Route: https:\/\/www\.google\.com\/maps\/dir/.test(sh), "share sheet gets the day as text: " + sh.replace(/\n/g, " / ").slice(0, 160));
+  ok(/^Day 1/.test(sh) && /9:00 {2}Colosseum/.test(sh) && /ref AZ9K42/.test(sh) && /Colosseum.* · ref COL88/.test(sh) && /Staying at Hotel Roma, Via Roma 1/.test(sh) && /Route: https:\/\/www\.google\.com\/maps\/dir/.test(sh), "share sheet gets the day as text: " + sh.replace(/\n/g, " / ").slice(0, 160));
   ok(sh.indexOf("Colosseum") < sh.indexOf("Pizzarium") && sh.indexOf("Pizzarium") < sh.indexOf("AZ 203"), "stops and bookings are in time order in the text");
   await C(() => { navigator.share = undefined; });
   await p.click("[data-action=dayShare]");
@@ -129,13 +138,32 @@ try {
   const row = await txt(".mini-route");
   ok(/Day 1 route map \(3 stops · ~\d/.test(row) && /Show/.test(row), "collapsed row: " + row);
   ok(!(await p.$("#sideMap")) && calls.leaflet === 0 && !(await p.$(".leaflet-container")), "closed: no map and no map library requested");
+  leafOn = false;
   await p.click(".mini-route");
+  await p.waitForFunction(() => /not available/.test(document.querySelector(".mini-map")?.textContent || ""));
+  ok(true, "library fails: the row says the map is not available");
+  leafOn = true;
+  await p.click(".mini-route"); // Hide
+  await p.click(".mini-route"); // Show again: tries the library again
   await p.waitForSelector(".mini-map .leaflet-container");
-  ok(calls.leaflet >= 2, "opening loads the map library");
+  ok(calls.leaflet >= 2, "opening again retries and loads the map library");
+  ok(await C(() => !window.__tripMaps.mini().dragging.enabled()), "one-finger dragging is off on the phone route map");
   ok((await C(() => document.querySelectorAll(".mini-map .mp-pin").length)) === 3, "three numbered pins");
   ok(/Hide/.test(await txt(".mini-route")), "button now says Hide");
   await p.click(".mini-route");
   ok(!(await p.$("#sideMap")), "Hide closes it");
+
+  console.log("a failed library also retries when the phone is back online");
+  await p.click(".mini-route"); // Hide
+  leafOn = false;
+  await p.reload();
+  await p.waitForSelector(".mini-route");
+  await p.click(".mini-route");
+  await p.waitForFunction(() => /not available/.test(document.querySelector(".mini-map")?.textContent || ""));
+  leafOn = true;
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await p.waitForSelector(".mini-map .leaflet-container", { timeout: 8000 });
+  ok(true, "back online: the map loads without reopening the row");
 
   console.log("wide screens keep the side map, not the phone row");
   await p.setViewportSize({ width: 1200, height: 800 });

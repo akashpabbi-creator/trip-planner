@@ -19,14 +19,14 @@ const CSS = `
 .today-card .tc-line { font-size: 14px; }
 .today-card .tc-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .today-card .tc-acts a, .today-card .tc-acts button { min-height: 48px; border-radius: 24px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; text-decoration: none; }
-.today-card .tc-dir { flex: 1 1 0; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
-.today-card .tc-big { background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
-.today-card .tc-late { background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.today-card .tc-dir { flex: 1 1 100%; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+.today-card .tc-big { flex: 1 1 0; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.today-card .tc-late { flex: 1 1 0; background: transparent; color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
 .today-card .tc-late-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .today-card .tc-late-row span { font-size: 13px; color: var(--muted); flex-basis: 100%; }
 .today-card .tc-late-row button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; }
 .today-rain { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 14px; border-radius: 22px; border: 1px solid var(--warn); margin: 0 0 12px; font-size: 13px; min-height: 44px; }
-.today-rain p { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-rain p { margin: 0; flex: 1; min-width: 0; padding: 4px 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .today-rain button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 22px; border: 0; background: transparent; color: var(--link); font-weight: 700; }
 .today-rain .tr-x { padding: 0; width: 44px; border: 0; color: var(--muted); }
 .tc-bigcard { text-align: center; padding: 8px 4px; }
@@ -100,7 +100,7 @@ function rainPrompt(sch, now, i) {
     const b = S.items.filter((x) => x.backupFor === s.it.id).find(indoorish);
     if (!b) continue;
     const E = C.esc;
-    return `<div class="today-rain" id="todayRain" role="status"><p title="Swap “${E(s.it.title)}” for its indoor backup “${E(b.title)}”">Rain ${C.fromMin(from * 60)} · swap “${E(s.it.title)}” for “${E(b.title)}”?</p>
+    return `<div class="today-rain" id="todayRain" role="status"><p title="Swap “${E(s.it.title)}” for its indoor backup “${E(b.title)}”"><b>Rain ${C.fromMin(from * 60)}</b> · ${E(b.title)} instead?</p>
       <button type="button" data-action="bkSwap" data-id="${s.it.id}" data-b="${b.id}" aria-label="Swap ${E(s.it.title)} for its indoor backup ${E(b.title)}">Swap</button>
       <button type="button" class="tr-x" data-action="todayRainHide" data-key="${E(key)}" aria-label="Not now">${ic("x")}</button></div>`;
   }
@@ -133,7 +133,7 @@ function card() {
     body = `<div><span class="tc-kick">Next${leg ? ` · leave by ${C.fromMin(nextS.start - leg)}` : ` · at ${C.fromMin(nextS.start)}`}</span>
         <div class="tc-t">${E(it.title)}</div><div class="tc-sub">${E(sub)}</div></div>
       <div class="tc-acts"><a class="tc-dir dir-link" href="${C.directionsUrl(it)}" target="_blank" rel="noopener">${ic("map")} Directions</a>
-        <button type="button" class="tc-big" data-action="todayBig" data-id="${it.id}" aria-label="Show ${E(it.title)} big, for a driver">Big</button>
+        <button type="button" class="tc-big" data-action="todayBig" data-id="${it.id}" aria-label="Show ${E(it.title)} big, for a driver">Show driver</button>
         <button type="button" class="tc-late" data-action="todayLate" aria-expanded="${ui.late}">Running late</button></div>
       ${ui.late ? `<div class="tc-late-row" id="todayLateRow"><span>Push the rest of today back by</span>${[15, 30, 60].map((n) => `<button type="button" data-action="todayLateBy" data-min="${n}">${n} min</button>`).join("")}</div>` : ""}`;
   } else {

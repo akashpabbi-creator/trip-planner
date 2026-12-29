@@ -103,20 +103,39 @@ export function sunsetMin(h, i) {
   return t ? +t[1] * 60 + +t[2] : null;
 }
 
-// Closed days written on a stop ("Closed Mondays", "Closed Mon & Tue", "closed weekends"), checked against the date the stop is on.
-// Returns "Mon" when the stop is on a day it is closed, else "". It only knows what a link or the guide wrote in the notes.
+// Closed days written on a stop ("Closed Mondays", "Closed Mon-Wed", "Monday: Closed", "Mondays closed", "closed weekends"), checked against
+// the date the stop is on. Returns "Mon" when the stop is on a day it is closed, else "". Whole day names only, right next to "closed";
+// "not closed", "never closed", part-day ("closed Sunday evening", "closed after sunset") and "first Monday" wording never count.
+// It only knows what a link or the guide wrote in the notes.
 const DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DOW_LABEL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY = "(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\\b";
+const ITEM = `(?:\\b${DAY}(?:\\s*(?:-|–|—|to|until|through)\\s*${DAY})?|\\bweekends?\\b)`;
+const SPEC = `${ITEM}(?:\\s*(?:,|&|and|/)\\s*${ITEM})*`;
+const AFTER = new RegExp(`\\bclosed\\b(?:\\s+on)?(?:\\s+every)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during|\\d))`, "gi");
+const BEFORE = new RegExp(`(${SPEC})\\s*:?\\s*closed\\b`, "gi");
+const dayNo = (w) => DOW.indexOf(w.slice(0, 3).toLowerCase());
+function daysOf(spec) {
+  const out = new Set();
+  for (const m of spec.matchAll(new RegExp(`\\bweekends?\\b|\\b${DAY}(?:\\s*(?:-|–|—|to|until|through)\\s*${DAY})?`, "gi"))) {
+    if (/^weekend/i.test(m[0])) { out.add(0); out.add(6); continue; }
+    const ds = [...m[0].matchAll(new RegExp(`\\b${DAY}`, "gi"))].map((d) => dayNo(d[0]));
+    if (ds.length === 2) for (let k = ds[0]; ; k = (k + 1) % 7) { out.add(k); if (k === ds[1]) break; }
+    else out.add(ds[0]);
+  }
+  return out;
+}
+const negated = (text, at) => /\b(?:not|never|isn['’]t|aren['’]t|rarely|seldom|no longer)\s*$/i.test(text.slice(Math.max(0, at - 14), at));
 export function closedOn(it, date) {
   if (!date || isNaN(date)) return "";
   const text = [it.hours, it.notes].filter(Boolean).join(" · ");
   const today = date.getDay();
-  for (const m of text.matchAll(/\bclosed\b([^.;\n]{0,60})/gi)) {
-    const tail = m[1].split(/\b(?:open|except|but)\b/i)[0];
-    const days = new Set();
-    if (/weekends?\b/i.test(tail)) { days.add(0); days.add(6); }
-    for (const d of tail.matchAll(/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*/gi)) days.add(DOW.indexOf(d[1].toLowerCase()));
-    if (days.has(today)) return DOW_LABEL[today];
+  for (const re of [AFTER, BEFORE]) {
+    for (const m of text.matchAll(re)) {
+      const at = m.index + (re === AFTER ? 0 : m[0].search(/closed/i));
+      if (negated(text, at)) continue;
+      if (daysOf(m[1]).has(today)) return DOW_LABEL[today];
+    }
   }
   return "";
 }
@@ -148,7 +167,10 @@ export function dayText(h, i) {
   lines.push("");
   const hm = (m) => h.fromMin(m);
   const rows = [];
-  for (const s of h.schedule(d.id)) rows.push({ at: s.start, text: `${hm(s.start)}  ${s.it.title || "Stop"}${s.it.rest ? "" : s.it.location && s.it.location !== s.it.title ? ` (${s.it.location})` : ""}` });
+  for (const s of h.schedule(d.id)) {
+    const refs = (S.trip.bookings || []).filter((b) => b.itemId === s.it.id && b.ref).map((b) => b.ref).join(", "); // a booking linked to this stop shows on the stop
+    rows.push({ at: s.start, text: `${hm(s.start)}  ${s.it.title || "Stop"}${s.it.rest ? "" : s.it.location && s.it.location !== s.it.title ? ` (${s.it.location})` : ""}${refs ? ` · ref ${refs}` : ""}` });
+  }
   for (const r of h.dayBookings ? h.dayBookings(i) : []) {
     const b = r.b, kind = (h.bookingKinds?.[b.kind] || {}).label || "Booking";
     const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : kind;

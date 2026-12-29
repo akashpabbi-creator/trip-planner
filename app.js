@@ -747,6 +747,14 @@ function suggestedFrom(it) {
   if (it.suggestedBy) return "the travel guide";
   return it.via === "Claude" || it.via === "Gemini" ? ai(it.via) : "";
 }
+// The reference (tap to copy) and the pass of a booking linked to this stop, on the stop's own row.
+function stopBookingChips(it) {
+  const bs = (S.trip.bookings || []).filter((b) => b.itemId === it.id);
+  const docs = [...bs.flatMap((b) => b.docs || []), ...(it.docs || [])];
+  const chips = [...bs.filter((b) => b.ref).map((b) => `<button type="button" class="bk-ref" data-action="bkCopy" data-id="${esc(b.id)}" title="Tap to copy" aria-label="Copy reference ${esc(b.ref)}">${esc(b.ref)}</button>`),
+    ...docs.slice(0, 3).map((d) => `<button type="button" class="bk-chip" data-action="docOpen" data-id="${esc(d.id)}" aria-label="Open ${esc(d.title || "pass")}">${ic("paperclip")} ${docs.length > 1 ? esc(String(d.title || "Pass").slice(0, 18)) : "Pass"}</button>`)];
+  return chips.length ? `<div class="bk-chips sr-chips">${chips.join("")}</div>` : "";
+}
 function card(it, opts = {}) {
   const cat = CATEGORIES[it.category] || CATEGORIES.other;
   const img = safeUrl(it.image);
@@ -768,6 +776,7 @@ function card(it, opts = {}) {
           ${it.category === "food" ? vegTag(it.veg, it.vegNote, true) : ""}
           ${stopTags(it)}${backupsMod.backupTag(S, it)}${opts.clash ? `<span class="tag clash" title="This stop has a fixed time that starts before the stop ahead of it ends">Clashes with the stop before</span>` : ""}${opts.over ? `<span class="tag clash" title="This stop overlaps a booking. Its time is not moved.">Overlaps the ${esc(opts.over)}</span>` : ""}${opts.closed ? `<span class="tag clash" title="Its notes say it is closed on ${esc(opts.closed)}s, and this day is a ${esc(opts.closed)}">Closed ${esc(opts.closed)}</span>` : ""}
         </div>
+        ${stopBookingChips(it)}
       </div>
       ${opts.today ? `<button type="button" class="sr-tick" data-action="todayTick" data-id="${it.id}" role="checkbox" aria-checked="${!!it.done}" aria-label="${it.done ? "Done: " : "Tick off "}${esc(it.title || "stop")}"><span class="ring">${ic("check")}</span></button>` : ""}
       <span class="sr-go" aria-hidden="true">${ic("arrow-right")}</span>
@@ -2540,7 +2549,7 @@ ctx.tab({ id: "changes", icon: "<svg class=i aria-hidden=true><use href=icons.sv
 window.__tripCtx = ctx; // handy for tests and the console
 // Share this day (plan.js dayText): the day as plain text for a driver, a concierge or family. The share sheet where there is one, else copied.
 ctx.slot("dayHead", (d, i) => `<button class="btn-s" data-action="dayShare" data-id="${i}" title="Send this day as text">Share</button>`);
-ctx.action("miniMap", () => { S.miniMap = !S.miniMap; render(); });
+ctx.action("miniMap", () => { S.miniMap = !S.miniMap; if (S.miniMap) mapMod.retryLoad(ctx); render(); });
 ctx.action("dayShare", async (btn, i) => {
   const text = planMod.dayText(planH(), Number(i));
   if (!text) return;
