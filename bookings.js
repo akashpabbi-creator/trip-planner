@@ -426,11 +426,15 @@ export function init(ctx) {
     }
     clean.title = (f.title || "").trim().slice(0, 120) || KINDS[clean.kind].label;
     if (f.itemId) clean.itemId = String(f.itemId);
-    let saved;
+    // The new booking is built before the write, with its id fixed: on a weak connection the write can take longer than the screen
+    // waits, and a retry (or a second tap) must find the same booking, never add another.
+    const base = id ? (S.trip.bookings || []).find((x) => x.id === id) : null;
+    let saved = id ? { ...base, ...clean } : { id: uid(), ...clean, by: S.me.email, at: Date.now() };
+    const sid = saved.id;
     await S.store.txTrip(S.tripId, (cur_) => {
       const all = cur_.bookings || [];
       if (id) return { bookings: all.map((x) => (x.id === id ? (saved = { ...x, ...clean }) : x)), ...ctx.stampMe() };
-      saved = { id: uid(), ...clean, by: S.me.email, at: Date.now() };
+      if (all.some((x) => x.id === sid)) return null; // already there
       return { bookings: [...all, saved], ...ctx.stampMe() };
     });
     await ctx.log(`${id ? "updated" : "added"} the booking “${clean.title}”`);
@@ -487,7 +491,7 @@ export function init(ctx) {
   ctx.action("bkEdit", (btn, id) => editBooking(id));
   ctx.action("bkDelete", async (btn, id) => {
     const b = (S.trip.bookings || []).find((x) => x.id === id);
-    if (!b || !confirm(`Delete “${b.title}”?`)) return;
+    if (!b) return;
     await S.store.txTrip(S.tripId, (c) => ({ bookings: (c.bookings || []).filter((x) => x.id !== id), ...ctx.stampMe() }));
     await ctx.log(`deleted the booking “${b.title}”`);
     ctx.$modal.close();

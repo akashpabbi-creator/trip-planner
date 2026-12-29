@@ -1,6 +1,7 @@
 // connector: the "Trips connector" card (Trip, Gemini and Claude). Shows the address to add in Claude or Gemini, lists the apps
 // signed in to the connector for this account, and cuts one or all of them. Talks to the Worker's /connections and
 // /disconnect with the user's own Firebase sign-in, so an account only ever sees its own connections.
+import { askDialog } from "./confirm.js";
 const CSS = `
 .cn-url { display: flex; gap: 6px; margin: 8px 0; }
 .cn-url input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: .85rem; }
@@ -61,13 +62,12 @@ export function init(ctx) {
 
   ctx.action("connectorOpen", open);
   ctx.action("connectorCopy", async () => {
-    await navigator.clipboard.writeText(origin() + "/mcp");
-    toast("Address copied.");
+    try { await navigator.clipboard.writeText(origin() + "/mcp"); toast("Address copied."); } catch { toast(origin() + "/mcp", 9000); }
   });
   ctx.action("connectorCut", async (b) => {
     const id = b.dataset.id;
     if (b.disabled) return;
-    if (!confirm(id ? "Disconnect this app? It will lose access to your trips." : "Disconnect every app? They will all lose access to your trips.")) return;
+    if (!(await askDialog(id ? "Disconnect this app? It will lose access to your trips." : "Disconnect every app? They will all lose access to your trips.", "Disconnect"))) return;
     b.disabled = true; // no double tap
     try {
       await call("/disconnect", id ? { id } : {});

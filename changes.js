@@ -302,14 +302,19 @@ let applyingAll = false;
 const samePlace = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g, " ") === String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
 const isGone = (c, i) => (c.applied || []).includes(i) || (c.skipped || []).includes(i);
 async function claim(c, i) {
-  let got = false;
+  let got = false, ran;
+  const ranP = new Promise((r) => (ran = r));
   await ctx.S.store.txTrip(ctx.S.tripId, (cur) => {
     got = false;
     const cc = cur.changes;
-    if (!cc || cc.at !== c.at || cc.by !== c.by || isGone(cc, i)) return null;
+    if (!cc || cc.at !== c.at || cc.by !== c.by || isGone(cc, i)) return (ran(), null);
     got = true;
+    ran();
     return { changes: { ...cc, applied: [...(cc.applied || []), i] }, ...ctx.stampMe() };
   });
+  // On a weak connection the write can still be on its way when the call returns (it gives up waiting after 3 s). Wait until
+  // the claim has really been decided, or the change would be marked taken without anything being applied, or applied twice.
+  await Promise.race([ranP, new Promise((r) => setTimeout(r, 25000))]);
   return got;
 }
 // Gives a taken change back (it failed): to "skipped" when it can't be done, or to the waiting list when it was a hiccup.

@@ -311,8 +311,13 @@ export function init(ctx) {
   async function save(old, f, submitter) {
     if (saving) return false;
     if (submitter === "del" && old) {
+      const copy = JSON.parse(JSON.stringify(old));
       await S.store.txTrip(S.tripId, (cur) => ({ extras: (cur.extras || []).filter((x) => x.id !== old.id), ...ctx.stampMe() }));
       ctx.log(`removed the expense “${old.label}”`);
+      ctx.undoBar?.(`Expense “${old.label}” deleted`, async () => {
+        await S.store.txTrip(S.tripId, (cur) => ((cur.extras || []).some((x) => x.id === copy.id) ? null : { extras: [...(cur.extras || []), copy], ...ctx.stampMe() }));
+        ctx.log(`undid: removed the expense “${old.label}”`);
+      });
       return true;
     }
     const pts = !!f.points;

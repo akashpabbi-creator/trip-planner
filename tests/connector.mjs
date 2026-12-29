@@ -59,10 +59,12 @@ try {
   ok(await p.locator(".cn-row").count() === 2, "lists both connected apps");
   ok(calls[0][0] === "/connections" && calls[0][1].idToken === "tok123", "asks the Worker with the sign-in token");
   await p.locator(".cn-row").first().locator("button").click();
+  await p.click("dialog.ask-dlg [data-ask=ok]");
   await p.waitForFunction(() => document.querySelectorAll(".cn-row").length === 1);
   ok(calls.some(([pth, b]) => pth === "/disconnect" && b.id === "g1"), "disconnect sends that connection's id");
   ok(await p.locator(".cn-row").innerText().then((t) => /Gemini/.test(t)), "the other one stays");
   await p.locator(".cn-row button").click();
+  await p.click("dialog.ask-dlg [data-ask=ok]");
   await p.waitForSelector("text=Nothing is connected yet");
   ok(true, "empty state after the last one is cut");
 } finally {
