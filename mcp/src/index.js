@@ -3,8 +3,8 @@
 // Firestore as that user, so the published firestore.rules decide what it can touch.
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { handleMcp } from "./mcp.js";
-import { exchange, SignInExpired } from "./session.js";
-import { firestoreClient } from "./firestore.js";
+import { exchange, latestToken, SignInExpired } from "./session.js";
+import { firestoreClient, fetchJson } from "./firestore.js";
 import { APP_PATH, APP_BUNDLE } from "./ui/shell.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -108,11 +108,15 @@ async function complete(request, env, oauth) {
   }
   const authReq = JSON.parse(raw);
   const client = clientLabel((await oauth.lookupClient(authReq.clientId))?.clientName);
-  const { redirectTo } = await oauth.completeAuthorization({
-    request: authReq, userId: who.email, metadata: { email: who.email, client }, scope: authReq.scope,
-    props: { email: who.email, name: who.name, refreshToken: who.refreshToken, client },
-  });
+  // Use the attempt up before issuing the grant, which narrows the window for a double post of the same id (KV has no atomic consume). If issuing fails, put it back.
   await env.OAUTH_KV.delete(key);
+  let redirectTo;
+  try {
+    ({ redirectTo } = await oauth.completeAuthorization({
+      request: authReq, userId: who.email, metadata: { email: who.email, client }, scope: authReq.scope,
+      props: { email: who.email, name: who.name, refreshToken: who.refreshToken, client },
+    }));
+  } catch (e) { await env.OAUTH_KV.put(key, raw, { expirationTtl: 300 }).catch(() => {}); throw e; }
   return json(env, { redirectTo, email: who.email });
 }
 
@@ -125,21 +129,25 @@ async function manage(request, env, oauth, revoke) {
   const { idToken, id } = await request.json().catch(() => ({}));
   if (typeof idToken !== "string" || !idToken) return json(env, { error: "bad_request", message: "Missing sign-in." }, 400);
   const lookup = (env.IDENTITY_URL || "https://identitytoolkit.googleapis.com/v1/accounts:lookup") + "?key=" + encodeURIComponent(env.FIREBASE_API_KEY);
-  const r = await fetch(lookup, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }) });
-  const u = (await r.json().catch(() => ({}))).users?.[0];
-  if (!r.ok || !u?.email || u.emailVerified === false) return json(env, { error: "bad_sign_in", message: "Google sign-in could not be verified." }, 401);
+  const { ok, j } = await fetchJson(lookup, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }) });
+  const u = j.users?.[0];
+  if (!ok || !u?.email || u.emailVerified === false) return json(env, { error: "bad_sign_in", message: "Google sign-in could not be verified." }, 401);
   const email = String(u.email).toLowerCase();
+  // Page through every grant of this account (up to a cap, and say so when the cap is hit instead of reporting a clean "0").
   const grants = [];
+  let more = false;
   for (let cursor; ;) {
     const page = await oauth.listUserGrants(email, { limit: 100, cursor });
     grants.push(...page.items);
-    if (!page.cursor || grants.length >= 500) break;
+    if (id && grants.some((g) => g.id === id)) break;
+    if (!page.cursor) break;
+    if (grants.length >= 2000) { more = true; break; }
     cursor = page.cursor;
   }
-  if (!revoke) return json(env, { connections: grants.map((g) => ({ id: g.id, client: g.metadata?.client || "AI connector", since: g.createdAt ? g.createdAt * 1000 : undefined })) });
+  if (!revoke) return json(env, { connections: grants.map((g) => ({ id: g.id, client: g.metadata?.client || "AI connector", since: g.createdAt ? g.createdAt * 1000 : undefined })), ...(more ? { more: true } : {}) });
   const mine = id ? grants.filter((g) => g.id === id) : grants;
-  for (const g of mine) await oauth.revokeGrant(g.id, email);
-  return json(env, { revoked: mine.length });
+  for (let i = 0; i < mine.length; i += 10) await Promise.all(mine.slice(i, i + 10).map((g) => oauth.revokeGrant(g.id, email)));
+  return json(env, { revoked: mine.length, ...(more && !id ? { more: true } : {}) });
 }
 
 // The OAuth metadata names the Worker's own address, which is only known per request, so build the provider per origin.
@@ -156,6 +164,15 @@ function providerFor(origin) {
       scopesSupported: ["trips"],
       accessTokenTTL: 3600,
       clientIdMetadataDocumentEnabled: true,
+      // Keep the sign-in alive: if Google has handed out a newer refresh token, save it into the grant. Best effort, so a hiccup here
+      // never breaks a connection that works.
+      tokenExchangeCallback: async (o) => {
+        if (o.grantType !== "refresh_token" || !o.props?.refreshToken) return;
+        try {
+          const who = await exchange(o.env, latestToken(o.props.refreshToken), 4000);
+          if (who.refreshToken !== o.props.refreshToken) return { newProps: { ...o.props, refreshToken: who.refreshToken } };
+        } catch (e) { console.error("refresh token check skipped:", e?.message || e); }
+      },
       resourceMetadata: { resource: origin + "/mcp", authorization_servers: [origin], scopes_supported: ["trips"], resource_name: "Trip planner" },
     }));
   }

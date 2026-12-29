@@ -51,10 +51,10 @@ const persist = mkdtempSync(join(tmpdir(), "tp-wr-"));
 const worker = spawn(join(root, "mcp/node_modules/.bin/wrangler"), ["dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist,
   "--var", "FIREBASE_PROJECT:demo-trips", "--var", `OPEN_METEO_URL:http://127.0.0.1:${MOCK_PORT}/meteo/forecast`, "--var", `GEOCODE_URL:http://127.0.0.1:${MOCK_PORT}/geo/search`, "--var", `COMMONS_URL:http://127.0.0.1:${MOCK_PORT}/commons/w/api.php`, "--var", `OPENVERSE_URL:http://127.0.0.1:${MOCK_PORT}/ov/images/`, "--var", "ALLOW_INSECURE_URLS:1", "--var", "FIREBASE_API_KEY:x", "--var", `ALLOWED_ORIGIN:${ORIGIN}`, "--var", `CONNECT_URL:${ORIGIN}/trip-planner/connect.html`,
   "--var", "FIRESTORE_HOST:http://127.0.0.1:8080", "--var", "IDENTITY_URL:http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:lookup", "--var", "SECURETOKEN_URL:http://127.0.0.1:9099/securetoken.googleapis.com/v1/token"],
-  { cwd: join(root, "mcp"), stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" } });
+  { cwd: join(root, "mcp"), detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" } });
 let wlog = "";
 worker.stdout.on("data", (d) => (wlog += d)); worker.stderr.on("data", (d) => (wlog += d));
-const stop = () => { try { worker.kill("SIGKILL"); } catch {} };
+const stop = () => { try { process.kill(-worker.pid, "SIGKILL"); } catch { try { worker.kill("SIGKILL"); } catch {} } }; // the whole group, or workerd keeps the port
 process.on("exit", stop);
 for (let i = 0; ; i++) {
   if (await fetch(W + "/").then((r) => r.ok, () => false)) break;

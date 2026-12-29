@@ -8,7 +8,7 @@ import { newId, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, IDEA_PROPS, str, sameTitle } from "./tools.js";
 import { stopDoc, TRAVEL_PROPS, travelDoc } from "./stopdoc.js";
-import { findItem, dayIndex, dayItemsOf, patchItem, finish, editFields, withWarn, warnFor, detachBackups, nrm, hhmm, timeArg, dayTag } from "./control.js";
+import { findItem, dayIndex, dayItemsOf, patchItem, finish, editFields, changedMeanwhile, withWarn, warnFor, detachBackups, nrm, hhmm, timeArg, dayTag } from "./control.js";
 
 const MAX_BD_STOPS = 12;
 const load = async (a, c) => {
@@ -134,11 +134,16 @@ export const BACKUP_DAY_PROPS = {
 
 // Creates (or completes) a backup day. `spec`: { title, base, notes, startTime, forDay, stops[], copyOf }. Same title = same day, so a repeat adds nothing.
 // c must carry the (possibly staged) fs. Returns { bd, created, added[], already[] }.
-export async function upsertBackupDay(b, c, trip, items, spec, ops, warn) {
+export async function upsertBackupDay(b, c, trip, items, spec, ops, warn, lenient = false) {
   const title = str(spec.title, 80), copy = spec.copyOf != null ? dayIndex(trip, spec.copyOf) : -1;
   const src = copy >= 0 ? trip.days[copy] : null;
   const forIdx = spec.forDay != null ? dayIndex(trip, spec.forDay) : copy;
-  const startT = spec.startTime === undefined ? "" : timeArg(spec.startTime);
+  // From import_plan (lenient) an unreadable start time is dropped with a warning instead of losing the whole backup day.
+  let startT = "";
+  if (spec.startTime !== undefined) {
+    try { startT = timeArg(spec.startTime); }
+    catch (e) { if (!lenient) throw e; warn.push(`Backup day “${title || "untitled"}”: ${e.message} It was saved without a start time.`); }
+  }
   const want = {
     title: title || (src ? "Backup for " + dayTag(trip, copy) : ""), base: str(spec.base, 80) || src?.base || "", notes: str(spec.notes, 600) || src?.notes || "",
     ...(startT || src?.startTime ? { startTime: startT || src.startTime } : {}),
@@ -241,13 +246,13 @@ const removeBackupDay = {
       ops.push({ op: "restoreItem", id, data });
       b.remove(`trips/${trip.id}/items/${id}`);
     }
-    const res = await editFields(c, trip, (cur) => {
-      const list = (cur.backupDays || []).filter((d) => d.id !== bd.id);
-      return { patch: { backupDays: list, ...stamp(c) }, before: { backupDays: cur.backupDays ?? null }, after: { backupDays: list } };
-    });
-    trip.backupDays = res.after.backupDays;
-    ops.push({ op: "restoreFields", before: res.before, after: res.after });
-    return finish(b, c, trip, `deleted the backup day ${q(bd.title || bd.base || "backup")}`, ops, { removed: bd.title || bd.base, backInIdeas: stops.map((x) => x.title) });
+    // The day is removed in the SAME commit as its stops going back to Ideas, and only if the trip hasn't changed since we read it.
+    const list = (trip.backupDays || []).filter((d) => d.id !== bd.id);
+    const listBefore = trip.backupDays ? JSON.parse(JSON.stringify(trip.backupDays)) : null; // taken first: a staged patch updates `trip` straight away
+    ops.push({ op: "restoreFields", before: { backupDays: listBefore }, after: { backupDays: list } });
+    b.patchIf(`trips/${trip.id}`, { backupDays: list, ...stamp(c) }, trip.updateTime || (c.staged ? "staged" : undefined));
+    trip.backupDays = list;
+    return changedMeanwhile(finish(b, c, trip, `deleted the backup day ${q(bd.title || bd.base || "backup")}`, ops, { removed: bd.title || bd.base, backInIdeas: stops.map((x) => x.title) }), "backup days");
   },
 };
 

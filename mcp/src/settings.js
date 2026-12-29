@@ -171,8 +171,16 @@ const inviteLink = {
     const base = appBase(c.env);
     if (trip.join?.code) return { trip: trip.name, link: `${base}#join=${trip.join.code}`, existing: true };
     const code = randCode(), at = Date.now();
-    await c.fs.create("joins", code, { tripId: trip.id, by: c.email, at });
-    await editFields(c, trip, () => ({ patch: { join: sortKeys({ code, at }), ...stamp(c) } }));
+    // Set the link on the trip first, and only if nobody made one meanwhile; the joins/{code} document follows. A link that never
+    // gets its document just doesn't work yet, whereas a document with no trip pointing at it would be an orphan.
+    let raced = null;
+    await editFields(c, trip, (cur) => {
+      if (cur.join?.code) { raced = cur.join.code; return null; }
+      return { patch: { join: sortKeys({ code, at }), ...stamp(c) } };
+    });
+    if (raced) return { trip: trip.name, link: `${base}#join=${raced}`, existing: true };
+    try { await c.fs.create("joins", code, { tripId: trip.id, by: c.email, at }); }
+    catch (e) { await editFields(c, trip, (cur) => (cur.join?.code === code ? { patch: { join: null, ...stamp(c) } } : null)).catch(() => {}); throw e; }
     const ops = [{ op: "restoreFields", before: { join: null }, after: { join: sortKeys({ code, at }) } }, { op: "deleteJoin", code }];
     const out = await finish(c.fs.batch(), c, trip, "made an invite link", ops, { link: `${base}#join=${code}`, existing: false });
     return out;

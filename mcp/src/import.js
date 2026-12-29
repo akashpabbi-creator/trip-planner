@@ -4,6 +4,8 @@
 // which also keeps the number of requests small (the Worker's free plan allows few per call).
 import { LEDGER_TOOLS } from "./ledger.js";
 import { matchTrip, onDay, isBackup } from "./view.js";
+import { stageFor, MAX_WRITES } from "./stage.js";
+export { stageFor };
 import { newId, record, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
@@ -11,59 +13,9 @@ import { MODES, travelDoc, TRAVEL_PROPS, stopDoc } from "./stopdoc.js";
 import { BACKUPS, BACKUP_DAY_PROPS, attachBackup, upsertBackupDay } from "./backups.js";
 import { CONTROL, refuseBackup, dayIndex, findItem, dayItemsOf, warnFor, setOrder, patchItem, dayTag, hhmm, timeArg, tripWarnings } from "./control.js";
 
-const MAX_DAYS = 14, MAX_STOPS = 12, MAX_IDEAS = 40, MAX_OPS = 25, MAX_WRITES = 480;
-const BOOK = /\bbook(ing)?\b|reserv|tickets?\b|pre-?book/i;
-
-/* ------------------------------------------------------------ staged Firestore: collect writes, send them once */
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-export async function stageFor(c, tripRef) {
-  const trips = await c.fs.tripsFor(c.email);
-  const trip = matchTrip(trips, tripRef);
-  const items = await c.fs.items(trip.id);
-  const log = []; // { kind: create|patch|remove, path, data }
-  const apply = (path, data) => { if (path === `trips/${trip.id}`) Object.assign(trip, data); };
-  const fs = {
-    tripsFor: async () => [trip],
-    items: async () => items,
-    get: (p) => c.fs.get(p),
-    batch() {
-      return {
-        get size() { return log.length; },
-        create(path, data) { log.push({ kind: "create", path, data }); },
-        patch(path, data) { log.push({ kind: "patch", path, data }); apply(path, data); },
-        remove(path) { log.push({ kind: "remove", path }); },
-        async commit() {},
-      };
-    },
-    patch: async (path, data) => { log.push({ kind: "patch", path, data }); apply(path, data); },
-    txTrip: async (_id, fn) => {
-      const patch = fn(JSON.parse(JSON.stringify(trip)));
-      if (!patch) return null;
-      log.push({ kind: "patch", path: `trips/${trip.id}`, data: patch });
-      Object.assign(trip, patch);
-      return patch;
-    },
-  };
-  // Folds the log so each document is written once, then sends it as one atomic commit.
-  const flush = async () => {
-    const byPath = new Map();
-    for (const w of log) {
-      const cur = byPath.get(w.path);
-      if (!cur) byPath.set(w.path, { ...w, data: w.data ? { ...w.data } : undefined });
-      else if (w.kind === "remove") byPath.set(w.path, cur.kind === "create" ? { kind: "drop" } : { kind: "remove", path: w.path });
-      else if (cur.kind === "remove" || cur.kind === "drop") throw new Error("Internal: wrote to a removed place.");
-      else { cur.data = { ...cur.data, ...w.data }; if (w.kind === "create") cur.kind = "create"; }
-    }
-    const out = [...byPath.values()].filter((w) => w.kind !== "drop");
-    if (out.length > MAX_WRITES) throw new Error(`That would change ${out.length} records at once (the limit is ${MAX_WRITES}). Split it into smaller calls.`);
-    const b = c.fs.batch();
-    for (const w of out) b[w.kind](w.path, ...(w.data ? [w.data] : []));
-    await b.commit();
-    return out.length;
-  };
-  return { trip, items, fs, log, flush };
-}
+const MAX_DAYS = 14, MAX_STOPS = 12, MAX_IDEAS = 40, MAX_OPS = 25;
+const BOOK = /\bbook(ing)?\b|reserv|tickets?\b|pre-?book/i;
 
 /* ------------------------------------------------------------ set_travel */
 const setTravel = {
@@ -79,9 +31,9 @@ const setTravel = {
     if (!patchItem(b, c, trip, it, { travel }, ops)) return { trip: trip.name, changed: false, why: "That leg is already set that way." };
     const text = `set how to get to “${it.title}”: ${a.mode}${travel.minutes ? `, ${travel.minutes} min` : ""}`;
     if (c.collect) { c.collect.ops.push(...ops); c.collect.texts.push(text); return { trip: trip.name, item: it.title, travel }; }
-    await st.flush();
-    const entry = await record(c, trip.id, text, ops);
-    await c.fs.patch(`trips/${trip.id}`, stamp(c));
+    let entry;
+    st.fs.batch().patch(`trips/${trip.id}`, stamp(c));
+    await st.flush(async (b) => { entry = await record(c, trip.id, text, ops, b); });
     return { trip: trip.name, item: it.title, travel, undoWith: { tool: "undo_change", entry } };
   },
 };
@@ -214,7 +166,7 @@ async function importPlan(a, c) {
   const bdReport = [];
   for (const spec of bdays) {
     try {
-      const r = await upsertBackupDay(b, cs, trip, items, spec, ops, warn);
+      const r = await upsertBackupDay(b, cs, trip, items, spec, ops, warn, true);
       bdReport.push({ title: r.bd.title || r.bd.base, ...(r.created ? { created: true } : {}), ...(r.added.length ? { added: r.added } : {}), ...(r.already.length ? { alreadyThere: r.already } : {}) });
     } catch (e) { warn.push(`A backup day was skipped: ${e.message}`); }
   }
@@ -266,12 +218,12 @@ async function importPlan(a, c) {
   }
   if (Object.keys(tripPatch).length) await st.fs.patch(`trips/${trip.id}`, { ...tripPatch, ...stamp(c) });
   else await st.fs.patch(`trips/${trip.id}`, stamp(c));
-  await st.flush();
   const n = report.reduce((s, r) => s + r.added.length, 0) + ideaReport.added.length;
   const nb = report.reduce((s, r) => s + r.backups.filter((x) => !/ already$/.test(x)).length, 0) + bdReport.filter((x) => x.created || x.added).length;
   const mv = report.reduce((s, r) => s + r.moved.length, 0);
   const text = `imported a plan for ${[...named].map((i) => i + 1).sort((x, y) => x - y).map((i) => "day " + i).join(", ") || "Ideas"}: ${n} new place${n === 1 ? "" : "s"}${mv ? `, ${mv} moved` : ""}${nb ? `, ${nb} backup${nb === 1 ? "" : "s"}` : ""}`;
-  const entry = await record(c, trip.id, text, ops);
+  let entry;
+  await st.flush(async (b) => { entry = await record(c, trip.id, text, ops, b); });
   const warnings = [...new Set([...warnFor(trip, items, [...named]), ...warn])];
   return {
     trip: trip.name, changed: true,
@@ -330,9 +282,9 @@ const applyChanges = {
     }
     if (!collect.ops.length) return { trip: st.trip.name, changed: false, why: "Nothing to change.", results };
     await st.fs.patch(`trips/${st.trip.id}`, stamp(c));
-    await st.flush();
     const text = `${collect.texts.length === 1 ? collect.texts[0] : `made ${collect.texts.length} changes: ${collect.texts.slice(0, 3).join("; ")}${collect.texts.length > 3 ? "; …" : ""}`}`;
-    const entry = await record(c, st.trip.id, text, collect.ops);
+    let entry;
+    await st.flush(async (b) => { entry = await record(c, st.trip.id, text, collect.ops, b); });
     const now = new Set(tripWarnings(st.trip, st.items));
     const warnings = [...new Set(warns)].filter((w) => now.has(w));
     return { trip: st.trip.name, changed: true, applied: collect.texts.length, results, ...(warnings.length ? { warnings } : {}), undoWith: { tool: "undo_change", entry } };

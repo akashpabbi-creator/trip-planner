@@ -14,7 +14,7 @@ export const RECEIPT_TOOLS = Object.keys({
 });
 
 async function tripId(c, name, query) {
-  const trips = await c.fs.tripsFor(c.email);
+  const trips = await c.fs.tripIndex(c.email); // the list as the tool first read it: only ids and names are needed here
   return (trips.find((t) => t.name === name) || matchTrip(trips, query)).id;
 }
 
@@ -26,7 +26,8 @@ export function receipt(tool) {
     const id = await tripId(c, r.trip, a.trip);
     const changed = r.changed !== false && r.saved !== false && r.moved !== false;
     let title = "";
-    if (changed && r.undoWith?.entry) title = (await c.fs.get(`trips/${id}/activity/${r.undoWith.entry}`).catch(() => null))?.text || "";
+    // The sentence the tool just logged is kept on the call, so it isn't read back from Firestore.
+    if (changed && r.undoWith?.entry) title = c.noted?.[r.undoWith.entry] || (await c.fs.get(`trips/${id}/activity/${r.undoWith.entry}`).catch(() => null))?.text || "";
     const day = Number.isInteger(r.day) ? r.day : Number.isInteger(r.added) ? r.added : undefined;
     return {
       ...r, kind: "receipt", tripId: id, title: tidy(title), changed,

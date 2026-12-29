@@ -25,6 +25,22 @@ export function encode(v) {
 }
 export const encodeFields = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, encode(v)]));
 
+// Every outgoing request has a deadline, so a stalled Google or Firestore call fails with a clear message instead of hanging the tool.
+export const FETCH_MS = 10000;
+export class FetchTimeout extends Error {}
+export async function fetchJson(url, init = {}, ms = FETCH_MS) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...init, signal: ctl.signal });
+    let j = {};
+    try { j = await r.json(); } catch (e) { if (ctl.signal.aborted) throw e; } // an empty or non-JSON body is fine; a stalled one is a timeout
+    return { r, j, ok: r.ok, status: r.status };
+  } catch (e) {
+    if (ctl.signal.aborted) throw new FetchTimeout("Timed out talking to " + new URL(url).host + ". Try again.");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 export class FirestoreError extends Error {
   constructor(status, body) {
     super(`Firestore ${status}: ${body?.error?.message || ""}`.trim());
@@ -36,38 +52,68 @@ export class FirestoreError extends Error {
 
 const maskOf = (data) => Object.keys(data).filter((k) => data[k] !== undefined).map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
 
-export function firestoreClient(env, idToken) {
+export function firestoreClient(env, idToken, renew) {
   const root = `${(env.FIRESTORE_HOST || "https://firestore.googleapis.com").replace(/\/$/, "")}/v1/projects/${env.FIREBASE_PROJECT}/databases/(default)/documents`;
+  let token = idToken;
+  // Reads of the trip list and of a trip's items are remembered for the length of one tool call, and forgotten by any write,
+  // so a card's structure step does not read again what the tool just read (and always sees what the tool just wrote).
+  let tripsMemo = null, tripsSeen = null;
+  const itemsMemo = new Map();
+  const forget = () => { tripsMemo = null; itemsMemo.clear(); };
   const call = async (method, path, body) => {
-    const r = await fetch(root + path, {
-      method,
-      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new FirestoreError(r.status, j);
-    return j;
+    const write = method !== "GET" && !path.endsWith(":runQuery");
+    try {
+      for (let again = 0; ; again++) {
+        const { ok, status, j } = await fetchJson(root + path, {
+          method,
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined,
+        }, Number(env.FETCH_MS) || undefined);
+        // A cached ID token Google has since revoked: get a fresh one once and go again.
+        if (status === 401 && renew && !again) { token = await renew(); continue; }
+        if (!ok) throw new FirestoreError(status, j);
+        return j;
+      }
+    } catch (e) {
+      // A write that timed out may still have gone through, so never say "just try again".
+      if (e instanceof FetchTimeout && write) throw new FetchTimeout("Timed out saving to the trip planner. The change may already have been saved: check the trip before repeating it.");
+      throw e;
+    } finally { if (write) forget(); }
   };
-  const toDoc = (d) => ({ id: d.name.split("/").pop(), ...decodeFields(d.fields) });
+  const toDoc = (d) => {
+    const o = { id: d.name.split("/").pop(), ...decodeFields(d.fields) };
+    Object.defineProperty(o, "updateTime", { value: d.updateTime, enumerable: false });
+    return o;
+  };
+  const dup = (o) => { const c = structuredClone(o); if (o.updateTime) Object.defineProperty(c, "updateTime", { value: o.updateTime, enumerable: false }); return c; };
   // runQuery lives on the parent document: "" for top-level collections, "/trips/ID" for sub-collections.
   const query = async (parent, structuredQuery) => {
     const rows = await call("POST", `${parent}:runQuery`, { structuredQuery });
     return rows.filter((r) => r.document).map((r) => toDoc(r.document));
   };
   const docName = (path) => `projects/${env.FIREBASE_PROJECT}/databases/(default)/documents/${path}`;
+  const memo = (map, key, load) => {
+    let p = map.get(key);
+    if (!p) { p = load(); map.set(key, p); p.catch(() => map.get(key) === p && map.delete(key)); }
+    return p.then((v) => v.map(dup));
+  };
   const api = {
     // Several writes in one atomic request (the Worker's free plan allows few outgoing requests per call).
     // b.create fails if the id exists; b.patch changes only the named fields; b.remove deletes.
+    // b.patchIf is b.patch that fails if the document changed since `updateTime` (a doc read earlier carries it).
     batch() {
-      const writes = [];
+      const writes = [], touched = new Set();
       return {
         get size() { return writes.length; },
-        create(path, data) { writes.push({ update: { name: docName(path), fields: encodeFields(data) }, currentDocument: { exists: false } }); },
-        patch(path, data) {
+        touches: (path) => touched.has(path),
+        create(path, data) { touched.add(path); writes.push({ update: { name: docName(path), fields: encodeFields(data) }, currentDocument: { exists: false } }); },
+        patch(path, data, updateTime) {
+          touched.add(path);
           const keys = Object.keys(data).filter((k) => data[k] !== undefined);
-          writes.push({ update: { name: docName(path), fields: encodeFields(data) }, updateMask: { fieldPaths: keys }, currentDocument: { exists: true } });
+          writes.push({ update: { name: docName(path), fields: encodeFields(data) }, updateMask: { fieldPaths: keys }, currentDocument: updateTime ? { updateTime } : { exists: true } });
         },
-        remove(path) { writes.push({ delete: docName(path) }); },
+        patchIf(path, data, updateTime) { if (!updateTime) throw new Error("patchIf needs the document's updateTime."); this.patch(path, data, updateTime); },
+        remove(path) { touched.add(path); writes.push({ delete: docName(path) }); },
         async commit() { for (let i = 0; i < writes.length; i += 500) await call("POST", ":commit", { writes: writes.slice(i, i + 500) }); },
       };
     },
@@ -77,11 +123,20 @@ export function firestoreClient(env, idToken) {
     },
     // aiUsers/{email}: the rules let an account read only its own doc, so 404 means "not an AI user".
     exists: async (path) => !!(await api.get(path)),
-    tripsFor: (email) => query("", {
-      from: [{ collectionId: "trips" }],
-      where: { fieldFilter: { field: { fieldPath: "members" }, op: "ARRAY_CONTAINS", value: { stringValue: email } } },
-    }),
-    items: (tripId) => query(`/trips/${tripId}`, { from: [{ collectionId: "items" }], limit: 2000 }),
+    tripsFor(email) {
+      if (!tripsMemo) {
+        tripsMemo = query("", {
+          from: [{ collectionId: "trips" }],
+          where: { fieldFilter: { field: { fieldPath: "members" }, op: "ARRAY_CONTAINS", value: { stringValue: email } } },
+        });
+        const mine = tripsMemo;
+        mine.then((v) => { tripsSeen = v; }, () => { if (tripsMemo === mine) tripsMemo = null; });
+      }
+      return tripsMemo.then((v) => v.map(dup));
+    },
+    // The trips as they were first read in this tool call (ids and names), for cards that only need to say which trip.
+    async tripIndex(email) { return tripsSeen ? tripsSeen.map(dup) : api.tripsFor(email); },
+    items: (tripId) => memo(itemsMemo, tripId, () => query(`/trips/${tripId}`, { from: [{ collectionId: "items" }], limit: 2000 })),
     activity: (tripId, limit = 30) => query(`/trips/${tripId}`, {
       from: [{ collectionId: "activity" }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit,
     }),
