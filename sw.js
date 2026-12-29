@@ -1,7 +1,7 @@
 // Minimal service worker: makes the app installable (needed for "Share to Trips" on Android)
 // and keeps the app shell available offline. Data sync is handled by Firestore itself.
 // Bump CACHE on every release: a changed sw.js is what makes open apps show the "New version" refresh notice.
-const CACHE = "trips-shell-v84";
+const CACHE = "trips-shell-v85";
 // Firebase SDK and fonts live on other origins; versioned URLs, so cache-first is safe. Kept across shell bumps.
 const CDN = "trips-cdn-v1";
 const FBJS = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/10.12.2/" + f);
@@ -20,7 +20,7 @@ async function cdnFetch(request) {
   if (hit) { if (request.url.startsWith("https://fonts.googleapis.com/")) net.catch(() => {}); return hit; }
   return net;
 }
-const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "connector-undo.js", "bookings.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js", "docs.js", "local.js", "budget.js", "offline.js", "shortcuts.js"];
+const SHELL = ["./", "index.html", "styles.css", "app.js", "store.js", "unfurl.js", "smart.js", "discover.js", "profile.js", "linkinfo.js", "map.js", "social.js", "search.js", "capture.js", "kit.js", "changes.js", "undo.js", "connector-undo.js", "bookings.js", "notes.js", "share.js", "drive.js", "home.js", "dedupe.js", "connector.js", "mcp-config.js", "config.js", "manifest.webmanifest", "icons/icon.svg", "tokens.css", "icons.svg", "icons.js", "trip-hub.js", "plan.js", "stops.js", "ask.js", "ideas.js", "backups.js", "today.js", "docs.js", "local.js", "budget.js", "offline.js", "shortcuts.js", "confirm.js", "icons/icon-192.png", "icons/icon-512.png"];
 // Android "Share" to the installed app arrives as a POST (multipart: images + title/text/url). Images wait in
 // Cache "share-inbox" until the app reads them (capture.js); text and links ride along in the redirect URL.
 const INBOX = "share-inbox";
@@ -66,6 +66,7 @@ self.addEventListener("install", (e) =>
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== PICS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
+const SLOW = new Set(); // page loads (client ids) that fell back to the saved copy
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method === "POST" && url.href === new URL("./", self.registration.scope).href) return e.respondWith(handleShare(e.request));
@@ -74,14 +75,22 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method === "GET" && url.origin !== location.origin && e.request.destination === "image")
     return e.respondWith(fetch(e.request).catch(() => caches.open(PICS).then((c) => c.match(e.request.url)).then((r) => r || Response.error())));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  // Network first so updates show up straight away; fall back to the cached shell when offline.
-  e.respondWith(
-    fetch(e.request)
-      .then((r) => {
-        const copy = r.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return r;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
-  );
+  // Network first so updates show up straight away. The decision is made once per page load, on the page itself: when the page does
+  // not arrive within 3 s (hanging Wi-Fi that says it is online) the saved copy is shown, and every file of that load comes from the
+  // saved copy too, so a load never mixes two releases. When the page arrives, its files come from the network as before, and the
+  // saved copy is the fallback only when the network fails. The fresh copy still lands in the cache for next time.
+  const saved = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || (e.request.mode === "navigate" ? caches.match("index.html") : undefined));
+  const net = fetch(e.request).then((r) => {
+    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    return r;
+  });
+  e.waitUntil(net.catch(() => {}));
+  if (e.request.mode !== "navigate" && e.clientId && SLOW.has(e.clientId)) // this page load gave up on the network: its files are the saved ones
+    return e.respondWith(saved().then((r) => r || net));
+  e.respondWith(new Promise((res) => {
+    let done = false;
+    const give = (r) => { if (!done && r) { done = true; clearTimeout(timer); res(r); return true; } return false; };
+    const timer = e.request.mode === "navigate" ? setTimeout(() => saved().then((r) => { if (r && !done) { SLOW.add(e.resultingClientId); SLOW.add(e.clientId); } give(r); }), 3000) : 0;
+    net.then((r) => give(r), () => saved().then((r) => { if (!give(r) && !done) { done = true; clearTimeout(timer); res(Response.error()); } }));
+  }));
 });

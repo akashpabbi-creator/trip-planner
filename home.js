@@ -1,5 +1,6 @@
 // Your trips ("Trips"): cover cards (name, dates, "with Sanj", "in 15 days"), a dashed New trip row, and a menu per trip
 // (the ⋯ button, long-press or right-click): Rename, Change cover, Invite, then Delete (owner, 8 s Undo) or Leave trip.
+import { askDialog } from "./confirm.js";
 let ctx;
 
 const HOLD_MS = 500;
@@ -249,7 +250,7 @@ function removeTrip(t) {
 
 async function leave(t) {
   const { S, toast } = ctx;
-  if (!confirm(`Leave “${t.name}”? You'll need a new invite to come back.`)) return;
+  if (!(await askDialog(`Leave “${t.name}”? You'll need a new invite to come back.`, "Leave trip"))) return;
   const me = S.me.email;
   await writeLog(t.id, "left the trip");
   await S.store.txTrip(t.id, (cur) => ({ members: (cur.members || []).filter((m) => m !== me) }));

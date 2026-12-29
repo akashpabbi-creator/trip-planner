@@ -303,13 +303,20 @@ const samePlace = (a, b) => String(a || "").trim().toLowerCase().replace(/\s+/g,
 const isGone = (c, i) => (c.applied || []).includes(i) || (c.skipped || []).includes(i);
 async function claim(c, i) {
   let got = false;
-  await ctx.S.store.txTrip(ctx.S.tripId, (cur) => {
+  const p = ctx.S.store.txTrip(ctx.S.tripId, (cur) => {
     got = false;
     const cc = cur.changes;
     if (!cc || cc.at !== c.at || cc.by !== c.by || isGone(cc, i)) return null;
     got = true;
     return { changes: { ...cc, applied: [...(cc.applied || []), i] }, ...ctx.stampMe() };
   });
+  await p;
+  // On a weak connection the call above gives up waiting after 3 s while the transaction is still on its way. Two people tapping at once
+  // are told apart by the server, so wait for it: if the transaction fails, nothing was claimed.
+  if (p.confirmed && navigator.onLine) {
+    try { await Promise.race([p.confirmed, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("slow"), { slow: true })), 25000))]); }
+    catch (e) { if (!e?.slow) return false; }
+  }
   return got;
 }
 // Gives a taken change back (it failed): to "skipped" when it can't be done, or to the waiting list when it was a hiccup.

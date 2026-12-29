@@ -22,6 +22,7 @@ import * as planMod from "./plan.js";
 import * as stopsMod from "./stops.js";
 import * as askMod from "./ask.js";
 import * as homeMod from "./home.js";
+import { askDialog } from "./confirm.js";
 import * as ideasMod from "./ideas.js";
 import * as backupsMod from "./backups.js";
 import * as todayMod from "./today.js";
@@ -1369,7 +1370,7 @@ function editTrip() {
     if (dropped.length) {
       const stops = S.items.filter((it) => dropped.some((d) => d.id === it.dayId));
       const real = stops.filter((it) => !it.rest).length;
-      if (stops.length && !confirm(`${dayRange(keep + 1, cur0.length)} ${dropped.length === 1 ? "has" : "have"} ${real} stop${real === 1 ? "" : "s"}. They'll go back to Ideas.`)) return false;
+      if (stops.length && !(await askDialog(`${dayRange(keep + 1, cur0.length)} ${dropped.length === 1 ? "has" : "have"} ${real} stop${real === 1 ? "" : "s"}. They'll go back to Ideas.`, "Remove days"))) return false;
       await releaseDays(dropped.map((d) => d.id));
     }
     if (!Object.keys(patch).length && !delta) return;
@@ -1394,7 +1395,7 @@ function editTrip() {
   const askedDays = Math.max(1, Math.min(60, +fv("numDays") || t.days.length));
   $form.querySelector("[data-action=deleteTrip]")?.addEventListener("click", async () => {
     if (!wasOwner) return;
-    if (!confirm("Delete this trip for everyone? This can't be undone.")) return;
+    if (!(await askDialog("Delete this trip for everyone? This can't be undone.", "Delete trip"))) return;
     $modal.close();
     const id = S.tripId, tok = ctx.bridgeToken();
     goHome();
@@ -1520,7 +1521,6 @@ function newItem(dayId, prefill = {}) {
     if (!data.title) return toast("Give it a name"), false;
     if (!(await settleCost(data))) return false;
     const dup = S.items.find((x) => sameTitle(x.title, data.title));
-    if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
     const now = Date.now();
     const newId = await S.store.addItem(S.tripId, {
       image: "", description: "", ...prefill, ...data,
@@ -1530,6 +1530,8 @@ function newItem(dayId, prefill = {}) {
     await log(`added “${data.title}”${data.dayId ? " to " + dayLabel(data.dayId) : " to ideas"}`);
     await touchTrip();
     if (data.dayId) pinStop(newId);
+    // Already saved? It is added anyway (no popup); the Undo bar takes the copy away again.
+    if (dup) stopsMod.undoBar(`“${data.title}” was already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Added again`, async () => { await S.store.deleteItem(S.tripId, newId); await log(`undid: added “${data.title}”`); });
   });
 }
 const dayLabel = (id) => {
@@ -1567,7 +1569,6 @@ function editItem(id) {
   });
   asked = readItemForm(Object.fromEntries(new FormData($form).entries()));
   $form.querySelector("[data-del]")?.addEventListener("click", async () => {
-    if (!confirm(`Delete “${it.title}”?`)) return;
     $modal.close();
     const doc = JSON.parse(JSON.stringify(it));
     const relink = await backupsMod.detachBackups(id);
@@ -1647,11 +1648,15 @@ async function clearDay(id, i) {
   if (!list.length) return;
   const drop = list.filter((it) => it.rest || ((it.sample || ["guide", "plan"].includes(it.suggestedBy)) && untouched(it)));
   const back = list.filter((it) => !drop.includes(it));
-  if (!confirm(`Clear Day ${i + 1}?${back.length ? ` ${back.length} of your place(s) go back to Ideas.` : ""}${drop.length ? ` ${drop.length} sample stop(s) are removed.` : ""}`)) return;
+  const before = back.map((it) => [it.id, { dayId: it.dayId, order: it.order || 0, time: it.time || "" }]);
+  const gone = drop.map((it) => JSON.parse(JSON.stringify(it)));
   if (back.length) await S.store.batchUpdateItems(S.tripId, back.map((it) => [it.id, { dayId: null, order: 0, time: "", ...stampMe() }]));
   if (drop.length) await S.store.deleteItems(S.tripId, drop.map((it) => it.id));
   await log(`cleared Day ${i + 1}${back.length ? ` (${back.length} back to ideas)` : ""}`);
-  toast(`Day ${i + 1} is empty. Its places are back in Ideas.`);
+  stopsMod.undoBar(`Day ${i + 1} cleared${back.length ? `. ${back.length} place${back.length === 1 ? "" : "s"} back in Ideas` : ""}`, async () => {
+    for (const doc of gone) await stopsMod.restoreDeleted(doc)();
+    await stopsMod.restoreOrder(before, `cleared Day ${i + 1}`)();
+  });
 }
 // Add an empty day at position `at` (0 = before Day 1). Dates follow the position, so later days move one date later.
 async function addDayAt(at) {
@@ -1748,14 +1753,14 @@ async function addStopQuick(dayId, raw) {
     }
     const title = text.slice(0, 120);
     const dup = S.items.find((x) => sameTitle(x.title, title));
-    if (dup && !confirm(`${dup.title} is already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Add it again?`)) return false;
     const newId = await S.store.addItem(S.tripId, {
       image: "", description: "", title, location: "", category: "sight", dayId, time: "", durationMin: 60, cost: 0, mustDo: false, url: "", notes: "",
       order: nextOrder(dayId), addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
     });
     await log(`added “${title}” to ${dayLabel(dayId)}`);
     await touchTrip();
-    toast(`Added “${title}” to ${dayLabel(dayId)}. Tap it to add details.`);
+    if (dup) stopsMod.undoBar(`“${title}” was already ${S.trip.days.some((d) => d.id === dup.dayId) ? "on " + dayLabel(dup.dayId) : "in your Ideas"}. Added again`, async () => { await S.store.deleteItem(S.tripId, newId); await log(`undid: added “${title}”`); });
+    else toast(`Added “${title}” to ${dayLabel(dayId)}. Tap it to add details.`);
     pinStop(newId); // looked up in the background: the stop is safe first
     return true;
   } finally { quickBusy = false; }
@@ -1832,8 +1837,9 @@ async function move(id, dir) {
 /* --------------------------------------------------------------- add links */
 // Adds places (from a link, a screenshot, Claude or an email) to Ideas: geocodes each one and, only when the autoPlace
 // option is true (or the linksToDays preference is on, off by default), puts it on the best day. Callers log and touch the trip. Returns [{ id, title, where }].
-async function addPlaces(places, { url = "", source = "", autoPlace, typed = false } = {}) {
-  const t = S.trip;
+const HOLD_SKIP = new Set(["dayId", "order", "time", "addedBy", "addedByName", "addedAt", "fromLink", "url", "updatedBy", "updatedByName", "updatedAt"]);
+async function addPlaces(places, { url = "", source = "", autoPlace, typed = false, hold = null } = {}) {
+  const t = S.trip, tripId = S.tripId; // the trip the link was saved in: if the person opens another meanwhile, nothing more is written
   const now = Date.now();
   const auto = autoPlace ?? !!profileOf(t).linksToDays;
   const out = [], made = [];
@@ -1841,12 +1847,13 @@ async function addPlaces(places, { url = "", source = "", autoPlace, typed = fal
   const fold = async (dup, data) => {
     const patch = mergePatch(dup, data);
     if (Object.keys(patch).length) {
-      await S.store.updateItem(S.tripId, dup.id, { ...patch, ...stampMe() });
+      await S.store.updateItem(tripId, dup.id, { ...patch, ...stampMe() });
       Object.assign(dup, patch);
     }
     out.push({ id: dup.id, title: dup.title, where: null, merged: true, day: S.trip.days.findIndex((d) => d.id === dup.dayId) + 1 });
   };
   for (const p of places) {
+    if (S.tripId !== tripId) return null;
     const data = {
       title: p.title || "Saved link", description: p.description || "", image: p.image || "", siteName: p.siteName || "",
       location: p.location || "", ...(Number.isFinite(p.lat) ? { lat: p.lat, lng: p.lng } : {}),
@@ -1857,15 +1864,32 @@ async function addPlaces(places, { url = "", source = "", autoPlace, typed = fal
       ...(Array.isArray(p.driveFiles) && p.driveFiles.length ? { driveFiles: p.driveFiles } : {}),
       fromLink: !typed, addedBy: S.me.email, addedByName: S.me.name, addedAt: now, ...stampMe(),
     };
-    let dup = findDup([...S.items, ...made], data); // by name first: no map lookup needed for a repeat
+    const pool = () => [...(hold ? S.items.filter((i) => i.id !== hold.id) : S.items), ...made];
+    let dup = findDup(pool(), data); // by name first: no map lookup needed for a repeat
     if (dup) { await fold(dup, data); continue; }
     if (!has(data) && !p.noGeo) {
       const g = await geocode(`${data.location || data.title}${data.location.includes(t.destination) ? "" : ", " + t.destination}`).catch(() => null);
+      if (S.tripId !== tripId) return null;
       if (g) Object.assign(data, { lat: g.lat, lng: g.lng });
-      dup = findDup([...S.items, ...made], data); // and again with the pin
+      dup = findDup(pool(), data); // and again with the pin
       if (dup) { await fold(dup, data); continue; }
     }
-    const id = await S.store.addItem(S.tripId, data);
+    // A link saved a card first: the first place found fills that card in place. Only what the person hasn't touched meanwhile is
+    // filled in; if they deleted the card, the read stops.
+    if (hold && !hold.used) {
+      hold.used = true;
+      const cur = S.items.find((i) => i.id === hold.id);
+      if (!cur) return null;
+      const patch = {};
+      for (const k of Object.keys(data)) if (!HOLD_SKIP.has(k) && cur[k] === hold.init[k]) patch[k] = data[k];
+      await S.store.updateItem(tripId, hold.id, { ...patch, ...stampMe() });
+      Object.assign(cur, patch);
+      made.push({ ...cur });
+      const where = auto && !p.unread && !cur.dayId ? await placeIdea({ ...cur }) : null;
+      out.push({ id: hold.id, title: cur.title, where });
+      continue;
+    }
+    const id = await S.store.addItem(tripId, data);
     made.push({ ...data, id });
     const where = auto && !p.unread ? await placeIdea({ ...data, id }) : null;
     out.push({ id, title: data.title, where });
@@ -1969,26 +1993,59 @@ async function addLink(raw) {
     $app.querySelector(".add-wrap")?.classList.remove("open");
     syncLayers();
   }
-  if (S.items.some((i) => i.url === url)) return toast("You've already saved that link.");
-  S.busy = "Reading the link…";
-  render();
+  if (S.items.some((i) => i.url === url) || reading.has(url)) return toast("You've already saved that link.");
+  // The link is saved as a card at once and the box is free again; reading the page (which can take a long time on a weak
+  // connection) happens in the background and fills the card in, or replaces it with the places the page lists.
+  reading.add(url);
+  let holder = null;
   try {
-    const m = await unfurl(url);
+    const guess = linkGuessTitle(url);
+    const init = {
+      title: guess, description: "", image: "", siteName: "", location: "", url, category: "sight", dayId: null, order: 0, time: "",
+      durationMin: 60, cost: 0, mustDo: false, notes: "", bestTime: "", fromLink: true,
+      addedBy: S.me.email, addedByName: S.me.name, addedAt: Date.now(), ...stampMe(),
+    };
+    holder = { id: await S.store.addItem(S.tripId, init), init };
+    const inp = document.getElementById("linkInput");
+    if (inp) inp.value = "";
+    toast("Saved. Reading the link in the background…", 3500);
+    if (S.tab !== "ideas" && S.tab !== "plan" && !isWide()) S.tab = "ideas";
+    render();
+    return await finishLink(url, holder);
+  } finally {
+    reading.delete(url);
+    render();
+  }
+}
+const reading = new Set();
+const linkGuessTitle = (url) => {
+  try {
+    const u = new URL(url);
+    const slug = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || "").replace(/\.\w+$/, "").replace(/[-_]+/g, " ").trim();
+    if (/[a-z]{3,} [a-z]{2,}/i.test(slug) && !/^\d+$/.test(slug)) return slug.charAt(0).toUpperCase() + slug.slice(1);
+    return u.hostname.replace(/^www\./, "");
+  } catch { return "Saved link"; }
+};
+async function finishLink(url, holder) {
+  const tripId = S.tripId;
+  try {
+    // Never wait longer than this for a page: whatever was read by then is used, and the card stays as saved.
+    const m = await Promise.race([unfurl(url), new Promise((r) => setTimeout(() => r({ url, ok: false, title: "", description: "", image: "", location: "" }), 22000))]);
+    if (S.tripId !== tripId) return;
     const t = S.trip;
     const places = readLink(m, t);
     const tips = [];
-    S.busy = places.length > 1 ? `Adding ${places.length} places to the plan…` : "Adding it to the plan…";
-    render();
-    const added = await addPlaces(places, { url });
+    const added = await addPlaces(places, { url, hold: holder });
+    if (!added || S.tripId !== tripId) return; // the saved card was deleted, or another trip was opened, while the page was read: nothing more to do
+    // Every place was already saved elsewhere: the card made first is a leftover, and goes unless the person has changed it.
+    const cur = S.items.find((i) => i.id === holder.id);
+    if (cur && !holder.used && Object.keys(holder.init).every((k) => HOLD_SKIP.has(k) && k !== "dayId" && k !== "order" && k !== "time" ? true : cur[k] === holder.init[k])) await S.store.deleteItem(S.tripId, holder.id);
     const seen = seenNote(added), fresh = added.filter((x) => !x.merged);
     const kit = await saveTips({ todos: places.map((p) => p.todo).filter(Boolean), tips, label: m.title && !BLOCKED.test(m.title) ? `“${m.title.slice(0, 60)}”` : `this ${sourceOf(url) === "instagram" ? "Instagram" : "saved"} post` });
     const placedOn = added.map((x) => [x.title, x.where]);
-    const firstId = added[0]?.id;
     await log(!fresh.length ? `shared a link with ${added.length > 1 ? added.length + " places" : "“" + added[0].title + "”"} that ${added.length > 1 ? "were" : "was"} already saved; added the new details`
       : fresh.length > 1 ? `saved a link with ${fresh.length} places: ${fresh.map((p) => "“" + p.title + "”").join(", ")}` : `saved a link: “${fresh[0].title}”`);
     await touchTrip();
-    const input = document.getElementById("linkInput");
-    if (input) input.value = "";
     const days = placedOn.filter(([, w]) => w?.dayIndex != null);
     const msg = !fresh.length ? "" : days.length
       ? days.length === 1 && placedOn.length === 1
@@ -1996,12 +2053,12 @@ async function addLink(raw) {
         : `Added ${days.length === placedOn.length ? (days.length === 2 ? "both" : "all " + days.length) : days.length + " of " + placedOn.length} places to the plan (${[...new Set(days.map(([, w]) => "Day " + (w.dayIndex + 1)))].sort().join(", ")})${days.length < placedOn.length ? ". The rest are in Ideas" : ""}.`
       : placedOn.some(([, w]) => w?.far) ? `Saved to Ideas. It looks far from ${t.destination}.` : placedOn.length > 1 ? `Saved ${placedOn.length} places to Ideas.` : m.ok && !places[0]?.unread ? "Saved to Ideas." : `Saved to Ideas. ${m.ok ? "I couldn't find the places in that page" : "That site blocked the link reader"}.`;
     toast([msg, seen].filter(Boolean).join(" ") + (kit.todos ? ` Added ${kit.todos > 1 ? kit.todos + " booking to-dos" : "a booking to-do"} to To book and to do.` : "") + (kit.note ? " Tips are in Notes." : ""), 6000);
-    if (days.length ? S.tab !== "ideas" && S.tab !== "plan" : S.tab !== "ideas") S.tab = days.length ? "plan" : "ideas";
-    if (places.length === 1 && fresh.length && (!m.ok || !places[0].location) && !days.length && !quickBusy) editItem(firstId);
-    return added;
-  } finally {
-    S.busy = false;
+    // Reading ran in the background: it only reports. It never switches screens, opens a form or touches what is being typed.
     render();
+    return added;
+  } catch (e) {
+    console.warn("link", e);
+    toast("Saved the link. I couldn't read the page.");
   }
 }
 
@@ -2248,7 +2305,7 @@ document.addEventListener("click", async (e) => {
       case "editTrip": return editTrip();
       case "invite": return invite();
       case "joinMake": case "joinReset": {
-        if (a === "joinReset" && !confirm("Make a new invite link? The old one stops working.")) return;
+        if (a === "joinReset" && !(await askDialog("Make a new invite link? The old one stops working.", "New link", { danger: false }))) return;
         const code = await makeJoin(a === "joinReset");
         S.trip = { ...S.trip, join: { code, at: Date.now() } }; // the dialog reopens before the snapshot lands
         return invite();
@@ -2265,14 +2322,14 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "removeMember": {
-        if (!confirm(`Remove ${nameOf(id)} from this trip?`)) return;
+        if (!(await askDialog(`Remove ${nameOf(id)} from this trip?`, "Remove"))) return;
         await S.store.txTrip(S.tripId, (cur) => ({ members: (cur.members || []).filter((m) => m !== id), ...stampMe() }));
         await log(`removed ${id} from the trip`);
         S.trip = { ...S.trip, members: S.trip.members.filter((m) => m !== id) }; // the dialog reopens before the snapshot lands
         return invite();
       }
       case "leaveTrip": {
-        if (!confirm(`Leave “${S.trip.name}”? You'll need a new invite to come back.`)) return;
+        if (!(await askDialog(`Leave “${S.trip.name}”? You'll need a new invite to come back.`, "Leave trip"))) return;
         const tid = S.tripId, me = S.me.email;
         await log("left the trip");
         $modal.close();
@@ -2315,9 +2372,9 @@ document.addEventListener("click", async (e) => {
       case "discAdd": {
         const x = S.trip.guide.listings[+id];
         if (!x || inTrip(x.name)) return;
-        await S.store.addItem(S.tripId, guideToItem(x));
+        const gid = await S.store.addItem(S.tripId, guideToItem(x));
         await log(`added “${x.name}” to ideas from the travel guide`);
-        toast("Added to Ideas.");
+        stopsMod.undoBar(`Added “${x.name}” to Ideas`, async () => { await S.store.deleteItem(S.tripId, gid); await log(`undid: added “${x.name}” from the travel guide`); });
         return touchTrip();
       }
       case "checkDo": return checkDo(id, b.dataset.row);
@@ -2333,8 +2390,10 @@ document.addEventListener("click", async (e) => {
         return render();
       case "copyItin": {
         const txt = document.getElementById("itinDoc").innerText;
-        await navigator.clipboard.writeText(txt);
-        return toast("Itinerary copied.");
+        try { await navigator.clipboard.writeText(txt); return toast("Itinerary copied."); } catch {}
+        const range = document.createRange(); range.selectNodeContents(document.getElementById("itinDoc")); // no clipboard permission: select it for a manual copy
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        return toast("Selected. Press copy.");
       }
       default: {
         // Feature modules register their own actions.

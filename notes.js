@@ -109,9 +109,14 @@ export function init(ctx) {
   }
   async function del(btn, id) {
     const n = all().find((x) => x.id === id);
-    if (!n || !confirm("Delete this note?")) return;
+    if (!n) return;
+    const copy = JSON.parse(JSON.stringify(n)), at = all().findIndex((x) => x.id === id);
     await write((l) => l.filter((x) => x.id !== id));
     ctx.log("deleted a trip note");
+    ctx.undoBar("Note deleted", async () => {
+      await write((l) => (l.some((x) => x.id === id) ? null : (l.splice(Math.min(at, l.length), 0, copy), l)));
+      ctx.log("undid: deleted a trip note");
+    });
   }
 
   /* ------------------------------------------------------------------ wiring */

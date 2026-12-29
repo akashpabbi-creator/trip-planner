@@ -177,10 +177,14 @@ try {
   await a.fill("[name=numDays]", "3");
   await a.click("#modalForm button[value=ok]");
   await a.waitForTimeout(300);
-  ok(a.dialogs.length === 1 && a.dialogs[0] === "Days 4-5 have 3 stops. They'll go back to Ideas.", "asks first: " + a.dialogs[0]);
+  const askText = await a.textContent("dialog.ask-dlg p");
+  ok(a.dialogs.length === 0 && askText === "Days 4-5 have 3 stops. They'll go back to Ideas.", "asks first, in the app (no browser popup): " + askText);
+  await a.click("dialog.ask-dlg [data-ask=cancel]");
+  await a.waitForTimeout(200);
   ok((await trip(a)).days.length === 5 && (await modalOpen(a)), "saying no changes nothing and keeps the form open");
   a.autoDialog = true;
   await a.click("#modalForm button[value=ok]");
+  await a.click("dialog.ask-dlg [data-ask=ok]");
   await a.waitForFunction(() => window.__tripCtx.S.trip.days.length === 3);
   await a.waitForTimeout(300);
   const after = await items(a);
@@ -313,11 +317,12 @@ try {
   await a.fill("#modalForm [name=title]", "  baga   BEACH ");
   await a.click("#modalForm button[value=ok]");
   await a.waitForTimeout(300);
-  ok(a.dialogs[0] === "Baga Beach is already on Day 2. Add it again?" && (await items(a)).length === n10 && (await modalOpen(a)), "asks before adding a duplicate; No keeps the form open: " + a.dialogs[0]);
-  a.autoDialog = true;
-  await a.click("#modalForm button[value=ok]");
+  const dupBar = await a.textContent(".stop-undo");
+  ok(a.dialogs.length === 0 && /baga\s+beach.*already on Day 2.*Added again/i.test(dupBar || "") && (await items(a)).length === n10 + 1, "a duplicate is added without a popup, with an Undo bar: " + dupBar);
+  await a.click(".stop-undo button");
   await a.waitForTimeout(400);
-  ok((await items(a)).filter((i) => /baga\s+beach/i.test(i.title)).length === 2, "Yes adds it anyway");
+  ok((await items(a)).filter((i) => /baga\s+beach/i.test(i.title)).length === 1, "Undo takes the copy away");
+  a.autoDialog = true;
 
   /* ---- 11. link + text */
   console.log("11. a link with a lot of words around it");

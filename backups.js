@@ -218,7 +218,6 @@ async function deleteBackupDay(id) {
   const { S } = C;
   const bd = bdays(S).find((d) => d.id === id);
   if (!bd) return;
-  if (!confirm(`Delete the backup day “${bd.title || bd.base || "backup"}”? Its stops go back to Ideas.`)) return;
   const list = S.items.filter((x) => x.dayId === id);
   const back = list.filter((x) => !x.rest), rest = list.filter((x) => x.rest).map((x) => JSON.parse(JSON.stringify(x)));
   const before = back.map((x) => [x.id, { dayId: id, order: x.order || 0, time: x.time || "" }]);

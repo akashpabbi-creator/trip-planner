@@ -290,7 +290,11 @@ async function firebaseStore(config) {
   for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "deleteItems", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "applyUndo", "putFile", "deleteFile"]) {
     const fn = store[k];
     // txTrip runs the caller's function inside the transaction (it builds what the caller reads afterwards): give it the full 3 s, or the caller resumes before it ran.
-    store[k] = (...a) => settle(track(fn(...a)), k === "txTrip" ? 3000 : 800);
+    store[k] = (...a) => {
+      const raw = track(fn(...a)), p = settle(raw, k === "txTrip" ? 3000 : 800);
+      p.confirmed = raw; // resolves when the server has the write (callers that must be sure, like claiming a change, wait on this)
+      return p;
+    };
   }
   return store;
 }

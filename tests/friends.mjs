@@ -188,6 +188,7 @@ try {
   ok((await o.$$("[data-action=removeMember]")).length === 1, "owner sees Remove for Finn only");
   o.once("dialog", (d) => d.accept());
   await o.click("[data-action=removeMember]");
+  await o.click("dialog.ask-dlg [data-ask=ok]");
   await o.waitForFunction((id) => !window.__tripCtx.S.trips.length || !window.__tripCtx.S.trips.find((t) => t.id === id).members.some((m) => /finn/.test(m)), lisbon.id, { timeout: 5000 });
   await fr.waitForSelector(".trip-cards, .empty", { timeout: 10000 });
   ok(await fr.evaluate(() => !window.__tripCtx.S.tripId && window.__tripCtx.S.trips.length === 0), "Finn is sent home and no longer has the trip");
@@ -201,6 +202,7 @@ try {
   await o.waitForSelector("[data-action=joinReset]");
   o.once("dialog", (d) => d.accept());
   await o.click("[data-action=joinReset]");
+  await o.click("dialog.ask-dlg [data-ask=ok]");
   await o.waitForFunction((c) => document.querySelector("input.join-url") && !document.querySelector("input.join-url").value.endsWith(c), code, { timeout: 5000 });
   const url2 = await o.inputValue("input.join-url");
   st = await demoState(o);
@@ -228,6 +230,7 @@ try {
   await fr3.evaluate(() => { window.__tripCtx.S.tab = "plan"; window.__tripCtx.render(); });
   fr3.once("dialog", (d) => d.accept());
   await fr3.click("[data-action=leaveTrip]");
+  await fr3.click("dialog.ask-dlg [data-ask=ok]");
   await fr3.waitForFunction(() => !window.__tripCtx.S.tripId, null, { timeout: 5000 });
   await fr3.waitForFunction(() => window.__tripCtx.S.trips.length === 0, null, { timeout: 5000 });
   ok(true, "Leave this trip: confirms, goes back to the trips list, and the trip is gone for him");

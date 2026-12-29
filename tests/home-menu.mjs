@@ -152,6 +152,7 @@ try {
   console.log("leave");
   await hold("Goa");
   await clickItem("leave");
+  await p.click("dialog.ask-dlg [data-ask=ok]");
   await p.waitForTimeout(500);
   ok(!(await names()).includes("Goa"), "Goa is gone from my list after leaving");
   ok(await p.evaluate(() => !window.__tripCtx.S.trips.some((t) => t.name === "Goa")), "I am no longer a member");

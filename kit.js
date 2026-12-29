@@ -184,7 +184,14 @@ async function fixPending(force) {
 async function delSpend(btn, id) {
   const s = (trip().spends || []).find((x) => x.id === id);
   await S.store.txTrip(S.tripId, (cur) => ({ spends: (cur.spends || []).filter((x) => x.id !== id), ...ctx.stampMe() }));
-  if (s) ctx.log(`removed the expense “${s.label}”`);
+  if (s) {
+    ctx.log(`removed the expense “${s.label}”`);
+    const copy = JSON.parse(JSON.stringify(s));
+    ctx.undoBar?.(`Expense “${s.label}” deleted`, async () => {
+      await S.store.txTrip(S.tripId, (cur) => ((cur.spends || []).some((x) => x.id === copy.id) ? null : { spends: [...(cur.spends || []), copy], ...ctx.stampMe() }));
+      ctx.log(`undid: removed the expense “${s.label}”`);
+    });
+  }
 }
 /* ----------------------------------------------------------------- Exports */
 function exportButtons() {

@@ -71,7 +71,7 @@ function guessLocation(text) {
 }
 
 async function viaMicrolink(url) {
-  const r = await fetch("https://api.microlink.io/?url=" + encodeURIComponent(url), { signal: AbortSignal.timeout(12000) });
+  const r = await fetch("https://api.microlink.io/?url=" + encodeURIComponent(url), { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("microlink " + r.status);
   const j = await r.json();
   if (j.status !== "success") throw new Error("microlink " + j.status);
@@ -86,7 +86,7 @@ async function viaMicrolink(url) {
 }
 
 async function viaProxy(url) {
-  const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(url), { signal: AbortSignal.timeout(12000) });
+  const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(url), { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("proxy " + r.status);
   const html = await r.text();
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -114,7 +114,7 @@ async function viaProxy(url) {
 async function viaInstagramEmbed(url) {
   const code = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i)?.[1];
   if (!code) throw new Error("not a post");
-  const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(`https://www.instagram.com/p/${code}/embed/captioned/`), { signal: AbortSignal.timeout(12000) });
+  const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(`https://www.instagram.com/p/${code}/embed/captioned/`), { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("embed " + r.status);
   const doc = new DOMParser().parseFromString(await r.text(), "text/html");
   const capEl = doc.querySelector(".Caption");
@@ -150,7 +150,7 @@ function headingPlaces(md) {
 
 // Free reader that returns a page's text; helps with pages that hide their content from link previews.
 async function viaReader(url) {
-  const r = await fetch("https://r.jina.ai/" + url, { headers: { Accept: "text/plain" }, signal: AbortSignal.timeout(15000) });
+  const r = await fetch("https://r.jina.ai/" + url, { headers: { Accept: "text/plain" }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error("reader " + r.status);
   const text = await r.text();
   const title = text.match(/^Title:\s*(.+)$/m)?.[1] || "";
