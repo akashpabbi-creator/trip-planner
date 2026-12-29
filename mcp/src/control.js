@@ -144,7 +144,7 @@ export async function editList(c, trip, field, fn) {
 }
 // A guarded commit that fails because someone saved the trip in between says so plainly.
 export const changedMeanwhile = (p, what = "trip") => p.catch((e) => {
-  if (e?.status === 409 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED") throw new Error(`The ${what} changed while this ran, so nothing was changed. Try again.`);
+  if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw new Error(`The ${what} changed while this ran, so nothing was changed. Try again.`);
   throw e;
 });
 export async function editFields(c, trip, patchFn) {
@@ -388,8 +388,9 @@ export const CONTROL = [
       setOrder(b, c, trip, items, null, mine.map((i) => i.id), ops);
       const days = trip.days.filter((d) => d.id !== day.id);
       // The day goes in the SAME commit as its stops moving to Ideas, and only if the trip hasn't changed since we read it.
+      const daysBefore = JSON.parse(JSON.stringify(trip.days)); // taken first: a staged patch updates `trip` straight away
+      ops.push({ op: "restoreFields", before: { days: daysBefore }, after: { days } });
       b.patchIf(`trips/${trip.id}`, { days, ...stamp(c) }, trip.updateTime || (c.staged ? "staged" : undefined));
-      ops.push({ op: "restoreFields", before: { days: trip.days }, after: { days } });
       return changedMeanwhile(finish(b, c, trip, `removed day ${di + 1}${mine.length ? ` (${mine.length} stop${mine.length > 1 ? "s" : ""} moved to ideas)` : ""}`, ops, { removedDay: di + 1, movedToIdeas: mine.map((i) => i.title) }), "days");
     },
   },

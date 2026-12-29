@@ -162,75 +162,84 @@ export const TOOLS = [
   },
 ].map((t) => ({ annotations: readOnly, ...t }));
 
+async function saveIdeas(a, c) {
+  const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
+  const list = Array.isArray(a.ideas) ? a.ideas.slice(0, 20) : [];
+  if (!list.length) throw new Error("Pass at least one idea.");
+  const have = await c.fs.items(trip.id);
+  const results = [], made = [], merged = [], ops = [], todos = [];
+  const b = c.fs.batch();
+  const creates = new Map(); // id -> the document about to be created (a repeat of a place in this same call is merged into it)
+  for (const p of list) {
+    let d;
+    try { d = ideaDoc(p, c); } catch (e) { results.push({ title: str(p?.title, 80), status: "skipped", why: e.message }); continue; }
+    const dup = findDup([...have, ...made], d.data);
+    if (dup) {
+      const day = onDay(trip, dup);
+      const patch = mergePatch(dup, d.data);
+      const keys = Object.keys(patch);
+      if (keys.length) {
+        if (creates.has(dup.id)) Object.assign(creates.get(dup.id), patch); // not saved yet: just fill in the new card
+        else {
+          const before = Object.fromEntries(keys.map((k) => [k, dup[k] ?? null]));
+          b.patch(`trips/${trip.id}/items/${dup.id}`, { ...patch, ...stamp(c) });
+          ops.push({ op: "patchItem", id: dup.id, before, after: patch });
+          merged.push({ id: dup.id, title: dup.title });
+        }
+        Object.assign(dup, patch);
+      }
+      results.push({ title: d.data.title, status: keys.length ? "already saved, merged the new details" : "already saved", saved_as: dup.title, where: day >= 0 ? `day ${day + 1}` : "ideas", ...(keys.length ? { added: keys } : {}) });
+      if (d.tips.some((t) => BOOK.test(t)) || BOOK.test(d.data.notes)) todos.push(`Book ${dup.title}`);
+      continue;
+    }
+    const id = newId();
+    creates.set(id, d.data);
+    made.push({ id, ...d.data });
+    ops.push({ op: "deleteItem", id });
+    results.push({ title: d.data.title, status: "saved to ideas", id });
+    if (d.tips.some((t) => BOOK.test(t)) || BOOK.test(d.data.notes)) todos.push(`Book ${d.data.title}`);
+  }
+  for (const [id, data] of creates) b.create(`trips/${trip.id}/items/${id}`, data);
+  // Booking to-dos for the Kit list, worked out from the trip as read (the commit fails, and everything is read again, if it has changed since).
+  const kitIds = [];
+  let checklist = null;
+  if (todos.length) {
+    const l = [...(trip.checklist || [])];
+    const seen = new Set(l.map((x) => x.group + "|" + String(x.text).trim().toLowerCase()));
+    for (const t of todos) {
+      if (seen.has("todo|" + t.toLowerCase())) continue;
+      seen.add("todo|" + t.toLowerCase());
+      const id = newId();
+      kitIds.push(id);
+      l.push({ id, text: t, group: "todo", who: "", done: false, doneBy: "", at: Date.now(), auto: true, by: c.email });
+    }
+    if (kitIds.length) { checklist = l; ops.push({ op: "removeListed", field: "checklist", ids: kitIds }); }
+  }
+  const kit = kitIds.length;
+  if (!(made.length || merged.length || kit)) return { trip: trip.name, saved: 0, results };
+  const mtext = merged.length ? `added new details to ${merged.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${merged.length > 3 ? ", …" : ""} (already saved)` : "";
+  const text = !made.length ? mtext : (made.length === 1 ? `added “${made[0].title}” to ideas` : `added ${made.length} ideas (${made.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${made.length > 3 ? ", …" : ""})`) + (mtext ? " and " + mtext : "");
+  const todoText = kit ? `${kit} booking to-do${kit > 1 ? "s" : ""}` : "";
+  const entry = await record(c, trip.id, [text, todoText].filter(Boolean).join(" and "), ops, b);
+  b.patchIf(`trips/${trip.id}`, { ...(checklist ? { checklist } : {}), ...stamp(c) }, trip.updateTime);
+  await b.commit();
+  return { trip: trip.name, saved: made.length, kitTodos: kit, results, undoWith: { tool: "undo_change", entry } };
+}
+
 const WRITE_TOOLS = [
   {
     name: "save_ideas",
     description: "Save places or things the user shared (a screenshot, an Instagram or Maps link, a reel, a chat, a list of tips) to the trip's IDEAS. Ideas are never put on a day; the user moves them there. Read the shared material yourself, pull out each real place with its details, and pass them here (up to 20 at once). Check search_items first if the place may already be saved; a place that is already saved (same name, ignoring accents and case, or a pin on the same spot) is not added twice: its new tips, links and details are merged into the existing card. Put each actionable tip in `tips`.",
     inputSchema: { type: "object", properties: { trip: TRIP, ideas: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", properties: IDEA_PROPS, required: ["title"] } } }, required: ["ideas"] },
     async run(a, c) {
-      const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);
-      const list = Array.isArray(a.ideas) ? a.ideas.slice(0, 20) : [];
-      if (!list.length) throw new Error("Pass at least one idea.");
-      const have = await c.fs.items(trip.id);
-      const results = [], made = [], merged = [], ops = [], todos = [];
-      const b = c.fs.batch(); // every idea (and the entry) goes in one commit, however many were sent
-      for (const p of list) {
-        let d;
-        try { d = ideaDoc(p, c); } catch (e) { results.push({ title: str(p?.title, 80), status: "skipped", why: e.message }); continue; }
-        const dup = findDup([...have, ...made], d.data);
-        if (dup) {
-          const day = onDay(trip, dup);
-          const patch = mergePatch(dup, d.data);
-          const keys = Object.keys(patch);
-          if (keys.length) {
-            const before = Object.fromEntries(keys.map((k) => [k, dup[k] ?? null]));
-            b.patch(`trips/${trip.id}/items/${dup.id}`, { ...patch, ...stamp(c) });
-            ops.push({ op: "patchItem", id: dup.id, before, after: patch });
-            merged.push({ id: dup.id, title: dup.title });
-            Object.assign(dup, patch);
-          }
-          results.push({ title: d.data.title, status: keys.length ? "already saved, merged the new details" : "already saved", saved_as: dup.title, where: day >= 0 ? `day ${day + 1}` : "ideas", ...(keys.length ? { added: keys } : {}) });
-          if (d.tips.some((t) => BOOK.test(t)) || BOOK.test(d.data.notes)) todos.push(`Book ${dup.title}`);
-          continue;
+      // One commit holds the ideas, the merged details, the booking to-dos, the Activity entry and the trip stamp, so a failure
+      // can never leave ideas saved without their Undo. If the trip was saved by someone else meanwhile, it is all read again once.
+      for (let tries = 0; ; tries++) {
+        try { return await saveIdeas(a, c); }
+        catch (e) {
+          if (tries || !(e?.status === 409 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED")) throw e;
         }
-        const id = newId();
-        b.create(`trips/${trip.id}/items/${id}`, d.data);
-        made.push({ id, title: d.data.title, location: d.data.location, lat: d.data.lat, lng: d.data.lng });
-        ops.push({ op: "deleteItem", id });
-        results.push({ title: d.data.title, status: "saved to ideas", id });
-        if (d.tips.some((t) => BOOK.test(t)) || BOOK.test(d.data.notes)) todos.push(`Book ${d.data.title}`);
       }
-      let kit = 0;
-      if (b.size) await b.commit();
-      if (todos.length) {
-        const ids = [];
-        await c.fs.txTrip(trip.id, (cur) => {
-          const l = [...(cur.checklist || [])];
-          const seen = new Set(l.map((x) => x.group + "|" + x.text.trim().toLowerCase()));
-          ids.length = 0;
-          for (const t of todos) {
-            if (seen.has("todo|" + t.toLowerCase())) continue;
-            seen.add("todo|" + t.toLowerCase());
-            const id = newId();
-            ids.push(id);
-            l.push({ id, text: t, group: "todo", who: "", done: false, doneBy: "", at: Date.now(), auto: true, by: c.email });
-          }
-          return ids.length ? { checklist: l, ...stamp(c) } : null;
-        });
-        kit = ids.length;
-        if (kit) ops.push({ op: "removeListed", field: "checklist", ids });
-      }
-      if (made.length || merged.length || kit) {
-        const mtext = merged.length ? `added new details to ${merged.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${merged.length > 3 ? ", …" : ""} (already saved)` : "";
-        const text = !made.length ? mtext : (made.length === 1 ? `added “${made[0].title}” to ideas` : `added ${made.length} ideas (${made.slice(0, 3).map((m) => "“" + m.title + "”").join(", ")}${made.length > 3 ? ", …" : ""})`) + (mtext ? " and " + mtext : "");
-        const todoText = kit ? `${kit} booking to-do${kit > 1 ? "s" : ""}` : "";
-        const eb = c.fs.batch();
-        const entry = await record(c, trip.id, [text, todoText].filter(Boolean).join(" and "), ops, eb);
-        eb.patch(`trips/${trip.id}`, stamp(c));
-        await eb.commit();
-        return { trip: trip.name, saved: made.length, kitTodos: kit, results, undoWith: { tool: "undo_change", entry } };
-      }
-      return { trip: trip.name, saved: 0, results };
     },
   },
   {

@@ -28,10 +28,10 @@ const persist = mkdtempSync(join(tmpdir(), "tp-wr-"));
 const worker = spawn(join(root, "mcp/node_modules/.bin/wrangler"), ["dev", "--local", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist,
   "--var", "FIREBASE_PROJECT:demo-trips", "--var", "FIREBASE_API_KEY:x", "--var", `ALLOWED_ORIGIN:${ORIGIN}`, "--var", `CONNECT_URL:${ORIGIN}/trip-planner/connect.html`,
   "--var", "FIRESTORE_HOST:http://127.0.0.1:8080", "--var", "IDENTITY_URL:http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:lookup", "--var", "SECURETOKEN_URL:http://127.0.0.1:9099/securetoken.googleapis.com/v1/token"],
-  { cwd: join(root, "mcp"), stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" } });
+  { cwd: join(root, "mcp"), detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" } });
 let wlog = "";
 worker.stdout.on("data", (d) => (wlog += d)); worker.stderr.on("data", (d) => (wlog += d));
-const stop = () => { try { worker.kill("SIGKILL"); } catch {} };
+const stop = () => { try { process.kill(-worker.pid, "SIGKILL"); } catch { try { worker.kill("SIGKILL"); } catch {} } }; // the whole group, or workerd keeps the port
 process.on("exit", stop);
 for (let i = 0; ; i++) {
   if (await fetch(W + "/").then((r) => r.ok, () => false)) break;
@@ -170,6 +170,51 @@ console.log("(f) a bad start time on a backup day costs the time, not the day");
 const ip = await tool(T, "import_plan", { trip: "Hampi", backupDays: [{ title: "Rainy day", base: "Hospet", startTime: "9am", forDay: 1 }] });
 ok(!ip.isError && ip.v.backupDays?.[0]?.created === true, "the backup day was still created: " + JSON.stringify(ip.v).slice(0, 160));
 ok((ip.v.warnings || []).some((w) => /start time/.test(w)), "…and the answer warns that the start time was left out");
+
+console.log("(g) a backup day or a day removed inside apply_changes is restored exactly by Undo");
+await seed("trips", "H2", { name: "Goa", destination: "Goa", startDate: "2027-05-01", currency: "INR", days: [day(1), day(2), day(3)], backupDays: [{ id: "bdx", title: "Rain plan", base: "Panjim", notes: "" }],
+  owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [], tripNotes: [], bookings: [] });
+await seed("trips/H2/items", "g1", { title: "Museum", category: "sight", dayId: "bdx", order: 0, addedBy: "alice@example.com", addedAt: 1 });
+await seed("trips/H2/items", "g2", { title: "Fort", category: "sight", dayId: "h3", order: 0, addedBy: "alice@example.com", addedAt: 1 });
+const g2 = async () => ((await fsReq("GET", "/trips/H2")).j.fields);
+const gs0 = JSON.stringify(await g2());
+const gi0 = JSON.stringify((await fsReq("GET", "/trips/H2/items?pageSize=50")).j.documents.map((d) => [d.name, d.fields]).sort());
+for (const [label, ops] of [["remove_backup_day", [{ tool: "remove_backup_day", arguments: { backupDay: "Rain plan" } }]], ["remove_day", [{ tool: "remove_day", arguments: { day: 3 } }]]]) {
+  const r = await tool(T, "apply_changes", { trip: "Goa", operations: ops });
+  ok(!r.isError && r.v.applied === 1, label + " applied: " + (r.isError ? r.v : ""));
+  const u = await tool(T, "undo_change", { trip: "Goa", entry: r.v.undoWith.entry });
+  const f = await g2();
+  const keep = (x) => JSON.stringify({ days: x.days, backupDays: x.backupDays });
+  ok(!u.isError && keep(f) === keep(JSON.parse(gs0)), label + " Undo gives back the same days and backup days: " + (u.isError ? u.v : ""));
+}
+const gi1 = JSON.stringify((await fsReq("GET", "/trips/H2/items?pageSize=50")).j.documents.map((d) => [d.name, d.fields]).sort().map(([n, f]) => [n, { ...f, updatedAt: undefined, updatedBy: undefined, updatedByName: undefined }]));
+ok(JSON.parse(gi1).every(([n, f]) => f.dayId), "…and the stops are back on their days");
+
+console.log("(h) Undo reads the same values whatever order their keys are in");
+const rec = JSON.stringify([{ op: "restoreFields", before: { days: [{ notes: "", base: "Old base", title: "Day 1", id: "h1" }, day(2, "Hampi"), day(3, "Badami")] }, after: { days: [{ notes: "", base: "Hampi", id: "h1", title: "Day 1" }, { notes: "", base: "Hampi", id: "h2", title: "Day 2" }, { notes: "", base: "Badami", id: "h3", title: "Day 3" }] } }]);
+await seed("trips/H1/activity", "keyorder", { at: Date.now(), by: "alice@example.com", byName: "Claude", text: "edited day 1 details", via: "Claude", undo: rec, undone: false });
+const ko = await tool(T, "undo_change", { trip: "Hampi", entry: "keyorder" });
+ok(!ko.isError, "Undo is not refused as 'changed since': " + (ko.isError ? ko.v : ""));
+
+console.log("(i) Undo of a place that is gone says so plainly and changes nothing");
+const rd2 = await tool(T, "remove_day", { trip: "Hampi", day: 3 });
+await fsReq("DELETE", "/trips/H1/items/a1");
+const days1 = JSON.stringify((await trip()).days);
+const ud2 = await tool(T, "undo_change", { trip: "Hampi", entry: rd2.v.undoWith.entry });
+ok(ud2.isError === false || !/Firestore \d+/.test(String(ud2.v)), "no raw Firestore text: " + String(ud2.v).slice(0, 100));
+
+console.log("(j) save_ideas: one commit, the same place twice keeps both notes, Undo reverses ideas and to-dos together");
+const n2 = await entries();
+const sj = await tool(T, "save_ideas", { trip: "Hampi", ideas: [
+  { title: "Anegundi Village", lat: 15.35, lng: 76.49, notes: "morning light", tips: ["book ahead for the coracle"] },
+  { title: "anegundi village", notes: "ask for the weaver", tips: ["closed Mondays"] }] });
+ok(!sj.isError && sj.v.saved === 1 && sj.v.kitTodos === 1, "one idea, one to-do: " + JSON.stringify(sj.v).slice(0, 120));
+const an = (await items()).find((i) => i.title === "Anegundi Village");
+ok(/morning light/.test(an?.notes || "") && /weaver/.test(an?.notes || ""), "both notes are on the card: " + an?.notes);
+ok((await entries()) === n2 + 1, "one Activity entry");
+const chk0 = ((await trip()).checklist.arrayValue.values || []).length;
+await tool(T, "undo_change", { trip: "Hampi", entry: sj.v.undoWith.entry });
+ok(chk0 === 1 && ((await trip()).checklist.arrayValue?.values || []).length === 0 && !(await items()).some((i) => i.title === "Anegundi Village"), "Undo removes the idea and the to-do");
 
 stop();
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");

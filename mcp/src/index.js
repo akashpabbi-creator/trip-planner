@@ -169,7 +169,7 @@ function providerFor(origin) {
       tokenExchangeCallback: async (o) => {
         if (o.grantType !== "refresh_token" || !o.props?.refreshToken) return;
         try {
-          const who = await exchange(o.env, latestToken(o.props.refreshToken));
+          const who = await exchange(o.env, latestToken(o.props.refreshToken), 4000);
           if (who.refreshToken !== o.props.refreshToken) return { newProps: { ...o.props, refreshToken: who.refreshToken } };
         } catch (e) { console.error("refresh token check skipped:", e?.message || e); }
       },

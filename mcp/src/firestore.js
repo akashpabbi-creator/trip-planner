@@ -32,7 +32,8 @@ export async function fetchJson(url, init = {}, ms = FETCH_MS) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { ...init, signal: ctl.signal });
-    const j = await r.json().catch(() => ({}));
+    let j = {};
+    try { j = await r.json(); } catch (e) { if (ctl.signal.aborted) throw e; } // an empty or non-JSON body is fine; a stalled one is a timeout
     return { r, j, ok: r.ok, status: r.status };
   } catch (e) {
     if (ctl.signal.aborted) throw new FetchTimeout("Timed out talking to " + new URL(url).host + ". Try again.");
@@ -67,12 +68,16 @@ export function firestoreClient(env, idToken, renew) {
           method,
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
           body: body ? JSON.stringify(body) : undefined,
-        });
+        }, Number(env.FETCH_MS) || undefined);
         // A cached ID token Google has since revoked: get a fresh one once and go again.
         if (status === 401 && renew && !again) { token = await renew(); continue; }
         if (!ok) throw new FirestoreError(status, j);
         return j;
       }
+    } catch (e) {
+      // A write that timed out may still have gone through, so never say "just try again".
+      if (e instanceof FetchTimeout && write) throw new FetchTimeout("Timed out saving to the trip planner. The change may already have been saved: check the trip before repeating it.");
+      throw e;
     } finally { if (write) forget(); }
   };
   const toDoc = (d) => {

@@ -248,8 +248,9 @@ const removeBackupDay = {
     }
     // The day is removed in the SAME commit as its stops going back to Ideas, and only if the trip hasn't changed since we read it.
     const list = (trip.backupDays || []).filter((d) => d.id !== bd.id);
+    const listBefore = trip.backupDays ? JSON.parse(JSON.stringify(trip.backupDays)) : null; // taken first: a staged patch updates `trip` straight away
+    ops.push({ op: "restoreFields", before: { backupDays: listBefore }, after: { backupDays: list } });
     b.patchIf(`trips/${trip.id}`, { backupDays: list, ...stamp(c) }, trip.updateTime || (c.staged ? "staged" : undefined));
-    ops.push({ op: "restoreFields", before: { backupDays: trip.backupDays ?? null }, after: { backupDays: list } });
     trip.backupDays = list;
     return changedMeanwhile(finish(b, c, trip, `deleted the backup day ${q(bd.title || bd.base || "backup")}`, ops, { removed: bd.title || bd.base, backInIdeas: stops.map((x) => x.title) }), "backup days");
   },

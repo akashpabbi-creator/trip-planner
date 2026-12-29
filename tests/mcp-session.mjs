@@ -20,6 +20,8 @@ const srv = http.createServer((req, res) => {
     log.push(req.method + " " + req.url.split("?")[0]);
     const json = (s, o) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
     if (req.url.startsWith("/hang")) return; // never answers
+    if (req.url.startsWith("/stall")) { res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "100" }); res.write('{"a":'); return; } // headers, then a body that never finishes
+    if (req.url.startsWith("/busy")) return json(503, { error: { message: "unavailable" } });
     if (req.url.startsWith("/token")) {
       tokenCalls++;
       return setTimeout(() => json(200, { id_token: jwt("a@example.com"), refresh_token: rotate ? "R2" : "R1" }), 80);
@@ -42,6 +44,15 @@ console.log("(a) every outgoing call has a deadline");
 const t0 = Date.now();
 const to = await fetchJson(base + "/hang", {}, 250).catch((e) => e);
 ok(to instanceof FetchTimeout && Date.now() - t0 < 1500, "a call that never answers fails with a plain 'timed out' message after the deadline: " + to?.message);
+
+const st = await fetchJson(base + "/stall", {}, 250).catch((e) => e);
+ok(st instanceof FetchTimeout, "a reply that stalls part way is a timeout too (not an empty answer): " + st?.message);
+const sw = await firestoreClient({ ...env, FETCH_MS: "250", FIRESTORE_HOST: base + "/stall" }, "t").create("trips/T1/items", "x", { a: 1 }).catch((e) => e);
+ok(sw instanceof FetchTimeout && /may already have been saved/.test(sw.message), "a write that timed out says it may have been saved: " + sw?.message);
+const sr = await firestoreClient({ ...env, FETCH_MS: "250", FIRESTORE_HOST: base + "/stall" }, "t").items("T1").catch((e) => e);
+ok(sr instanceof FetchTimeout && !/saved/.test(sr.message), "a read that timed out just says to try again");
+const dn = await exchange({ ...env, SECURETOKEN_URL: base + "/busy" }, "R9").catch((e) => e);
+ok(!(dn instanceof SignInExpired) && /not answering/.test(dn.message), "Google being down is not 'sign in again': " + dn?.message);
 
 console.log("(b) one sign-in is shared, and a rotated refresh token is followed");
 const [s1, s2, s3] = await Promise.all([session(env, "R0"), session(env, "R0"), session(env, "R0")]);

@@ -31,7 +31,9 @@ export async function record(c, tripId, text, ops = [], b = null) {
   return id;
 }
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Same value whatever order the keys are stored in (Firestore returns map keys sorted, the recipe may not be).
+const canon = (v) => JSON.stringify(v ?? null, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x));
+const same = (a, b) => canon(a) === canon(b);
 export const stamp = (c) => ({ updatedBy: c.email, updatedByName: c.client, updatedAt: Date.now() });
 
 const LIST_NAME = { checklist: "the Kit list", tripNotes: "trip notes", bookings: "bookings", extras: "the budget extras" };
@@ -124,8 +126,23 @@ async function slowStep(c, op) {
   throw new Error("Unknown undo step " + op.op);
 }
 
+const conflict = (e) => e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND";
+
 // Undoes one entry (default: the newest change that can still be undone). Returns what happened.
+// All of it is ONE commit (the trip's own fields guarded by the update time of the copy that was checked), so it either happens fully or not at all.
+// If the plan changed while this ran, everything is checked again, up to three times.
 export async function undo(c, trip, entryId) {
+  for (let tries = 0; ; tries++) {
+    try { return await undoOnce(c, trip, entryId); }
+    catch (e) {
+      if (!conflict(e)) throw e;
+      if (tries >= 2) throw new Error("The plan kept changing while this ran, so nothing was undone. Try again in a moment.");
+      trip = (await c.fs.tripsFor(c.email)).find((t) => t.id === trip.id) || trip;
+    }
+  }
+}
+
+async function undoOnce(c, trip, entryId) {
   const rows = await c.fs.activity(trip.id, 100);
   const row = entryId ? rows.find((r) => r.id === entryId) : rows.find((r) => r.undo && !r.undone);
   if (!row) throw new Error(entryId ? "No such change in the recent activity." : "Nothing to undo.");
@@ -140,16 +157,16 @@ export async function undo(c, trip, entryId) {
   for (const op of ops) if (!TRIP_OPS.has(op.op) && !ITEM_OPS.has(op.op) && op.op !== "deleteJoin") throw new Error("Unknown undo step " + op.op);
   // 1. Check everything. Nothing has been written yet, so a refused step leaves the plan exactly as it was.
   const tripList = ops.filter((o) => TRIP_OPS.has(o.op)), itemList = ops.filter((o) => ITEM_OPS.has(o.op));
-  let tripPlan = { patch: null, said: new Map() };
-  if (tripList.length) {
-    const cur = await c.fs.get(`trips/${trip.id}`);
+  let tripPlan = { patch: null, said: new Map() }, cur = null;
+  if (tripList.length || itemList.length) {
+    cur = await c.fs.get(`trips/${trip.id}`);
     if (!cur) throw new Error("The trip is gone.");
-    tripPlan = tripSteps(c, tripList, cur);
   }
-  const itemPlan = itemList.length ? itemSteps({ ...trip, ...(tripPlan.patch || {}) }, await c.fs.items(trip.id), itemList) : { pend: new Map(), said: new Map() };
-  // 2. Write: the trip's own fields (guarded by its update time), then the items, the "undone" mark and the new entry together.
-  if (tripPlan.patch) await c.fs.txTrip(trip.id, (cur) => tripSteps(c, tripList, cur).patch);
+  if (tripList.length) tripPlan = tripSteps(c, tripList, cur);
+  const itemPlan = itemList.length ? itemSteps({ ...trip, ...cur, ...(tripPlan.patch || {}) }, await c.fs.items(trip.id), itemList) : { pend: new Map(), said: new Map() };
+  // 2. Write it all in one commit. The trip document carries the update time of the copy we checked.
   const b = c.fs.batch();
+  b.patchIf(`trips/${trip.id}`, { ...(tripPlan.patch || stamp(c)) }, cur?.updateTime || trip.updateTime);
   for (const [id, p] of itemPlan.pend) {
     if (p.create) b.create(`trips/${trip.id}/items/${id}`, p.create);
     else if (p.patch) b.patch(`trips/${trip.id}/items/${id}`, { ...p.patch, ...stamp(c) });
@@ -157,7 +174,6 @@ export async function undo(c, trip, entryId) {
   }
   b.patch(`trips/${trip.id}/activity/${row.id}`, { undone: true });
   await record(c, trip.id, `undid: ${row.text}`, [], b);
-  if (!tripPlan.patch) b.patch(`trips/${trip.id}`, stamp(c));
   await b.commit();
   const said = [];
   for (const op of ops) said.push(tripPlan.said.get(op) ?? itemPlan.said.get(op) ?? await slowStep(c, op));
