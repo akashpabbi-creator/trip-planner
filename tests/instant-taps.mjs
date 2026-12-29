@@ -101,6 +101,26 @@ try {
     return { open: c.$modal.open, h: c.$form.querySelector("h3")?.textContent || "", closes };
   });
   ok(flow.open && /staying in/i.test(flow.h) && flow.closes === 0, "Save then Set staying in swaps in place: " + JSON.stringify(flow));
+  // Today card keeps updating after a tap left the focus on its Directions link
+  const card = await p.evaluate(async () => {
+    const c = window.__tripCtx, S = c.S; c.$modal.close(); const d = new Date(), y = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    await S.store.updateTrip(S.tripId, { startDate: y });
+    const id = S.trip.days[0].id;
+    const its = S.items.filter((i) => i.dayId === id);
+    for (const [k, it] of its.entries()) await S.store.updateItem(S.tripId, it.id, { time: k === 0 ? "23:50" : "23:55" });
+    S.tab = "plan"; S.stripDay = 0; c.render();
+    await new Promise((r) => setTimeout(r, 400));
+    const link = document.querySelector("#todayCard .tc-late");
+    if (!link) return { none: true };
+    link.focus();
+    const hadFocus = document.activeElement === link;
+    const before = document.getElementById("todayCard").textContent;
+    S.items.find((i) => i.id === its[0].id).time = "23:58"; // the clock moves on: no snapshot, no redraw, only the minute refresh
+    const m = await import("./today.js");
+    m.refreshCard();
+    return { before, after: document.getElementById("todayCard").textContent, focus: document.activeElement?.className || "", hadFocus };
+  });
+  ok(!card.none && card.before !== card.after && /tc-late/.test(card.focus), "Today card refreshes after a tap on one of its buttons and keeps the focus: " + JSON.stringify(card).slice(0, 160));
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
   ok(/const CACHE = "trips-shell-v83"/.test(sw), "CACHE is trips-shell-v83");
 } catch (e) {
