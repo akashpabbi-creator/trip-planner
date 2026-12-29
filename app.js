@@ -155,12 +155,14 @@ function friendlyError(e) {
 function stampMe() {
   return { updatedBy: S.me.email, updatedByName: S.me.name, updatedAt: Date.now() };
 }
-async function log(text) {
+// The Activity entry and the "last change" stamp are bookkeeping: they are queued and never held up a sheet closing.
+// A failure still reaches the person through store.onWriteError, and the write itself stays queued.
+function log(text) {
   if (!S.tripId) return;
-  await S.store.log(S.tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text });
+  S.store.log(S.tripId, { at: Date.now(), by: S.me.email, byName: S.me.name, text }).catch((e) => console.error(e));
 }
-async function touchTrip() {
-  await S.store.updateTrip(S.tripId, stampMe());
+function touchTrip() {
+  S.store.updateTrip(S.tripId, stampMe()).catch((e) => console.error(e));
 }
 
 /* ------------------------------------------------------------ derived data */
@@ -289,7 +291,7 @@ function openTrip(id, opts = {}) {
         return;
       }
       S.trip = { days: [], members: [], memberNames: {}, ...t };
-      render();
+      renderSoon();
       if (shortcutsMod.takePendingAdd()) { S.addOpen = true; render(); ideasMod.onAddOpen(ctx); } // "Add idea" shortcut
       emit("trip", S.trip);
       ensureDestination();
@@ -307,11 +309,11 @@ function openTrip(id, opts = {}) {
       }
       prevItems = new Map(items.map((i) => [i.id, i]));
       S.items = items;
-      render();
+      renderSoon();
       emit("items", items);
       setTimeout(() => { S.flash.clear(); }, 2500);
     }),
-    S.store.watchActivity(id, (a) => { S.activity = a; render(); })
+    S.store.watchActivity(id, (a) => { S.activity = a; if (S.tab === "changes") renderSoon(); }) // only the Recent changes screen draws it
   );
   emit("open", id);
 }
@@ -426,6 +428,12 @@ function openSections() {
     return { d, key: k + "|" + seen[k] };
   });
 }
+// Snapshots from the server (items, trip, activity) can land several at once: draw them together, once.
+let soon = 0;
+function renderSoon() {
+  if (soon) return;
+  soon = setTimeout(() => { soon = 0; render(); }, 16);
+}
 function render() {
   if (S.dragging) { S.renderLater = true; return; } // a stop or day is under the finger: draw once it is dropped
   const a = document.activeElement;
@@ -460,6 +468,16 @@ function render() {
   syncLayers();
   ideasMod.visit(S.me && S.tripId && S.trip ? S.tripId : null, !!(S.me && S.tripId && S.trip && S.tab === "ideas" && !S.askOpen));
   emit("render");
+}
+// Ideas search: swap the chip counts and the cards, leave the search box (and the keyboard) alone.
+function renderIdeasGrid() {
+  const cur = $app.querySelector(".ideas");
+  if (!cur || S.tab !== "ideas") return render();
+  const nxt = Object.assign(document.createElement("div"), { innerHTML: viewIdeas() }).querySelector(".ideas");
+  const sel = ".idea-chips, .icards, .ideas-note, .ideas-empty";
+  const a = [...cur.querySelectorAll(sel)], b = [...nxt.querySelectorAll(sel)];
+  if (!a.length || a.length !== b.length || a.some((el, i) => el.className !== b[i].className)) return render();
+  a.forEach((el, i) => el.replaceWith(b[i]));
 }
 // Plan opens on today's day during the trip (once per opened trip).
 function scrollToToday() {
@@ -627,7 +645,7 @@ function viewTrip() {
     <div class="tab-body">${hubChild ? `<button class="hub-back" data-action="tab" data-tab="trip">${ic("arrow-left")} Trip<span>${esc(cur.label)}</span></button>` : ""}${body}</div>
     ${aside}
     ${stopsMod.html(stopsH())}
-    <p class="foot muted small">${t.updatedAt ? `Last change ${ago(t.updatedAt)} by ${esc(who(t.updatedBy))}` : ""}</p>
+    <p class="foot muted small">${t.updatedAt ? `Last change <span data-ago="${t.updatedAt}">${ago(t.updatedAt)}</span> by ${esc(who(t.updatedBy))}` : ""}</p>
   </section>`;
 }
 
@@ -780,7 +798,7 @@ function card(it, opts = {}) {
         </span>
       </div>
       <div class="c-foot">
-        <span class="muted small c-by">${suggestedFrom(it) ? `Suggested by ${esc(suggestedFrom(it))}` : `Added by ${esc(who(it.addedBy))}`} ${ago(it.addedAt)}${it.updatedAt && it.updatedAt !== it.addedAt ? ` · edited by ${esc(who(it.updatedBy))} ${ago(it.updatedAt)}` : ""}</span>
+        <span class="muted small c-by">${suggestedFrom(it) ? `Suggested by ${esc(suggestedFrom(it))}` : `Added by ${esc(who(it.addedBy))}`} <span data-ago="${it.addedAt}">${ago(it.addedAt)}</span>${it.updatedAt && it.updatedAt !== it.addedAt ? ` · edited by ${esc(who(it.updatedBy))} <span data-ago="${it.updatedAt}">${ago(it.updatedAt)}</span>` : ""}</span>
       </div>
   </article>`;
 }
@@ -1322,7 +1340,7 @@ async function releaseDays(dayIds) {
   const list = S.items.filter((it) => ids.has(it.dayId));
   const back = list.filter((it) => !it.rest), rest = list.filter((it) => it.rest);
   if (back.length) await S.store.batchUpdateItems(S.tripId, back.map((it) => [it.id, { dayId: null, order: 0, time: "", ...stampMe() }]));
-  for (const it of rest) await S.store.deleteItem(S.tripId, it.id);
+  if (rest.length) await S.store.deleteItems(S.tripId, rest.map((it) => it.id));
   return back.length;
 }
 const dayRange = (a, b) => (a === b ? `Day ${a}` : `Days ${a}-${b}`);
@@ -1627,7 +1645,7 @@ async function clearDay(id, i) {
   const back = list.filter((it) => !drop.includes(it));
   if (!confirm(`Clear Day ${i + 1}?${back.length ? ` ${back.length} of your place(s) go back to Ideas.` : ""}${drop.length ? ` ${drop.length} sample stop(s) are removed.` : ""}`)) return;
   if (back.length) await S.store.batchUpdateItems(S.tripId, back.map((it) => [it.id, { dayId: null, order: 0, time: "", ...stampMe() }]));
-  for (const it of drop) await S.store.deleteItem(S.tripId, it.id);
+  if (drop.length) await S.store.deleteItems(S.tripId, drop.map((it) => it.id));
   await log(`cleared Day ${i + 1}${back.length ? ` (${back.length} back to ideas)` : ""}`);
   toast(`Day ${i + 1} is empty. Its places are back in Ideas.`);
 }
@@ -2351,7 +2369,14 @@ document.addEventListener("paste", (e) => {
   }
 });
 // Keep "x min ago" labels fresh.
-setInterval(() => { if (S.tripId && !$modal.open && !S.addOpen) render(); }, 60000);
+// Only the text changes each minute; a full redraw (clocks, "today") waits for a quiet moment every 15 minutes.
+setInterval(() => {
+  document.querySelectorAll("[data-ago]").forEach((el) => { const t = ago(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
+}, 60000);
+setInterval(() => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+  if (S.tripId && !$modal.open && !S.addOpen && !typing) render();
+}, 15 * 60000);
 
 /* ----------------------------------------------- feature modules (ctx) */
 // Modules never import this file; everything they need comes through ctx.
@@ -2359,7 +2384,7 @@ const ctx = {
   openAsk,
   S, $form, $modal,
   esc, safeUrl, uid, money, ago, stamp, dayDate, fmtDay, toMin, fromMin, dur, nameOf, who, firstName, toast, friendlyError, stampMe, log, touchTrip,
-  openTab, extractUrl, render, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
+  openTab, extractUrl, render, renderIdeasGrid, focusDay, openModal, dayItems, ideas, schedule, dayCost, nextOrder, orderForTime, placeIdea, addPlaces, saveTips, dayLabel, mapsQ, inTrip,
   untouched, waitFor, planSnapshot, profileOf, profileText, card, runAnalyse,
   CATEGORIES, MODES, CURRENCIES,
   openTrip, invite, coversOf, coverOf, coverSrc, cssUrl, $form, $modal,

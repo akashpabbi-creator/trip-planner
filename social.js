@@ -133,7 +133,7 @@ export function init(ctx) {
   ctx.action("ideaTown", (btn, id) => { view.town = id; ctx.render(); });
   ctx.resetIdeaView = () => { view.cat = "all"; view.q = ""; view.town = ""; };
   document.addEventListener("input", (e) => {
-    if (e.target.matches?.("input[data-ideaq]")) { view.q = e.target.value; ctx.render(); }
+    if (e.target.matches?.("input[data-ideaq]")) { view.q = e.target.value; ctx.renderIdeasGrid(); }
   });
   document.addEventListener("change", (e) => {
     if (e.target.matches?.("select[data-sort]")) { view.sort = e.target.value; ctx.render(); }

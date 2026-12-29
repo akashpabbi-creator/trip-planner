@@ -921,3 +921,9 @@ body.at-home .toast[hidden] { display: none; }
 }
 /* laptop and tablet side panel: a short screen gets a shorter map so the panel fits; anything left over scrolls inside it */
 @media (min-width: 760px) and (max-height: 860px) { .side-map { height: 190px; } .side-card { margin-bottom: 10px; } }
+
+/* Phones zoom the page when a field under 16px gets focus: keep every text field at 16px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea,
+  dialog label input, dialog label select, dialog label textarea, .smart-prefs select, .add-link input { font-size: 16px; }
+}
