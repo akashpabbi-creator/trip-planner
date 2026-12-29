@@ -231,6 +231,33 @@ try {
   await p.setInputFiles("[data-docfile]", { name: "visa2.pdf", mimeType: "application/pdf", buffer: pdf("visa2") });
   await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dp2"); return d.inDrive === true && d.driveId && d.driveId !== "PICKED222222222" && !d.picked; }, null, { timeout: 15000 });
   ok(!drive.slice(before4).some((x) => /PICKED222222222/.test(x.u) && (/upload/.test(x.u) || /trashed/.test(x.body))), "replacing a picked document uploads a new Drive file and never writes to the original");
+  console.log("picking from Drive copies the file into the trip folder and leaves the original alone");
+  const stubPicker = (f) => C((f) => {
+    window.google = { picker: { ViewId: { DOCS: 1 }, Action: { PICKED: "picked", CANCEL: "cancel" },
+      DocsView: class { setIncludeFolders() { return this; } },
+      PickerBuilder: class { addView() { return this; } setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; } setTitle() { return this; }
+        setCallback(cb) { this.cb = cb; return this; } build() { return { setVisible: () => setTimeout(() => this.cb({ action: "picked", docs: [f] }), 10) }; } } } };
+  }, f);
+  const pickOne = async (f, title) => {
+    await stubPicker(f);
+    await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+    await p.click("#dc-handy [data-action=docAdd]");
+    await p.click("[data-docpick=drive]");
+    await p.waitForSelector("[data-docsave]");
+    await p.fill("[name=title]", title);
+    await p.click("[data-docsave]");
+  };
+  const before5 = drive.length;
+  await pickOne({ id: "PICKSMALL12345", name: "small.pdf", mimeType: "application/pdf", sizeBytes: "500", url: "https://drive.google.com/file/d/PICKSMALL12345/view" }, "Small pick");
+  await p.waitForFunction(() => { const d = (window.__tripCtx.S.trip.papers || []).find((x) => x.title === "Small pick"); return d && d.inDrive && d.driveId && d.driveId !== "PICKSMALL12345"; }, null, { timeout: 15000 });
+  ok(drive.slice(before5).some((x) => /uploadType=multipart/.test(x.u)) && !drive.slice(before5).some((x) => /PICKSMALL12345/.test(x.u) && x.m !== "GET"), "a small file is uploaded to the trip folder as a copy; the original only gets a download");
+  const before6 = drive.length;
+  await pickOne({ id: "PICKBIG123456", name: "big.pdf", mimeType: "application/pdf", sizeBytes: String(9 * 1024 * 1024), url: "https://drive.google.com/file/d/PICKBIG123456/view" }, "Big pick");
+  await p.waitForFunction(() => (window.__tripCtx.S.trip.papers || []).some((x) => x.title === "Big pick" && x.driveId), null, { timeout: 15000 });
+  const big = await C(() => window.__tripCtx.S.trip.papers.find((x) => x.title === "Big pick"));
+  ok(drive.slice(before6).some((x) => x.m === "POST" && /PICKBIG123456\/copy/.test(x.u)) && big.driveId !== "PICKBIG123456" && big.inDrive && !big.linkOnly, "a big file is copied by Google into the trip folder and the document points at the copy");
+  await p.waitForTimeout(1500);
+  ok(!drive.slice(before6).some((x) => /PICKBIG123456/.test(x.u) && x.m !== "GET" && !/\/copy/.test(x.u)), "the big original is never renamed, moved or trashed");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;

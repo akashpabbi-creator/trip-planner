@@ -6,7 +6,7 @@
 // the normal sync, plus Cache Storage (trips-docs-v1) so the viewer opens at once, offline too.
 // Record: { id, title, kind: flight|stay|ticket|paper|other, name, ext, mime, size, hash, chunks, url?, driveId?, inDrive,
 //           driveName?, driveSub?, driveFolderId?, by, at }  (the id is also the file id in trips/{id}/files).
-import { DOC_FOLDERS, ensureSubfolder, docFileName, uploadFile, replaceContent, renameMove, trashFile, downloadFile, pickDriveFile } from "./drive.js";
+import { DOC_FOLDERS, ensureSubfolder, docFileName, uploadFile, replaceContent, renameMove, copyFile, trashFile, downloadFile, pickDriveFile } from "./drive.js";
 
 const MAX_BYTES = 5 * 1024 * 1024; // bigger files stay in Drive only
 const CHUNK = 600000; // raw bytes per chunk: about 800 KB of base64, under Firestore's 1 MiB doc limit
@@ -344,9 +344,23 @@ export function init(ctx) {
       return;
     }
     const id = "d" + uid() + uid();
-    const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: !!drive, by: S.me.email, at: Date.now() };
-    // picked: the user's own Drive file. It is filed into the trip folder as before, but removing the document never trashes it and Replace never overwrites it.
-    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name, picked: true });
+    // A file picked from Drive is COPIED into the trip folder: the original is never renamed, moved, overwritten or trashed.
+    // Small files: the bytes we already hold are uploaded as an app file. Big ones: Google copies it inside Drive. If neither works the
+    // document stays a plain link to the original (linkOnly).
+    const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: false, by: S.me.email, at: Date.now() };
+    if (drive && !file) {
+      let copied = false;
+      if (canFile()) {
+        try {
+          const tk = await S.store.driveToken();
+          const sub = await ensureSubfolder(tk, folderId(), DOC_FOLDERS[kind] || DOC_FOLDERS.other);
+          const c = await copyFile(tk, drive.id, { name, parent: sub });
+          Object.assign(rec, { driveId: c.id, url: c.webViewLink || "", inDrive: true, driveName: name, driveSub: DOC_FOLDERS[kind] || DOC_FOLDERS.other, driveFolderId: sub });
+          copied = true;
+        } catch (e) { console.warn("drive copy", e); }
+      }
+      if (!copied) Object.assign(rec, { driveId: drive.id, url: drive.url, inDrive: true, linkOnly: true });
+    }
     let synced = false;
     if (file && size <= MAX_BYTES) {
       const small = await downscale(file);
