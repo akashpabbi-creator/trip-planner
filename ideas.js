@@ -31,14 +31,15 @@ const CSS = `
 .ic-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; }
 .ic-ph .i { width: 28px; height: 28px; }
 .ic-main { min-width: 0; flex: 1; display: block; }
-.ic-title { display: block; font-size: 15px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 600; line-height: 20px; }
+.ic-tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ic-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 12px; color: var(--muted); line-height: 16px; }
 .ic-tags { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 4px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
 .ic-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 14px; padding: 2px 7px; border-radius: 6px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 .ic-tag.act { background: var(--accent-soft); color: var(--accent); }
 .ic-tag.love { background: var(--accent-soft); color: var(--accent); }
 .ic-tags .tag { flex: none; white-space: nowrap; font-size: 11px; line-height: 14px; padding: 2px 7px; border-radius: 6px; }
-.ic-new { display: inline-block; vertical-align: 2px; margin-left: 6px; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink, #fff); }
+.ic-new { flex: none; display: inline-block; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink, #fff); }
 .ic-heart { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .ic-heart .i { width: 22px; height: 22px; }
 .ic-heart[aria-pressed="true"] { color: var(--accent); }
@@ -86,7 +87,7 @@ const CSS = `
 .sel-bar { position: sticky; bottom: 76px; z-index: 14; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: var(--ink); color: var(--bg); border-radius: 99px; box-shadow: var(--shadow); }
 .sel-bar > span { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
 .sel-bar button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: transparent; color: inherit; }
-.sel-bar button.sel-go { background: var(--accent); color: var(--accent-ink, #fff); }
+.sel-bar button.sel-go { background: var(--bg); color: var(--ink); }
 .sel-bar button:disabled { opacity: .5; cursor: default; }
 .sel-bar button:focus-visible { outline: 2px solid var(--bg); outline-offset: 2px; }
 
@@ -201,7 +202,7 @@ export function ideaCard(h, it, isNew) {
       ${sel ? `<span class="ic-check" aria-hidden="true">${ic("check")}</span>` : ""}
       <span class="ic-thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="ic-ph">${cat.icon}</span></span>
       <span class="ic-main">
-        <span class="ic-title">${esc(it.title || "Untitled")}${isNew ? `<span class="ic-new">New</span>` : ""}</span>
+        <span class="ic-title"><span class="ic-tt">${esc(it.title || "Untitled")}</span>${isNew ? `<span class="ic-new">New</span>` : ""}</span>
         <span class="ic-meta">${esc([place, origin(h, it)].filter(Boolean).join(" · "))}</span>
         ${tags ? `<span class="ic-tags">${tags}</span>` : ""}
       </span>

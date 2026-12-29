@@ -82,7 +82,8 @@ export function init(ctx) {
     try {
       const tripId = S.tripId;
       const added = await ctx.addPlaces(places, { source: "shared text", autoPlace: false });
-      if (!added || S.tripId !== tripId) { toast("You opened another trip, so the rest of that list wasn't added. Share it again from the trip you want.", 6000); return; } // quiet: not an error
+      if (!added) { toast("You left that trip before the list was saved, so the rest wasn't added. Share it again from the trip you want.", 6000); return; } // quiet: not an error
+      if (S.tripId !== tripId) { toast("You left that trip. The list was saved there.", 5000); return; }
       const news = added.filter((x) => !x.merged);
       await ctx.log(news.length ? `saved ${news.length} idea${news.length > 1 ? "s" : ""} from shared text: ${news.map((p) => "“" + p.title + "”").join(", ")}` : "shared text with places that were already saved; added the new details");
       await ctx.touchTrip();

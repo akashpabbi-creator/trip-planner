@@ -110,7 +110,7 @@ function hintsHtml() {
   const E = ctx.esc, hs = hintList();
   if (!hs.length) return "";
   return `<section class="d-sec k-hints" id="pack-hints" aria-label="Packing hints">
-    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Worth packing</h3><span class="muted small">from the forecast and where you go</span></div>
+    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Worth packing</h3><span class="muted small">${trip().weather?.kind === "forecast" ? "from the forecast" : "from the usual weather"} and where you go</span></div>
     <ul>${hs.map((h) => `<li class="k-hint"><span><b>${E(h.text)}</b><small>${E(h.why)}</small></span><button class="btn-s" data-action="kHint" data-id="${E(h.id)}" aria-label="Add ${E(h.text)} to Packing">+ Add</button></li>`).join("")}</ul>
   </section>`;
 }

@@ -104,21 +104,23 @@ export function init(ctx) {
     if (cur === HOME) return { r: 1, asOf: date, final: true };
     const past = /^\d{4}-\d\d-\d\d$/.test(date) && date < today();
     const key = `${cur}|${past ? date : "latest"}`;
-    if (rateMem.has(key)) return rateMem.get(key);
+    // Cached: the rate and its date only. Whether it is final is worked out for the date asked each time (today's cached rate must not make a later day's rate final).
+    const fin = (o) => ({ r: o.r, asOf: o.asOf, final: o.exact && date <= today() });
+    if (rateMem.has(key)) return fin(rateMem.get(key));
     let out = null;
     if (navigator.onLine !== false) {
       try {
         const j = await getJson(`https://api.frankfurter.app/${past ? date : "latest"}?from=${cur}&to=${HOME}`);
-        if (j?.rates?.[HOME] > 0) out = { r: j.rates[HOME], asOf: j.date || date, final: date <= today() };
+        if (j?.rates?.[HOME] > 0) out = { r: j.rates[HOME], asOf: j.date || date, exact: true };
       } catch {}
       if (!out) {
         try {
           const j = await getJson(`https://open.er-api.com/v6/latest/${cur}`);
-          if (j?.rates?.[HOME] > 0) out = { r: j.rates[HOME], asOf: today(), final: false };
+          if (j?.rates?.[HOME] > 0) out = { r: j.rates[HOME], asOf: today(), exact: false };
         } catch {}
       }
     }
-    if (out) { rateMem.set(key, out); return out; }
+    if (out) { rateMem.set(key, out); return fin(out); }
     // Offline: the newest rate this trip already saved for the same currency, marked as not final.
     const old = (trip().extras || []).filter((e) => e.currency === cur && e.rate > 0).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     return old ? { r: old.rate, asOf: old.rateDate || "", final: false } : null;
@@ -251,7 +253,7 @@ export function init(ctx) {
     if (f.left < 0) return `<p class="bd-pace over" data-bd="pace">Over budget by ${inr(-f.left)}</p>`;
     const d = paceLeft();
     if (!d) return "";
-    return `<p class="bd-pace" data-bd="pace">${inr(f.left / d)} a day for the ${d === 1 ? "last day" : d + " days left"}</p>`;
+    return `<p class="bd-pace" data-bd="pace">${d === 1 ? `${inr(f.left)} left for the last day` : `${inr(f.left / d)} a day for the ${d} days left`}</p>`;
   }
   function view() {
     const t = trip(), tot = totals(), f = figures(), bk = booked();

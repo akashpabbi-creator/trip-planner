@@ -107,6 +107,7 @@ try {
   const chip = await p.textContent(".bk-chip");
   ok(/Book ahead/.test(chip) && /2/.test(chip), "a Book ahead chip counts 2 places: " + chip.trim());
   ok(!(await p.$("#book-ahead")), "the list is closed until the chip is tapped");
+  ok(await p.$eval(".idea-chips .bk-chip", (e) => e.previousElementSibling?.textContent.trim().startsWith("All")), "the chip sits straight after All");
   await p.click(".bk-chip");
   ok(await p.isVisible("#book-ahead") && (await p.$$("#book-ahead li")).length === 2, "the chip shows the list");
   await p.click(".bk-chip");
@@ -116,6 +117,7 @@ try {
   await p.waitForSelector("#modalForm .pick-days.one-tap");
   ok(/Tap a day/.test(await p.textContent("#modalForm .pick-hint")), "says to tap a day");
   ok(await p.isVisible("#modalForm .bk-pick select[name=bkFor]"), "the backup-for choice is still there");
+  await p.waitForTimeout(500); // taps in the first moments are ignored (a double tap on + Day)
   await p.click("#modalForm .pick:nth-of-type(2)");
   await p.waitForFunction(() => !document.querySelector("#modal[open]"));
   ok(await stateOf(p, () => { const S = window.__tripCtx.S; const it = S.items.find((i) => i.title === "Pantheon"); return it.dayId === S.trip.days[1].id; }), "one tap put it on Day 2");
@@ -131,6 +133,22 @@ try {
   await p.waitForTimeout(500);
   ok(await stateOf(p, () => { const S = window.__tripCtx.S; const it = S.items.find((i) => i.title === "Pantheon"); return !!it.backupFor && !it.dayId; }), "choosing a stop to back up and Save still makes a backup");
 
+  console.log("picker guards");
+  await ideasTab(p);
+  await p.click(".icard:has-text('Trevi') .ic-add");
+  await p.waitForSelector("#modalForm .pick-days.one-tap");
+  await p.click("#modalForm .pick:nth-of-type(3)"); // straight away: ignored
+  await p.waitForTimeout(150);
+  ok(await p.isVisible("#modalForm .pick-days") && await stateOf(p, () => !window.__tripCtx.S.items.find((i) => i.title === "Trevi Fountain").dayId), "a tap right after the dialog opens is ignored");
+  await p.waitForTimeout(500);
+  await p.selectOption("#modalForm select[name=bkFor]", { index: 1 });
+  await p.click("#modalForm .pick:nth-of-type(3)");
+  await p.waitForFunction(() => !document.querySelector("#modal[open]"));
+  ok(await stateOf(p, () => { const S = window.__tripCtx.S; const it = S.items.find((i) => i.title === "Trevi Fountain"); return it.dayId === S.trip.days[2].id && !it.backupFor; }), "a tapped day wins over 'as a backup for'");
+  ok(/Added “Trevi Fountain” to Day 3/.test(await p.textContent(".stop-undo")), "and the Undo bar shows");
+  await p.click(".stop-undo button");
+  await p.waitForTimeout(400);
+
   console.log("Select and add to a day");
   await ideasTab(p);
   await p.click("[data-action=ideaSelect]");
@@ -143,13 +161,16 @@ try {
   ok(/3 selected/.test(await p.textContent(".sel-bar")), "All ticks everything shown");
   await p.click("[data-action=ideaSelAll]");
   ok(/Tap ideas/.test(await p.textContent(".sel-bar")), "None clears them");
+  await p.click(".icard:has-text('Borghese') .ic-open"); // ticked second in the list, first by hand
   await p.click(".icard:has-text('Roscioli') .ic-open");
-  await p.click(".icard:has-text('Borghese') .ic-open");
+  await p.evaluate(() => { const t = [...document.querySelectorAll(".icard.sel .ic-tt")].map((e) => e.textContent.trim()); window.__listFirst = t[0]; window.__listSecond = t[1]; });
   await p.click(".sel-go");
   await p.waitForSelector("#modalForm .pick-days.one-tap");
+  await p.waitForTimeout(500);
   await p.click("#modalForm .pick:nth-of-type(3)");
   await p.waitForFunction(() => !document.querySelector("#modal[open]"));
   ok(await stateOf(p, () => { const S = window.__tripCtx.S; const d = S.trip.days[2].id; return ["Roscioli Salumeria", "Borghese Gallery"].every((t) => S.items.find((i) => i.title === t).dayId === d); }), "both went to Day 3");
+  ok(await stateOf(p, () => { const S = window.__tripCtx.S; const o = (t) => S.items.find((i) => i.title === t).order; return o(window.__listFirst) < o(window.__listSecond); }), "they land in list order, not tick order");
   ok(!(await p.$(".sel-bar")), "Select mode ends after adding");
   ok(/Added 2 ideas to Day 3/.test(await p.textContent(".stop-undo")), "the Undo bar says 2 ideas");
   await p.click(".stop-undo button");
@@ -179,7 +200,14 @@ try {
   await p.fill("#modalForm [name=amount]", "500");
   await p.waitForTimeout(500);
   ok((await p.textContent("[data-bdlive]")).trim() === "", "no preview for rupees");
-  await p.keyboard.press("Escape");
+  // preview on today, then a later day: the saved rate must still be an estimate
+  await p.selectOption("#modalForm [name=currency]", "EUR");
+  await p.fill("#modalForm [name=amount]", "10");
+  await p.waitForFunction(() => /About/.test(document.querySelector("[data-bdlive]").textContent));
+  await p.click("#modalForm .bd-days label:last-child span");
+  await p.click("#modalForm button[value=ok]");
+  await p.waitForFunction(() => !document.querySelector("#modal[open]"));
+  ok(await stateOf(p, () => { const e = window.__tripCtx.S.trip.extras.find((x) => x.currency === "EUR"); return e && e.rateFinal === false; }), "an expense on a later day keeps an estimated rate (not final)");
   // over budget wording
   await p.evaluate(async () => { const S = window.__tripCtx.S; await S.store.updateTrip(S.tripId, { budget: 100, extras: [{ id: "x1", label: "Dinner", cost: 5000, amount: 5000, currency: "INR", rate: 1, date: "before", paidWith: "money", by: S.me.email, at: 1 }] }); window.__tripCtx.render(); });
   ok(/Over budget by/.test(await p.textContent("[data-bd=pace]")), "over budget says so instead of a per-day figure");
@@ -228,7 +256,7 @@ try {
     S.tripId = first;
     return { text, saved: S.items.filter((i) => /Anjuna|Fontainhas|Dudhsagar/.test(i.title)).length };
   });
-  ok(/opened another trip/i.test(res.text) && !/Couldn.t save/.test(res.text), "it says so calmly instead of an error: " + res.text);
+  ok(/left that trip/i.test(res.text) && !/Couldn.t save/.test(res.text), "it says so calmly instead of an error: " + res.text);
 
   console.log("a pasted link with places while another trip is opened");
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)(?!fonts)/, async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.fulfill({ status: 200, contentType: "text/plain", body: "" }).catch(() => {}); });
@@ -244,11 +272,11 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     S.tripId = "other-trip";
     let text = "";
-    for (let k = 0; k < 150 && !/another trip/.test(text); k++) { await new Promise((r) => setTimeout(r, 200)); text = document.getElementById("toast").textContent; }
+    for (let k = 0; k < 150 && !/left that trip/.test(text); k++) { await new Promise((r) => setTimeout(r, 200)); text = document.getElementById("toast").textContent; }
     S.tripId = first;
     return text;
   });
-  ok(/opened another trip/i.test(lk), "a link read while another trip is opened says what happened: " + lk);
+  ok(/left that trip/i.test(lk), "a link read while another trip is opened says what happened: " + lk);
 
   ok(errors.length === 0, "no page errors " + errors.slice(0, 3).join("; "));
 } finally {

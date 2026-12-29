@@ -93,7 +93,7 @@ export function ideasBar(list, members, cats, towns = [], extraChip = "") {
       <button type="button" class="idea-tool" data-action="ideaSelect" aria-pressed="${!!C.S.sel}">${ic("check-circle")}<span>${C.S.sel ? "Done" : "Select"}</span></button>
     </div>
     <div class="idea-find" ${open ? "" : "hidden"}><input type="search" id="ideaQ" data-ideaq value="${C.esc(view.q)}" placeholder="Search ideas" autocomplete="off" enterkeyhint="search" aria-label="Search ideas"></div>
-    <div class="chips idea-chips">${chip("all", "All", hit.filter(inTown).length)}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}${extraChip}</div>
+    <div class="chips idea-chips">${chip("all", "All", hit.filter(inTown).length)}${extraChip}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}</div>
     ${towns.length ? `<div class="chips idea-chips idea-towns" aria-label="Town">${[{ key: "", name: "All towns" }, ...towns].map((t) => `<button type="button" class="chip ${view.town === t.key ? "on" : ""}" data-action="ideaTown" data-id="${C.esc(t.key)}" aria-pressed="${view.town === t.key}">${C.esc(t.name)}${t.key ? ` <span class="chip-n">${hit.filter((i) => inTownOf(i, towns, t.key)).length}</span>` : ""}</button>`).join("")}</div>` : ""}
   </div>`;
 }

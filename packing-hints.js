@@ -24,11 +24,14 @@ export function plugHints(codes) {
     const p = PLUGS[cc];
     if (!p) continue;
     const [types, volts] = p;
+    const ts = types.split(", ");
+    if (ts.every((t) => "CDM".includes(t))) continue; // Indian plugs (C, D, M) fit there
+    const maybe = ts.some((t) => t === "D" || t === "M");
     const one = types.indexOf(",") < 0;
     out.push({
       id: "plug-" + cc,
       text: `Travel adapter for ${region(cc)} (type ${types.replace(/, (?!.*,)/, " or ")})`,
-      why: `${region(cc)} uses plug type${one ? "" : "s"} ${types} at ${volts} V.${LOW_VOLT(volts) ? " Check that your chargers say 100-240 V." : ""}`,
+      why: `${region(cc)} uses plug type${one ? "" : "s"} ${types} at ${volts} V.${maybe ? " Your Indian plugs may fit some sockets." : ""}${LOW_VOLT(volts) ? " Check that your chargers say 100-240 V." : ""}`,
     });
   }
   return out;
