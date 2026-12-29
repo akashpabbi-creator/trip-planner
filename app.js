@@ -468,6 +468,7 @@ function render() {
   initStrip();
   scrollToToday();
   syncLayers();
+  if (S.sel && (S.tab !== "ideas" || S.selTrip !== S.tripId || !S.trip)) S.sel = null;
   ideasMod.visit(S.me && S.tripId && S.trip ? S.tripId : null, !!(S.me && S.tripId && S.trip && S.tab === "ideas" && !S.askOpen));
   emit("render");
 }
@@ -941,7 +942,7 @@ function viewIdeas() {
   return ideasMod.html({
     S, esc, ic, who, firstName, CATEGORIES, vegTag, safeUrl, sourceOf, suggestedFrom, dayDate, fmtDay, now: nowDate,
     list, stats,
-    bar: socialMod.ideasBar(list, members, CATEGORIES, tripTowns()),
+    bar: socialMod.ideasBar(list, members, CATEGORIES, tripTowns(), ideasMod.bookChip({ S, ic, dayDate, now: nowDate })),
     shown: socialMod.arrangeIdeas(list, members, CATEGORIES, tripTowns()),
     dest: S.trip.destination,
     topPicks: topPicksBody,
@@ -1853,7 +1854,8 @@ function pickDay(itemId) {
   const pick = now >= 0 ? now : fits.length ? fits[0] : Math.max(0, planMod.selected(planH()));
   const n = (d) => dayItems(d.id).length;
   openModal(`<h3>${now >= 0 ? "Move" : "Add"} “${esc(it.title)}” to…</h3>
-    <div class="pick-days">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === pick ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || dayTown(i) ? " · " + esc(d.title || dayTown(i)) : ""}${d.title && dayTown(i) ? ` <span class="muted small">(${esc(dayTown(i))})</span>` : ""} <span class="muted small">(${i === now ? "it's here now" : `${n(d)} stop${n(d) === 1 ? "" : "s"}${fits.includes(i) ? ", close by" : ""}`})</span></label>`).join("")}</div>
+    <p class="muted small pick-hint">${now >= 0 ? "Tap a day to move it there." : "Tap a day to add it."}</p>
+    <div class="pick-days one-tap">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === pick ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || dayTown(i) ? " · " + esc(d.title || dayTown(i)) : ""}${d.title && dayTown(i) ? ` <span class="muted small">(${esc(dayTown(i))})</span>` : ""} <span class="muted small">(${i === now ? "it's here now" : `${n(d)} stop${n(d) === 1 ? "" : "s"}${fits.includes(i) ? ", close by" : ""}`})</span></label>`).join("")}</div>
     ${backupsMod.backupOptions(S, esc, itemId)}`,
     async (f) => {
       if (f.bkFor) return backupsMod.attachFromPicker(itemId, f.bkFor);
@@ -1865,6 +1867,60 @@ function pickDay(itemId) {
       await log(what);
       await touchTrip();
       stopsMod.undoBar(`${now >= 0 ? "Moved" : "Added"} “${it.title}” to Day ${S.trip.days.findIndex((d) => d.id === f.dayId) + 1}`, stopsMod.restoreOrder(before, what));
+    });
+}
+// One tap on a day row in a "one-tap" picker saves it (the Save button stays for the "as a backup for" choice).
+document.addEventListener("click", (e) => {
+  const lab = e.target.closest?.(".pick-days.one-tap label.pick");
+  if (!lab || e.detail === 0 || lab.dataset.sent) return; // e.detail 0: a keyboard click on a radio, which only moves the choice
+  const input = lab.querySelector("input");
+  if (!input || !lab.closest("form")) return;
+  lab.dataset.sent = "1";
+  input.checked = true;
+  setTimeout(() => { delete lab.dataset.sent; const f = lab.closest("form"); if (f?.isConnected) f.requestSubmit(f.querySelector("button[value=ok]")); }, 0);
+});
+
+/* Ideas: Select mode. Tick several ideas, then Add to day puts them all on one day (one Undo). */
+function selIdeas() { return [...(S.sel || [])].map((id) => S.items.find((i) => i.id === id)).filter((it) => it && ideas().some((x) => x.id === it.id)); }
+function selPatch(it) {
+  const card = document.querySelector(`.icard[data-id="${CSS.escape(it.id)}"]`);
+  const on = S.sel.has(it.id);
+  card?.classList.toggle("sel", on);
+  card?.querySelector(".ic-open")?.setAttribute("aria-pressed", String(on));
+  const n = S.sel.size, bar = document.querySelector(".sel-bar");
+  if (bar) {
+    bar.querySelector("span").textContent = n ? `${n} selected` : "Tap ideas to select them";
+    bar.querySelector(".sel-go").disabled = !n;
+    const list = [...document.querySelectorAll(".icard")].map((c) => c.dataset.id);
+    bar.querySelector("[data-action=ideaSelAll]").textContent = list.length && list.every((id) => S.sel.has(id)) ? "None" : "All";
+  }
+}
+function bulkAdd() {
+  const picked = selIdeas();
+  if (!picked.length) return toast("Tick the ideas first.");
+  if (!S.trip.days.length) return toast("Add a day first.");
+  const first = Math.max(0, planMod.selected(planH()));
+  const n = (d) => dayItems(d.id).length;
+  openModal(`<h3>Add ${picked.length} idea${picked.length === 1 ? "" : "s"} to…</h3>
+    <p class="muted small pick-hint">Tap a day. They go at the end of it, in the order of the list.</p>
+    <div class="pick-days one-tap">${S.trip.days.map((d, i) => `<label class="pick"><input type="radio" name="dayId" value="${d.id}" ${i === first ? "checked" : ""}> Day ${i + 1}${dayDate(i) ? " · " + fmtDay(dayDate(i)) : ""}${d.title || dayTown(i) ? " · " + esc(d.title || dayTown(i)) : ""} <span class="muted small">(${n(d)} stop${n(d) === 1 ? "" : "s"})</span></label>`).join("")}</div>`,
+    async (f) => {
+      const tripId = S.tripId;
+      const dayId = f.dayId;
+      if (!S.trip.days.some((d) => d.id === dayId)) return;
+      const list = selIdeas(); // asked again: someone may have moved or deleted one meanwhile
+      if (!list.length) { S.sel = null; render(); return toast("Those ideas have moved on."); }
+      const before = list.map((it) => [it.id, { dayId: it.dayId || null, order: it.order || 0 }]);
+      let o = nextOrder(dayId);
+      const ups = list.map((it) => [it.id, { dayId, order: o++, userEdited: true, ...stampMe() }]);
+      await S.store.batchUpdateItems(tripId, ups);
+      S.sel = null;
+      focusDay(dayId);
+      const di = S.trip.days.findIndex((d) => d.id === dayId) + 1;
+      const what = `scheduled ${list.length} idea${list.length === 1 ? "" : "s"} on ${dayLabel(dayId)}: ${list.map((it) => "“" + it.title + "”").join(", ")}`;
+      await log(what);
+      await touchTrip();
+      stopsMod.undoBar(`Added ${list.length} idea${list.length === 1 ? "" : "s"} to Day ${di}`, stopsMod.restoreOrder(before, what));
     });
 }
 async function move(id, dir) {
@@ -2034,7 +2090,9 @@ async function addTyped(raw) {
   S.busy = "Saving…";
   render();
   try {
-    const [x] = await addPlaces([{ title, noGeo: true }], { typed: true });
+    const made = await addPlaces([{ title, noGeo: true }], { typed: true });
+    if (!made) return; // another trip was opened while it was being saved
+    const [x] = made;
     if (x.merged) return toast(`“${x.title}” is already ${x.day ? "on Day " + x.day : "in your Ideas"}.`, 5000);
     await log(`added “${x.title}” to Ideas`);
     await touchTrip();
@@ -2536,6 +2594,23 @@ const ctx = {
 // Built-in tabs use the same registry. Map and Kit are added by their modules.
 ctx.tab({ id: "plan", icon: "<svg class=i aria-hidden=true><use href=icons.svg#plan /></svg>", label: "Plan", view: viewPlan, order: 10 });
 ctx.tab({ id: "ideas", icon: "<svg class=i aria-hidden=true><use href=icons.svg#ideas /></svg>", label: "Ideas", view: viewIdeas, count: () => ideas().length, order: 30 });
+ctx.action("hubEdit", () => {
+  if (!S.trip) return;
+  $form.innerHTML = hubMod.editHtml({ S, esc, ic, coverOf });
+  $form.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => $modal.close()));
+  $form.onsubmit = (e) => { e.preventDefault(); $modal.close(); };
+  if (!$modal.open) $modal.showModal();
+});
+ctx.action("ideaSelect", () => { S.sel = S.sel ? null : new Set(); S.selTrip = S.tripId; render(); });
+ctx.action("ideaPick", (btn, id) => { if (!S.sel) return; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); const it = S.items.find((x) => x.id === id); if (it) selPatch(it); });
+ctx.action("ideaSelAll", () => {
+  if (!S.sel) return;
+  const shown = [...document.querySelectorAll(".icard")].map((c) => c.dataset.id).filter(Boolean);
+  const all = shown.length && shown.every((id) => S.sel.has(id));
+  shown.forEach((id) => (all ? S.sel.delete(id) : S.sel.add(id)));
+  render();
+});
+ctx.action("ideaSelAdd", bulkAdd);
 ctx.tab({ id: "discover", icon: "<svg class=i aria-hidden=true><use href=icons.svg#compass /></svg>", label: "Discover", view: viewDiscover, order: 40, more: true });
 ctx.tab({ id: "itinerary", icon: "<svg class=i aria-hidden=true><use href=icons.svg#note /></svg>", label: "Itinerary", view: viewItinerary, order: 80, more: true });
 ctx.tab({ id: "trip", icon: "<svg class=i aria-hidden=true><use href=icons.svg#trip /></svg>", label: "Trip", order: 100, view: () => (ensureCurrentWx(), hubMod.view({

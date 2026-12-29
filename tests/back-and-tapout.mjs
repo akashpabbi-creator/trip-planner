@@ -185,7 +185,8 @@ try {
   {
     const p = await fresh();
     await goTab(p, "trip");
-    await p.click("[data-action=coverPick]"); await wait(p, 500);
+    await p.click("[data-action=hubEdit]"); await wait(p, 300);
+    await p.click("#modalForm [data-action=coverPick]"); await wait(p, 500);
     ok(await modalOpen(p), "cover: dialog opens");
     await tapOutside(p);
     ok(!(await modalOpen(p)), "untouched Change cover closes on an outside tap");

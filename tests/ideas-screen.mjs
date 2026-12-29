@@ -89,9 +89,11 @@ try {
   if (SHOTS) await p.screenshot({ path: join(SHOTS, "ideas-phone-light.png"), fullPage: true });
 
   console.log("Book ahead with real dates");
-  const ba = await p.textContent("#book-ahead summary");
-  ok(/Book ahead/.test(ba) && /3 places/.test(ba), "Book ahead list counts 3 places: " + ba.replace(/\s+/g, " "));
-  await p.click("#book-ahead summary");
+  const ba = await p.textContent(".bk-chip");
+  ok(/Book ahead/.test(ba) && /3/.test(ba) && !(await p.$("#book-ahead")), "the Book ahead chip counts 3 places and the list is closed: " + ba.replace(/\s+/g, " "));
+  await p.click(".bk-chip");
+  await p.waitForSelector("#book-ahead");
+  ok(/3 places/.test(await p.textContent("#book-ahead .bkh-head")), "tapping it shows the list");
   const rows = await p.$$eval("#book-ahead li", (a) => a.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   ok(rows.length === 3, "three rows");
   ok(rows[0].startsWith("Vatican Museums") && /Book by .*30/.test(rows[0]) && /Dec/.test(rows[0]), "the planned stop gets a real date (Day 3 is 1 Jan, 2 days ahead, so 30 Dec): " + rows[0]);
@@ -107,7 +109,8 @@ try {
   ok(dl.a[0] === false && dl.a[1] === 2, "two days before the date it is not late: " + JSON.stringify(dl.a));
   ok(dl.z[0] === true && dl.z[1] === -1, "the day after the date it is marked late: " + JSON.stringify(dl.z));
   ok(JSON.stringify(dl.n) === "[3,10,0,0]", "bookDays reads 'book N days ahead' and ignores the rest: " + JSON.stringify(dl.n));
-  await p.click("#book-ahead summary"); // close again
+  await p.click(".bk-chip"); // close again
+  ok(!(await p.$("#book-ahead")), "the chip closes the list");
 
   console.log("tap a card: the idea sheet");
   await p.click(".icard:has-text('Roscioli') .ic-open");

@@ -68,6 +68,7 @@ try {
   const p = await newPage({ width: 390, height: 800 });
   await tab(p, "ideas");
   // search: the box element survives, only the cards change
+  await p.click("[data-action=ideaFind]");
   await p.evaluate(() => { document.getElementById("ideaQ").dataset.keep = "1"; });
   await p.focus("#ideaQ");
   await p.keyboard.type("trevi");
@@ -122,7 +123,7 @@ try {
   });
   ok(!card.none && card.before !== card.after && /tc-late/.test(card.focus), "Today card refreshes after a tap on one of its buttons and keeps the focus: " + JSON.stringify(card).slice(0, 160));
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v87"/.test(sw), "CACHE is trips-shell-v86");
+  ok(/const CACHE = "trips-shell-v88"/.test(sw), "CACHE is trips-shell-v88");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

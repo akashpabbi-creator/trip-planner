@@ -67,8 +67,12 @@ try {
   await p.waitForSelector(".hub");
   const rows = await p.$$eval(".hub-row b", (els) => els.map((e) => e.textContent));
   ok(!rows.includes("Settings"), "no Settings row: " + rows.join(", "));
-  const acts = await p.$$eval(".hub-edit button", (els) => els.map((e) => e.textContent.trim()));
-  ok(acts.some((t) => /Food and interests/.test(t)) && acts.some((t) => /name and dates/i.test(t)) && acts.some((t) => /cover/i.test(t)), "cover, name and dates, food and interests are on the Trip header: " + acts.join(" | "));
+  ok((await p.$$(".hub-pill")).length === 1 && (await p.$$(".hub-head .btn-s")).length === 0, "one Edit pill on the cover");
+  await p.click(".hub-pill");
+  await p.waitForSelector("#modalForm .hub-list");
+  const acts = await p.$$eval("#modalForm .hub-row b", (els) => els.map((e) => e.textContent.trim()));
+  await p.keyboard.press("Escape");
+  ok(acts.some((t) => /Food and interests/.test(t)) && acts.some((t) => /name, destination and dates/i.test(t)) && acts.some((t) => /cover/i.test(t)), "cover, name and dates, food and interests are behind the Edit pill: " + acts.join(" | "));
   ok(rows.includes("Recent changes"), "one name: Recent changes");
   ok((await C(() => window.__tripCtx.tabs?.().find((t) => t.id === "changes")?.label)) !== "Activity", "the tab is not called Activity");
   ok(errors.length === 0, "no page errors " + errors.join("; "));

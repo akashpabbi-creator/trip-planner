@@ -34,6 +34,9 @@ const CSS = `
 .bd-line b { display: block; font-family: var(--head, inherit); font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bd-line .bd-over b { color: var(--bad, #c0392b); }
 .bd-plan { opacity: .85; }
+.bd-pace { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; padding: 6px 12px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+.bd-pace.over { background: var(--t-check-bg, var(--panel-2)); color: var(--t-check-strong, var(--bad, #c0392b)); }
+.bd-live { display: block; margin: 4px 2px 0; font-size: 13px; color: var(--muted); min-height: 18px; }
 .bd-saved { text-align: right; font-size: 13px; color: var(--muted); }
 .bd-saved b { display: block; font-size: 18px; color: var(--accent); }
 .bd-bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
@@ -231,6 +234,25 @@ export function init(ctx) {
     const foreign = b.currency && String(b.currency).toUpperCase() !== HOME;
     return `<button class="bd-row" data-action="bdAdd" data-booking="${esc(b.id)}" aria-label="Log what you paid for ${esc(b.title || k)}"><span class="bd-t">${esc(b.title || k)}<small>Booked · tap to log what you paid</small></span><span class="bd-amt"><b>${inr(v)}</b>${foreign ? `<small>${esc(ctx.money(b.cost, String(b.currency).toUpperCase()))}</small>` : ""}</span></button>`;
   }
+  // What is left for each day still to come: today counts while the trip is on; before it starts, every day counts; after it ends, nothing.
+  function paceLeft() {
+    const n = days().length, td = ctx.today();
+    const hasDates = !!ctx.dayDate(0);
+    if (!n) return 0;
+    if (!hasDates || td < 0) {
+      const last = ctx.dayDate(n - 1);
+      if (hasDates && last && ymd(last) < today()) return 0; // the trip is over
+      return n;
+    }
+    return n - td;
+  }
+  function paceHtml(f) {
+    if (!f.budget) return "";
+    if (f.left < 0) return `<p class="bd-pace over" data-bd="pace">Over budget by ${inr(-f.left)}</p>`;
+    const d = paceLeft();
+    if (!d) return "";
+    return `<p class="bd-pace" data-bd="pace">${inr(f.left / d)} a day for the ${d === 1 ? "last day" : d + " days left"}</p>`;
+  }
   function view() {
     const t = trip(), tot = totals(), f = figures(), bk = booked();
     ensureHomeRate();
@@ -255,6 +277,7 @@ export function init(ctx) {
         ${tot.saved ? `<div class="bd-saved">saved with points<b>${inr(tot.saved)}</b></div>` : ""}
         ${budget ? `<div class="bd-bar ${over ? "over" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
         <div class="muted small">${budget ? `of a ${inr(budget)} budget${own ? ` (set as ${own})` : ""}` : noRate ? `budget ${own}, compared once there is an exchange rate` : `<button class="link" data-action="editTrip">set a budget</button>`}</div>
+        ${paceHtml(f)}
         ${pend ? `<p class="muted small">${pend} item${pend > 1 ? "s" : ""} waiting for an exchange rate. ${pend > 1 ? "They are" : "It is"} added when you are back online.</p>` : ""}
         ${f.planned > 0 ? `<p class="muted small bd-plan" data-bd="planned">Planned in the itinerary, not counted above: ${inr(f.planned)}${t.members.length > 1 ? ` · ${inr(f.planned / t.members.length)} each` : ""}</p>` : ""}
       </div>
@@ -281,7 +304,7 @@ export function init(ctx) {
     const pts = e ? isPts(e) : false;
     return `<h3>${e ? "Edit expense" : "Add an expense"}</h3>
       <div class="bd-form">
-      <label>Amount<div class="bd-amtrow"><input name="amount" type="number" inputmode="decimal" min="0" step="any" max="${MAX}" value="${esc(e ? (pts ? "" : e.amount ?? e.cost ?? "") : pre.amount ?? "")}" placeholder="0" autocomplete="off"><select name="currency" aria-label="Currency">${curs.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div></label>
+      <label>Amount<div class="bd-amtrow"><input name="amount" type="number" inputmode="decimal" min="0" step="any" max="${MAX}" value="${esc(e ? (pts ? "" : e.amount ?? e.cost ?? "") : pre.amount ?? "")}" placeholder="0" autocomplete="off"><select name="currency" aria-label="Currency">${curs.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div><span class="bd-live" data-bdlive aria-live="polite"></span></label>
       <label>What for (optional)<input name="label" maxlength="120" value="${esc(e?.label && e.label !== "Whole day" ? e.label : pre.label || "")}" placeholder="e.g. Dinner in Trastevere" autocomplete="off"></label>
       <div>Which day<div class="bd-days"><label><input type="radio" name="day" value="${BEFORE}" ${sel === BEFORE ? "checked" : ""}><span>Before trip</span></label>${days().map((d, i) => `<label><input type="radio" name="day" value="${esc(d.id)}" ${sel === d.id ? "checked" : ""}><span>${esc(ctx.dayDate(i) ? ctx.dayDate(i).toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) : "Day " + (i + 1))}</span></label>`).join("")}</div></div>
       <details class="bd-more" ${pts || e?.wholeDay || e?.bookingId || pre.bookingId ? "open" : ""}><summary>More: pays for a booking, whole-day total, points</summary>
@@ -306,6 +329,31 @@ export function init(ctx) {
     const box = ctx.$form.querySelector("[data-bdptsbox]");
     const chk = ctx.$form.querySelector("[data-bdpts]");
     chk.onchange = () => { box.hidden = !chk.checked; };
+    wireLive();
+  }
+  // While typing a foreign amount: "About ₹X at r per EUR", from that day's rate (cached after the first look).
+  function wireLive() {
+    const form = ctx.$form, out = form.querySelector("[data-bdlive]");
+    if (!out) return;
+    let seq = 0, timer = 0;
+    const run = () => {
+      const mine = ++seq;
+      const amount = Number(form.elements.amount?.value), cur = form.elements.currency?.value || HOME;
+      if (form.elements.points?.checked || !(amount > 0) || cur === HOME) { out.textContent = ""; return; }
+      const day = form.elements.day?.value, di = day && day !== BEFORE ? dayIdx(day) : -1;
+      const date = di >= 0 && dayYmd(di) ? dayYmd(di) : today();
+      out.textContent = "Checking the rate…";
+      rateOn(cur, date).then((r) => {
+        if (mine !== seq || !out.isConnected) return;
+        if (!r) { out.textContent = "No rate yet. It is added when you are back online."; return; }
+        out.textContent = `About ${inr(round2(amount * r.r))} at ${+Number(r.r).toFixed(r.r >= 100 ? 1 : 3)} per ${cur}${r.final ? "" : " (today's rate, may change)"}`;
+      }).catch(() => { if (mine === seq) out.textContent = ""; });
+    };
+    const later = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
+    const root = form.querySelector(".bd-form") || form; // new each time the form opens, so listeners never pile up
+    root.addEventListener("input", (ev) => { if (ev.target.name === "amount") later(); });
+    root.addEventListener("change", (ev) => { if (["currency", "day", "points"].includes(ev.target.name)) run(); });
+    run(); // an expense being edited shows its preview at once
   }
   let saving = false;
   async function save(old, f, submitter) {

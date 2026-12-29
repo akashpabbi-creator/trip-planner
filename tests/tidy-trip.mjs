@@ -72,7 +72,7 @@ try {
   const hub = await p.evaluate(() => ({
     blocks: [...document.querySelectorAll(".hub-block")].map((e) => e.textContent.trim()),
     rows: [...document.querySelectorAll(".hub-list .hub-row")].map((e) => e.querySelector("b").textContent),
-    cover: !!document.querySelector(".hub-head .tcover"), edit: !!document.querySelector(".hub-head [data-action=editTrip]"),
+    cover: !!document.querySelector(".hub-head .tcover"), edit: !!document.querySelector(".hub-head [data-action=hubEdit]"),
     first: document.querySelector(".hub").firstElementChild.className, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
     kit: !!document.querySelector("[data-tab=kit]"),
   }));
@@ -114,7 +114,7 @@ try {
   await tab(p, "trip");
   ok(!(await p.$(".hub-list [data-tab=drive]")), "no Drive row for a friend when no folder is set");
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v87"/.test(sw), "CACHE is trips-shell-v86");
+  ok(/const CACHE = "trips-shell-v88"/.test(sw), "CACHE is trips-shell-v88");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

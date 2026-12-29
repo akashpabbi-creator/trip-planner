@@ -85,8 +85,7 @@ try {
   await C(() => { const c = window.__tripCtx; c.S.tab = "ideas"; c.render(); });
   await p.click(".icard [data-action=schedule]");
   await p.waitForSelector("#modalForm input[name=dayId]");
-  await p.click("#modalForm .pick:nth-of-type(4) input");
-  await p.click("#modalForm button[value=ok]");
+  await p.click("#modalForm .pick:nth-of-type(4)"); // one tap on a day adds it
   await p.waitForTimeout(600);
   await C(() => { const c = window.__tripCtx; c.S.tab = "plan"; c.render(); });
   const dbg = await p.evaluate(() => { const S = window.__tripCtx.S; return document.querySelectorAll(".day").length + " days, tab " + S.tab + ", sel " + S.stripDay + ", " + S.items.filter((i) => i.dayId).map((i) => i.title + ":" + S.trip.days.findIndex((d) => d.id === i.dayId)).join(); });
