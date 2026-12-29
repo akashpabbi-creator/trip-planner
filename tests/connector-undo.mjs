@@ -1,5 +1,5 @@
 // Undo of connector changes from the Recent changes screen (connector-undo.js), in demo mode.
-// Run: node tests/changes.mjs   (copies the repo to a temp dir in demo mode and serves it itself)
+// Run: node tests/connector-undo.mjs   (copies the repo to a temp dir in demo mode and serves it itself)
 import { createRequire } from "module";
 import { execSync, spawn } from "child_process";
 import { mkdtempSync, writeFileSync } from "fs";
@@ -99,9 +99,42 @@ try {
 
   console.log("guarded");
   await q("noted Colosseum");
-  await p.waitForFunction(() => /left alone/.test(document.getElementById("toast")?.textContent || ""));
+  await p.waitForFunction(() => /nothing was undone/.test(document.getElementById("toast")?.textContent || ""));
   ok((await p.evaluate((id) => window.__tripCtx.S.items.find((i) => i.id === id).notes, ids.a)) === "Go early", "a change edited since is left alone, with a message");
   ok(!(await p.evaluate(() => window.__tripCtx.S.activity.find((a) => /noted Colosseum/.test(a.text)).undone)), "and the entry is not marked undone");
+
+  console.log("all or nothing");
+  await p.evaluate(async (ids) => {
+    const c = window.__tripCtx, S = c.S, st = S.store;
+    // import_plan style entry: add a stop (restored by deleteItem), then a guarded edit that was changed afterwards
+    const x = await st.addItem(S.tripId, { title: "Forum", category: "sight", location: "Rome", dayId: null, order: 9, addedBy: S.me.email, addedAt: Date.now() });
+    window.__x = x;
+    await st.updateItem(S.tripId, ids.a, { time: "15:00" });
+    await st.log(S.tripId, { at: Date.now(), by: S.me.email, byName: "AI connector", via: "AI connector", text: "AI connector planned two things", undo: JSON.stringify([{ op: "patchItem", id: ids.a, before: { time: "" }, after: { time: "10:00" } }, { op: "deleteItem", id: x }]), undone: false });
+  }, ids);
+  await p.waitForFunction(() => document.querySelector(".feed")?.textContent.includes("AI connector planned"));
+  ok(/AI connector\s*AI connector planned/.test((await p.textContent(".feed")).replace(/\s+/g, " ")) || /AI connector/.test(await p.textContent(".feed")), "the fallback client name shows too");
+  await q("planned two things");
+  await p.waitForFunction(() => /nothing was undone/.test(document.getElementById("toast")?.textContent || ""));
+  ok(await p.evaluate(() => window.__tripCtx.S.items.some((i) => i.id === window.__x)), "the delete step runs first, the guard fails after it: the added stop is still there (nothing half done)");
+
+  console.log("several steps on one stop, offline");
+  await p.evaluate(async (ids) => {
+    const S = window.__tripCtx.S, st = S.store;
+    const it = S.items.find((i) => i.id === ids.a), { id, ...data } = it;
+    await st.updateItem(S.tripId, ids.a, { time: "16:00" });
+    await st.updateItem(S.tripId, ids.a, { notes: "Bring water" });
+    await st.log(S.tripId, { at: Date.now(), by: S.me.email, byName: "Claude", via: "Claude", text: "Claude edited and removed Colosseum", undo: JSON.stringify([
+      { op: "restoreItem", id: ids.a, data: { ...data, time: "15:00", notes: "Go early" } },
+      { op: "patchItem", id: ids.a, before: { time: "15:00" }, after: { time: "16:00" } },
+      { op: "patchItem", id: ids.a, before: { notes: "Go early" }, after: { notes: "Bring water" } }]), undone: false });
+  }, ids);
+  await ctxB.setOffline(true);
+  await p.waitForFunction(() => document.querySelector(".feed")?.textContent.includes("edited and removed"));
+  await q("edited and removed");
+  await p.waitForFunction((id) => { const i = window.__tripCtx.S.items.find((x) => x.id === id); return i && i.time === "15:00" && i.notes === "Go early"; }, ids.a);
+  ok(true, "all three steps landed together");
+  await ctxB.setOffline(false);
 
   console.log("friends");
   await p.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });

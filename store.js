@@ -222,6 +222,16 @@ async function firebaseStore(config) {
     arrayAdd: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayUnion(value) }),
     arrayRemove: (tripId, itemId, field, value) => fs.updateDoc(fs.doc(db, "trips", tripId, "items", itemId), { [field]: fs.arrayRemove(value) }),
     log: (tripId, entry) => wr(fs.setDoc(fs.doc(sub(tripId, "activity")), entry)),
+    // Undo from Recent changes: the trip fields, stop writes and the entry's undone flag go in one batch (all or nothing, and it also works offline).
+    applyUndo(tripId, w) {
+      const b = fs.writeBatch(db), item = (id) => fs.doc(db, "trips", tripId, "items", id);
+      if (w.trip) b.update(tripRef(tripId), w.trip);
+      for (const [id, d] of Object.entries(w.sets)) b.set(item(id), d);
+      for (const [id, d] of Object.entries(w.updates)) b.update(item(id), d);
+      for (const id of w.deletes) b.delete(item(id));
+      b.update(fs.doc(db, "trips", tripId, "activity", w.activityId), { undone: true });
+      return b.commit();
+    },
     updateActivity: (tripId, id, patch) => fs.updateDoc(fs.doc(db, "trips", tripId, "activity", id), patch),
 
     // AI users: an `aiUsers/{email}` doc (made by hand in the console) turns on Gemini and Claude for that account.
@@ -264,7 +274,7 @@ async function firebaseStore(config) {
         return inbox;
       }),
   };
-  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "updateActivity", "putFile", "deleteFile"]) {
+  for (const k of ["updateTrip", "updatePrivate", "updateItem", "deleteItem", "restoreItem", "batchUpdateItems", "setItemPath", "arrayAdd", "arrayRemove", "txTrip", "updateActivity", "applyUndo", "putFile", "deleteFile"]) {
     const fn = store[k];
     store[k] = (...a) => settle(track(fn(...a)));
   }
@@ -509,6 +519,17 @@ function demoStore() {
     },
     async log(tripId, entry) {
       (state.activity[tripId] ||= []).push({ id: uid(), ...entry });
+      save();
+    },
+    async applyUndo(tripId, w) {
+      state = load();
+      if (w.trip) Object.assign(state.trips[tripId], w.trip);
+      const m = tripItems(tripId);
+      for (const [id, d] of Object.entries(w.sets)) m[id] = { id, ...d };
+      for (const [id, d] of Object.entries(w.updates)) if (m[id]) Object.assign(m[id], d);
+      for (const id of w.deletes) delete m[id];
+      const e = (state.activity[tripId] || []).find((x) => x.id === w.activityId);
+      if (e) e.undone = true;
       save();
     },
     async updateActivity(tripId, id, patch) {
