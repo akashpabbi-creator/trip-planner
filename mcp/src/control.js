@@ -16,7 +16,7 @@ export const hhmm = (v) => {
 };
 // A time the caller typed: "" clears it, a valid time is padded, anything else is an error (never silently cleared).
 export const timeArg = (v) => {
-  if (v === "" || v === null) return "";
+  if (v === "" || v === null || (typeof v === "string" && !v.trim())) return "";
   const t = hhmm(v);
   if (!t) throw new Error(`“${v}” isn't a time. Use 24-hour HH:MM, for example 09:30 or 14:00.`);
   return t;
@@ -216,7 +216,13 @@ export const CONTROL = [
         let it;
         const ref = s.item || (s.rest ? "" : s.title);
         const pool0 = items.filter((x) => !ref ? false : x.id === String(ref) || sameTitle(x.title, ref));
-        const pool = pool0.filter((x) => !isBackup(trip, items, x));
+        const t = s.time === undefined ? "" : timeArg(s.time); // a bad time is an error whether the place is new or already saved
+        let pool = pool0.filter((x) => !isBackup(trip, items, x));
+        // Rebuilding a day: a backup of a stop that is leaving the day may become a stop itself (its main stop releases it anyway).
+        if (!pool.length && pool0.length && a.replace && pool0[0].backupFor && before.includes(pool0[0].backupFor)) {
+          patchItem(b, c, trip, pool0[0], { backupFor: null }, ops);
+          pool = [pool0[0]];
+        }
         if (!pool.length && pool0.length) refuseBackup(trip, items, pool0[0]);
         if (s.item && !pool.length) throw new Error(`No place matches "${s.item}" to move. Use search_items, or leave item out to create it.`);
         if (pool.length) {
@@ -230,8 +236,7 @@ export const CONTROL = [
           const d = ideaDoc(p, c);
           d.data.dayId = day.id; d.data.order = list.length;
           if (s.rest) d.data.rest = true;
-          if (s.time !== undefined && s.time !== "") timeArg(s.time);
-          if (hhmm(s.time)) d.data.time = hhmm(s.time);
+          if (t) d.data.time = t;
           const id = newId();
           b.create(`trips/${trip.id}/items/${id}`, d.data);
           ops.push({ op: "deleteItem", id, force: true });
@@ -240,9 +245,7 @@ export const CONTROL = [
         }
         const pos = Number.isInteger(s.position) ? Math.min(Math.max(1, s.position), list.length + 1) - 1 : list.length;
         list.splice(pos, 0, it.id);
-        if (it.time !== undefined || hhmm(s.time)) {
-          if (hhmm(s.time) && it.time !== hhmm(s.time)) patchItem(b, c, trip, it, { time: hhmm(s.time) }, ops);
-        }
+        if (t && it.time !== t) patchItem(b, c, trip, it, { time: t }, ops);
         names.push(it.title);
       }
       // Rebuild: only the stops that are no longer on the day go to Ideas (and release their backups); the ones that stay keep theirs.

@@ -201,6 +201,15 @@ try {
   await p.click("[data-docremove]");
   await p.waitForFunction(() => (window.__tripCtx.S.trip.docTrash || []).some((t) => t.id === "dl1"));
   ok(!(await C(() => window.__tripCtx.S.trip.docTrash.find((t) => t.id === "dl1").driveId)), "removing a linked document never queues a Drive trash for it");
+  console.log("replacing a linked file makes an app file of its own and never touches the link");
+  const before2 = drive.length;
+  await C(() => { window.__tripCtx.$modal.close(); window.__tripCtx.openTab("docs"); });
+  await p.click(".bk-card[data-id=bk2] [data-action=docOpen][data-id=dl2]");
+  await p.waitForFunction(() => /Old connector link/.test(document.querySelector(".dc-view")?.textContent || ""));
+  await p.click("[data-docreplace]");
+  await p.setInputFiles("[data-docfile]", { name: "mine.pdf", mimeType: "application/pdf", buffer: pdf("mine") });
+  await p.waitForFunction(() => { const d = window.__tripCtx.S.trip.bookings.find((x) => x.id === "bk2").docs.find((x) => x.id === "dl2"); return d.inDrive === true && d.driveId && d.driveId !== "9ZyXwVuTsRqPoNmLk"; }, null, { timeout: 15000 });
+  ok(!drive.slice(before2).some((x) => /9ZyXwVuTsRqPoNmLk/.test(x.u)), "the linked Drive file got no rename, move or content change; the replacement was uploaded as a new file");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e) {
   fails++;

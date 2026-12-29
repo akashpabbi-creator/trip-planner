@@ -87,7 +87,7 @@ export function init(ctx) {
     return out;
   }
   // A link the connector attached (Claude or Gemini): the app never uploads, renames, moves or trashes what it didn't make.
-  const linkOnly = (d) => d.linkOnly === true || (!!d.url && !d.driveName && !d.size && !d.hash);
+  const linkOnly = (d) => d.linkOnly === true || (d.linkOnly !== false && !!d.url && d.name === undefined && d.hash === undefined); // the app always writes name and hash; the connector never does
   const isDriveUrl = (u) => { try { return /(^|\.)(drive|docs)\.google\.com$/.test(new URL(u).hostname); } catch { return false; } };
   ctx.docLinkOnly = linkOnly;
   const find = (id) => all().find((x) => x.d.id === id);
@@ -378,7 +378,7 @@ export function init(ctx) {
     modal(`<div class="dc-view"><h3>${ic("paperclip")} ${esc(d.title)}</h3>
       <p class="muted small">${esc(KIND_LABEL[d.kind] || "")} · ${esc(parentTitle(e))}${dateOfParent(e) ? " · " + esc(dateOfParent(e)) : ""}${d.size ? " · " + KB(d.size) : ""}${d.inDrive || linkOnly(d) ? "" : " · Not in Drive yet"}</p>
       ${blob ? (isPdf ? `<object data="${viewUrl}" type="application/pdf" aria-label="${esc(d.title)}"><a class="btn-s" href="${viewUrl}" target="_blank" rel="noopener">Open the PDF</a></object>` : `<img src="${viewUrl}" alt="${esc(d.title)}">`)
-        : `<p class="empty small">The file isn't on this phone yet.${safe ? " Open it from Drive." : " It will appear when you are online."}</p>`}
+        : `<p class="empty small">The file isn't on this phone yet.${safe ? (isDriveUrl(d.url) ? " Open it from Drive." : " Open the link.") : " It will appear when you are online."}</p>`}
       <div class="dc-row">
         ${blob ? `<a class="btn-s" href="${viewUrl}" download="${esc(docFileName(d.title, dateOfParent(e), d.ext))}">Save</a><button type="button" class="btn-s" data-docshare="${esc(id)}">Share</button>` : ""}
         ${safe ? `<a class="btn-s" href="${esc(d.url)}" target="_blank" rel="noopener">${isDriveUrl(d.url) ? "Open in Drive" : "Open link"} ↗</a>` : ""}
@@ -408,7 +408,7 @@ export function init(ctx) {
       <label>Name<input name="title" required value="${esc(e.d.title)}" maxlength="100"></label>
       <label>Type<select name="kind">${Object.entries(KIND_LABEL).map(([v, l]) => `<option value="${v}" ${v === e.d.kind ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>Belongs to<select name="parent">${parentOptions(cur)}</select></label>
-      <p class="muted small">The file in Drive is renamed and moved to match.</p>
+      <p class="muted small">${linkOnly(e.d) ? "Only the name here changes. The linked file is left alone." : "The file in Drive is renamed and moved to match."}</p>
       <div class="m-actions"><button type="button" data-close>Cancel</button><button class="primary" type="submit" data-docsave>Save</button></div>`);
     ctx.$form.querySelector("[data-docsave]").onclick = async (ev) => {
       ev.preventDefault();
@@ -427,7 +427,7 @@ export function init(ctx) {
   function replaceStep(id) {
     const e = find(id); if (!e) return;
     modal(`<h3>${ic("paperclip")} Replace the file</h3>
-      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and becomes a new version of the same file in Drive.</p>
+      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and ${linkOnly(e.d) ? "is saved in the app and uploaded to your Drive as a new file. The linked file is left alone." : "becomes a new version of the same file in Drive."}</p>
       <input type="file" data-docfile accept="application/pdf,image/*">
       <div class="m-actions"><button type="button" data-close>Cancel</button></div>`);
     ctx.$form.querySelector("[data-docfile]").onchange = async (ev) => {
@@ -440,8 +440,10 @@ export function init(ctx) {
         if (n < (e.d.chunks || 0)) await S.store.deleteFile(S.tripId, id, e.d.chunks).catch(() => {}), await saveBytes(id, small, small.type || f.type);
         await cachePut({ id, mime: small.type || f.type }, small);
         const ext = extOf(f.name, f.type);
-        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name }, true);
-        const tk = canFile() && e.d.driveId && !linkOnly(e.d) ? S.store.driveTokenWarm?.() || (await S.store.driveToken().catch(() => null)) : null;
+        // A linked file isn't ours to overwrite: the new file becomes an app file of its own and is uploaded as a new Drive file.
+        const wasLink = linkOnly(e.d);
+        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name, ...(wasLink ? { linkOnly: false, url: "", driveId: "", inDrive: false, driveName: "", driveSub: "", driveFolderId: "" } : {}) }, true);
+        const tk = canFile() && e.d.driveId && !wasLink ? S.store.driveTokenWarm?.() || (await S.store.driveToken().catch(() => null)) : null;
         if (tk) await replaceContent(tk, e.d.driveId, f, f.type);
         await ctx.log(`replaced the document “${e.d.title}”`);
         ctx.$modal.close(); toast("Replaced."); fileAll(true).catch(() => {});

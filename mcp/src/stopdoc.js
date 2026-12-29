@@ -31,6 +31,7 @@ export function stopDoc(p, c, warn, where) {
   if (p.mapsUrl) { if (MAPS.test(str(p.mapsUrl, 500))) d.data.mapsUrl = str(p.mapsUrl, 500); else warn.push(`${where}: the map link for “${d.data.title}” isn't a Google Maps link, so it was left out.`); }
   if (p.placeId) d.data.placeId = str(p.placeId, 200);
   if (p.rest) d.data.rest = true;
+  if (p.time !== undefined && p.time !== "" && p.time !== null && !hhmm(p.time)) warn.push(`${where}: “${d.data.title}” has “${p.time}” as its time, which isn't HH:MM, so it was left without a fixed time.`);
   if (hhmm(p.time)) d.data.time = hhmm(p.time);
   return { ...d, pinned: !!d.data.lat || d.data.lat === 0, explicit: { time: hhmm(p.time), durationMin: p.durationMin != null && p.durationMin !== "" ? Math.min(900, Math.max(5, Math.round(num(p.durationMin)) || 60)) : undefined, cost: p.cost != null && p.cost !== "" ? num(p.cost) : undefined } };
 }
