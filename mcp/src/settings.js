@@ -17,14 +17,14 @@ const isOwner = (trip, c) => trip.owner === c.email;
 /* ------------------------------------------------------------ create_trip */
 const createTrip = {
   name: "create_trip",
-  description: "Start a new trip, the same as New trip in the app: a name, destination, start date (YYYY-MM-DD), number of days, currency and budget (INR). The account becomes its owner and the only member (use invite_link to bring others in); its days are empty, and nothing is planned until asked. The app adds the destination's photo, place and weather the first time the trip is opened there. Applies at once with Undo (Undo removes the trip only while it is still empty). Check list_trips first: the same name, destination and date again is not created twice.",
+  description: "Start a new trip, the same as New trip in the app: a name, destination, start date (YYYY-MM-DD), number of days, currency and budget (in that currency). The account becomes its owner and the only member (use invite_link to bring others in); its days are empty, and nothing is planned until asked. The app adds the destination's photo, place and weather the first time the trip is opened there. Applies at once with Undo (Undo removes the trip only while it is still empty). Check list_trips first: the same name, destination and date again is not created twice.",
   inputSchema: { type: "object", properties: {
     name: { type: "string", description: "e.g. \"Rome\" or \"Kerala in monsoon\"." },
     destination: { type: "string", description: "Town, region or country, e.g. \"Rome, Italy\". It decides the photo, weather and local times." },
     startDate: { type: "string", description: "YYYY-MM-DD, or leave out when the dates are not fixed." },
     days: { type: "integer", description: "How many days (1 to 60). Default 3." },
     currency: { type: "string", description: "3-letter code of the currency they will mostly spend in (default INR). Expenses are always totalled in INR." },
-    budget: { type: "number", description: "Total budget in INR; 0 or leave out for none." },
+    budget: { type: "number", description: "Total budget in the trip's own currency (EUR for a EUR trip); 0 or leave out for none. The app compares it in INR through the exchange rate it saves on the trip." },
   }, required: ["name"] },
   async run(a, c) {
     const name = str(a.name, 80);

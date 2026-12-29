@@ -1,4 +1,4 @@
-// connector: the "Trips connector" card (More, Connector). Shows the address to add in Claude or Gemini, lists the apps
+// connector: the "Trips connector" card (Trip, Gemini and Claude). Shows the address to add in Claude or Gemini, lists the apps
 // signed in to the connector for this account, and cuts one or all of them. Talks to the Worker's /connections and
 // /disconnect with the user's own Firebase sign-in, so an account only ever sees its own connections.
 const CSS = `
@@ -15,9 +15,13 @@ export function init(ctx) {
   const origin = () => String(window.MCP_ORIGIN || "").replace(/\/$/, "");
 
   async function call(path, body) {
-    const idToken = await S.store.idToken?.();
-    if (!idToken) throw new Error("Sign in again to manage the connector.");
-    const r = await fetch(origin() + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, idToken }) });
+    let r;
+    for (let tryNo = 0; tryNo < 2; tryNo++) {
+      const idToken = await S.store.idToken?.(tryNo > 0); // the second time asks for a fresh token (the Worker said the first was stale)
+      if (!idToken) throw new Error("Sign in again to manage the connector.");
+      r = await fetch(origin() + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, idToken }) });
+      if (r.status !== 401) break;
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.message || "The connector didn't answer (" + r.status + ").");
     return j;
@@ -35,7 +39,7 @@ export function init(ctx) {
     const rows = list == null
       ? `<p class="muted small">${err ? esc(err) : "Checking who is connected…"}</p>`
       : list.length
-        ? list.map((c) => `<div class="cn-row"><span>${esc(c.client)}<small class="muted">${c.since ? "since " + esc(new Date(c.since).toISOString().slice(0, 10)) : ""}</small></span><button type="button" class="btn-s danger" data-action="connectorCut" data-id="${esc(c.id)}">Disconnect</button></div>`).join("")
+        ? list.map((c) => `<div class="cn-row"><span>${esc(c.client)}<small class="muted">${c.since ? "since " + esc((() => { const d = new Date(c.since); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })()) : ""}</small></span><button type="button" class="btn-s danger" data-action="connectorCut" data-id="${esc(c.id)}">Disconnect</button></div>`).join("")
         : `<p class="muted small">Nothing is connected yet.</p>`;
     sheet(`<h3><svg class=i aria-hidden=true><use href=icons.svg#plug /></svg> Trips connector</h3>
       <p class="small">Add this connector in Claude or Gemini and they can read and change your trips directly, as you. Every change they make shows in Activity with an Undo button.</p>
@@ -50,7 +54,7 @@ export function init(ctx) {
   async function open() {
     if (!S.aiUser) return;
     if (!origin()) return toast("The connector isn't set up yet.");
-    view(null);
+    if (!ctx.$modal.open || !ctx.$form.querySelector(".cn-url")) view(null); // a refresh after Disconnect keeps the list on screen
     try { view((await call("/connections")).connections || []); }
     catch (e) { view(null, e.message); }
   }
@@ -62,7 +66,9 @@ export function init(ctx) {
   });
   ctx.action("connectorCut", async (b) => {
     const id = b.dataset.id;
+    if (b.disabled) return;
     if (!confirm(id ? "Disconnect this app? It will lose access to your trips." : "Disconnect every app? They will all lose access to your trips.")) return;
+    b.disabled = true; // no double tap
     try {
       await call("/disconnect", id ? { id } : {});
       toast("Disconnected.");

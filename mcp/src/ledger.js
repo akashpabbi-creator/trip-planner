@@ -222,7 +222,7 @@ const attach = {
     const title = str(a.title, 100) || "Document";
     const driveId = driveIdOf(url);
     const handy = where[0] === "handy";
-    const rec = clean({ id: "d" + newId() + newId().slice(0, 6), title, kind: handy ? "paper" : DOC_KINDS.includes(a.kind) ? a.kind : "other", url, driveId: driveId || undefined, inDrive: !!driveId, chunks: 0, handy: handy || undefined, by: c.email, at: Date.now() });
+    const rec = clean({ id: "d" + newId() + newId().slice(0, 6), title, kind: handy ? "paper" : DOC_KINDS.includes(a.kind) ? a.kind : "other", url, driveId: driveId || undefined, inDrive: !!driveId, linkOnly: true, chunks: 0, handy: handy || undefined, by: c.email, at: Date.now() });
     const b = c.fs.batch(), ops = [];
     let parent = "", cleared = "";
     if (where[0] === "booking") {

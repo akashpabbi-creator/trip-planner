@@ -45,6 +45,14 @@ for (const [label, width, dark] of [["phone-light", 360, false], ["phone-dark", 
     await f.locator('[data-act="undo"]').click();
     await f.locator(".id-card").nth(4).waitFor();
     ok(r.calls.some((c) => c.name === "undo_change" && c.args.entry === "E1") && r.calls.some((c) => c.name === "ideas_refresh"), "Undo reverses it and the card shows the idea in Ideas again");
+    // F9: when a tap fails, the reason stays on screen (the redraw used to wipe it at once)
+    const e = await renderCard({ html, data, width, dark, tools: { ...tools, ideas_add_to_day: { isError: true, content: [{ type: "text", text: "Day 2 is full." }] } } });
+    await e.frame.locator('[data-toggle="d"]').click();
+    await e.frame.locator('[data-pick="d"][data-day="2"]').click();
+    await e.frame.locator(".t-error").waitFor();
+    await e.page.waitForTimeout(400);
+    ok((await e.frame.locator(".t-error").allInnerTexts()).join().includes("Day 2 is full") && await e.frame.locator(".id-card").count() === 5, "a failed Add to day keeps its error message on the redrawn card");
+    await e.close();
     await f.locator(".t-link").click();
     await r.page.waitForFunction(() => (window.__opened || []).length > 0);
     ok((await r.opened())[0] === data.appUrl, "Open in app goes to the Ideas tab");

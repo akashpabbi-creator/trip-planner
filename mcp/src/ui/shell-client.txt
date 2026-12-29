@@ -26,7 +26,7 @@ const Trips = {
     } catch (e) { Trips.error(e); return null; }
   },
   set(d) { data = d; shown = true; paint(); },
-  error(e) { const el = document.createElement("div"); el.className = "t-warn t-error"; el.setAttribute("role", "alert"); el.textContent = String(e?.message || e); root.prepend(el); setTimeout(() => el.remove(), 6000); },
+  error(e) { Trips.lastError = String(e?.message || e); const el = document.createElement("div"); el.className = "t-warn t-error"; el.setAttribute("role", "alert"); el.textContent = String(e?.message || e); root.prepend(el); setTimeout(() => el.remove(), 6000); },
   openApp(url) { return app.openLink({ url }); },
   async fullscreen() { try { return await app.requestDisplayMode({ mode: "fullscreen" }); } catch { return null; } },
   // The Undo bar for any change receipt: data.undoWith = { tool: "undo_change", entry }, data.tripId or data.trip names the trip.

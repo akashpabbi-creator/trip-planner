@@ -21,7 +21,7 @@ function consentPage(d, handle) {
   return page("Connect to Trips", `<h1>Allow ${esc(d.clientName)} to use your trips?</h1>
 <p>${d.clientDomain ? `Published by <strong>${esc(d.clientDomain)}</strong>.` : "This app registered itself, so its name is not verified."}
 It will be sent to <strong>${esc(d.redirectHost)}</strong>.</p>
-<p>It will be able to read your trips and, in later steps, change them, as you. You can disconnect any time from the app (More, Connect Claude).</p>
+<p>It will be able to read and change your trips, as you. You can disconnect any time from the app (Trip, Gemini and Claude).</p>
 ${d.redirectIsLoopback ? `<p class="warn">This sends access to an app on your own computer. Continue only if you just started connecting from it.</p>` : ""}
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="approve">Continue to Google sign-in</button> <button class="no" name="decision" value="deny">Cancel</button></form>
@@ -116,7 +116,7 @@ async function complete(request, env, oauth) {
   return json(env, { redirectTo, email: who.email });
 }
 
-// The app's Connect card (More, Connect Claude) lists and revokes connections. The caller proves who they are with their own
+// The app's Connect card (Trip, Gemini and Claude) lists and revokes connections. The caller proves who they are with their own
 // Firebase ID token (looked up with Google), so one account can only ever see and cut its own connections.
 async function manage(request, env, oauth, revoke) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });

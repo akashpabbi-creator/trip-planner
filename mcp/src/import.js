@@ -9,7 +9,7 @@ import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
 import { MODES, travelDoc, TRAVEL_PROPS, stopDoc } from "./stopdoc.js";
 import { BACKUPS, BACKUP_DAY_PROPS, attachBackup, upsertBackupDay } from "./backups.js";
-import { CONTROL, refuseBackup, dayIndex, findItem, dayItemsOf, warnFor, setOrder, patchItem, dayTag, hhmm, tripWarnings } from "./control.js";
+import { CONTROL, refuseBackup, dayIndex, findItem, dayItemsOf, warnFor, setOrder, patchItem, dayTag, hhmm, timeArg, tripWarnings } from "./control.js";
 
 const MAX_DAYS = 14, MAX_STOPS = 12, MAX_IDEAS = 40, MAX_OPS = 25, MAX_WRITES = 480;
 const BOOK = /\bbook(ing)?\b|reserv|tickets?\b|pre-?book/i;
@@ -133,7 +133,7 @@ async function importPlan(a, c) {
     const edit = dayEdits[di];
     if (dd.title !== undefined) edit.title = str(dd.title, 80);
     if (dd.base !== undefined) edit.base = str(dd.base, 80);
-    if (dd.startTime !== undefined) edit.startTime = dd.startTime === "" ? "" : hhmm(dd.startTime);
+    if (dd.startTime !== undefined) edit.startTime = timeArg(dd.startTime);
     if (dd.notes !== undefined) edit.notes = str(dd.notes, 600);
     // Build the day's list: existing stops that stay (unless replace), then this plan's stops in order.
     let leftovers = dayItemsOf(items, day.id).map((i) => i.id);

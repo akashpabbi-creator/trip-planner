@@ -3,12 +3,24 @@
 // assistant can tell the user about vegetarian, rest and pace problems instead of hiding them.
 import { matchTrip, dayDate, onDay, stop, memberNameOf, ideasOf, isBackup, backupsOf } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
+import { stageFor } from "./import.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
 
 const DAY = { type: ["integer", "string"], description: "Day number from 1, or 0 / \"ideas\" for the Ideas list." };
 const ITEM = { type: "string", description: "The place: its id (from get_day / search_items) or its exact or distinctive title." };
 export const nrm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
-export const hhmm = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || "")) ? String(v).padStart(5, "0") : "");
+// "9:30" -> "09:30"; "9am", "25:99" and the like give "" (not a time), so callers can tell the user instead of silently clearing.
+export const hhmm = (v) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim());
+  return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
+};
+// A time the caller typed: "" clears it, a valid time is padded, anything else is an error (never silently cleared).
+export const timeArg = (v) => {
+  if (v === "" || v === null || (typeof v === "string" && !v.trim())) return "";
+  const t = hhmm(v);
+  if (!t) throw new Error(`“${v}” isn't a time. Use 24-hour HH:MM, for example 09:30 or 14:00.`);
+  return t;
+};
 const SIGHTY = new Set(["sight", "nature", "activity"]);
 const MAX_STOPS = 12;
 
@@ -189,23 +201,28 @@ export const CONTROL = [
     inputSchema: { type: "object", properties: { trip: TRIP, day: { type: ["integer", "string"], description: "Day number from 1." }, replace: { type: "boolean" },
       stops: { type: "array", minItems: 1, maxItems: MAX_STOPS, items: { type: "object", properties: STOP_PROPS } } }, required: ["day", "stops"] },
     async run(a, c) {
-      const { trip, items } = await load(a, c);
+      // Staged like import_plan: a new stop and its later position patch fold into ONE create, and everything is sent in one commit.
+      const st = c.staged || (await stageFor(c, a.trip));
+      const { trip, items } = st;
       const di = dayIndex(trip, a.day);
       const day = trip.days[di];
       const stops = (Array.isArray(a.stops) ? a.stops : []).slice(0, MAX_STOPS);
       if (!stops.length) throw new Error("Pass at least one stop.");
-      const b = c.fs.batch(), ops = [], notes = [], touched = [di];
-      let list = dayItemsOf(items, day.id).map((i) => i.id);
-      if (a.replace) {
-        setOrder(b, c, trip, items, null, list, ops);
-        list = [];
-      }
+      const b = st.fs.batch(), ops = [], notes = [], touched = [di];
+      const before = dayItemsOf(items, day.id).map((i) => i.id);
+      let list = a.replace ? [] : before.slice();
       const names = [];
       for (const s of stops) {
         let it;
         const ref = s.item || (s.rest ? "" : s.title);
         const pool0 = items.filter((x) => !ref ? false : x.id === String(ref) || sameTitle(x.title, ref));
-        const pool = pool0.filter((x) => !isBackup(trip, items, x));
+        const t = s.time === undefined ? "" : timeArg(s.time); // a bad time is an error whether the place is new or already saved
+        let pool = pool0.filter((x) => !isBackup(trip, items, x));
+        // Rebuilding a day: a backup of a stop that is leaving the day may become a stop itself (its main stop releases it anyway).
+        if (!pool.length && pool0.length && a.replace && pool0[0].backupFor && before.includes(pool0[0].backupFor)) {
+          patchItem(b, c, trip, pool0[0], { backupFor: null }, ops);
+          pool = [pool0[0]];
+        }
         if (!pool.length && pool0.length) refuseBackup(trip, items, pool0[0]);
         if (s.item && !pool.length) throw new Error(`No place matches "${s.item}" to move. Use search_items, or leave item out to create it.`);
         if (pool.length) {
@@ -219,7 +236,7 @@ export const CONTROL = [
           const d = ideaDoc(p, c);
           d.data.dayId = day.id; d.data.order = list.length;
           if (s.rest) d.data.rest = true;
-          if (hhmm(s.time)) d.data.time = hhmm(s.time);
+          if (t) d.data.time = t;
           const id = newId();
           b.create(`trips/${trip.id}/items/${id}`, d.data);
           ops.push({ op: "deleteItem", id, force: true });
@@ -228,13 +245,13 @@ export const CONTROL = [
         }
         const pos = Number.isInteger(s.position) ? Math.min(Math.max(1, s.position), list.length + 1) - 1 : list.length;
         list.splice(pos, 0, it.id);
-        if (it.time !== undefined || hhmm(s.time)) {
-          if (hhmm(s.time) && it.time !== hhmm(s.time)) patchItem(b, c, trip, it, { time: hhmm(s.time) }, ops);
-        }
+        if (t && it.time !== t) patchItem(b, c, trip, it, { time: t }, ops);
         names.push(it.title);
       }
+      // Rebuild: only the stops that are no longer on the day go to Ideas (and release their backups); the ones that stay keep theirs.
+      if (a.replace) setOrder(b, c, trip, items, null, before.filter((id) => !list.includes(id)), ops);
       setOrder(b, c, trip, items, day.id, list, ops);
-      if (a.replace) { /* earlier stops already sent to Ideas above */ }
+      if (!c.collect) await st.flush();
       const text = `${a.replace ? "rebuilt" : "planned"} ${dayTag(trip, di)}: ${names.slice(0, 4).map((n) => "“" + n + "”").join(", ")}${names.length > 4 ? ", …" : ""}`;
       const r = await finish(b, c, trip, text, ops, { day: di + 1, onDay: names, ...(notes.length ? { notes } : {}) });
       return withWarn(r, warnFor(trip, items, touched));
@@ -255,7 +272,7 @@ export const CONTROL = [
       const pos = Number.isInteger(a.position) ? Math.min(Math.max(1, a.position), list.length + 1) - 1 : list.length;
       list.splice(pos, 0, it.id);
       if (!dayId) list = [it.id];
-      if (a.time !== undefined) patchItem(b, c, trip, it, { time: a.time === "" ? "" : hhmm(a.time) }, ops);
+      if (a.time !== undefined) patchItem(b, c, trip, it, { time: timeArg(a.time) }, ops);
       setOrder(b, c, trip, items, dayId, list, ops);
       if (from >= 0 && from !== to) { // close the gap it leaves
         setOrder(b, c, trip, items, trip.days[from].id, dayItemsOf(items, trip.days[from].id).map((i) => i.id), ops);
@@ -281,7 +298,7 @@ export const CONTROL = [
       for (const [k, max] of [["location", 200], ["description", 600], ["notes", 1200], ["vegNote", 120]]) if (x[k] !== undefined) ch[k] = str(x[k], max);
       if (x.url !== undefined) ch.url = /^https?:\/\//i.test(str(x.url, 2000)) ? str(x.url, 2000) : "";
       if (x.category !== undefined) { if (!CATEGORIES.includes(x.category)) throw new Error("Unknown category."); ch.category = x.category; }
-      if (x.time !== undefined) ch.time = x.time === "" ? "" : hhmm(x.time);
+      if (x.time !== undefined) ch.time = timeArg(x.time);
       if (x.durationMin !== undefined) ch.durationMin = Math.min(900, Math.max(5, Math.round(num(x.durationMin)) || 60));
       if (x.cost !== undefined) ch.cost = num(x.cost);
       if (x.mustDo !== undefined) ch.mustDo = !!x.mustDo;
@@ -326,7 +343,7 @@ export const CONTROL = [
         const before = JSON.parse(JSON.stringify(cur.days));
         if (a.title !== undefined) d.title = str(a.title, 80);
         if (a.base !== undefined) d.base = str(a.base, 80);
-        if (a.startTime !== undefined) d.startTime = a.startTime === "" ? "" : hhmm(a.startTime);
+        if (a.startTime !== undefined) d.startTime = timeArg(a.startTime);
         if (a.notes !== undefined) d.notes = str(a.notes, 600);
         if (JSON.stringify(before) === JSON.stringify(days)) return null;
         return { patch: { days, ...stamp(c) }, before, after: days };
@@ -375,7 +392,7 @@ export const CONTROL = [
   },
   {
     name: "update_trip",
-    description: "Change the trip's name, destination, start date (YYYY-MM-DD), currency or total budget. Applies at once with Undo. Travellers and sharing can't be changed here.",
+    description: "Change the trip's name, destination, start date (YYYY-MM-DD), currency or total budget (in the trip's own currency). Applies at once with Undo. Travellers and sharing can't be changed here.",
     inputSchema: { type: "object", properties: { trip: TRIP, name: { type: "string" }, destination: { type: "string" }, startDate: { type: "string" }, currency: { type: "string" }, budget: { type: "number" } } },
     async run(a, c) {
       const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);

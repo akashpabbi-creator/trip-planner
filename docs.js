@@ -86,6 +86,10 @@ export function init(ctx) {
     for (const d of papers()) out.push({ d, kind: "papers", pid: "papers", parent: null });
     return out;
   }
+  // A link the connector attached (Claude or Gemini): the app never uploads, renames, moves or trashes what it didn't make.
+  const linkOnly = (d) => d.linkOnly === true || (d.linkOnly !== false && !!d.url && d.name === undefined && d.hash === undefined); // the app always writes name and hash; the connector never does
+  const isDriveUrl = (u) => { try { return /(^|\.)(drive|docs)\.google\.com$/.test(new URL(u).hostname); } catch { return false; } };
+  ctx.docLinkOnly = linkOnly;
   const find = (id) => all().find((x) => x.d.id === id);
   const docsOf = (kind, pid) => (kind === "booking" ? (S.trip.bookings || []).find((b) => b.id === pid)?.docs : kind === "stop" ? S.items.find((i) => i.id === pid)?.docs : papers()) || [];
   const ymd = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "");
@@ -190,7 +194,7 @@ export function init(ctx) {
   /* ---------------------------------------------------------------- Drive filing (background, retried) */
   const folderId = () => S.trip?.driveFolder?.id || "";
   const canFile = () => !!folderId() && (S.aiUser || S.trip?.driveFolder?.by === S.me?.email);
-  const notInDrive = () => all().filter((e, i, a) => a.findIndex((x) => x.d.id === e.d.id) === i && !e.d.inDrive);
+  const notInDrive = () => all().filter((e, i, a) => a.findIndex((x) => x.d.id === e.d.id) === i && !e.d.inDrive && !linkOnly(e.d));
   function scheduleFile() {
     clearTimeout(timer);
     timer = setTimeout(() => fileAll(false), 1500);
@@ -207,6 +211,7 @@ export function init(ctx) {
     for (const e of all()) {
       if (seen.has(e.d.id)) continue; seen.add(e.d.id);
       const x = expected(e);
+      if (linkOnly(e.d)) continue;
       const need = !e.d.driveId ? "upload" : e.d.driveName !== x.name || e.d.driveSub !== x.sub ? "move" : "";
       if (need && (force || !failed.has(e.d.id + ":" + need + x.name))) todo.push({ e, x, need });
     }
@@ -216,10 +221,11 @@ export function init(ctx) {
     let tk = null;
     try {
       // Synced copies of removed documents go first (no Drive needed); Drive files go to the trash when we can sign in.
-      const needDrive = todo.length || dueTrash.some((t) => t.driveId);
+      const needDrive = todo.length || dueTrash.some((t) => t.driveId && !t.linkOnly);
       if (needDrive && canFile()) tk = force ? await S.store.driveToken() : S.store.driveTokenWarm?.() || null;
       let done = 0;
       for (const t of dueTrash) {
+        if (t.linkOnly) t.driveId = ""; // never trash a file we only link to
         if (t.driveId && !tk) continue;
         try {
           if (t.driveId) await trashFile(tk, t.driveId);
@@ -339,7 +345,8 @@ export function init(ctx) {
     }
     const id = "d" + uid() + uid();
     const rec = { id, title, kind, name, ext: extOf(name, mime), mime, size, hash, chunks: 0, inDrive: !!drive, by: S.me.email, at: Date.now() };
-    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name });
+    // picked: the user's own Drive file. It is filed into the trip folder as before, but removing the document never trashes it and Replace never overwrites it.
+    if (drive) Object.assign(rec, { driveId: drive.id, url: drive.url, driveName: drive.name, picked: true });
     let synced = false;
     if (file && size <= MAX_BYTES) {
       const small = await downscale(file);
@@ -370,12 +377,12 @@ export function init(ctx) {
     viewUrl = blob ? URL.createObjectURL(blob) : "";
     const safe = ctx.safeUrl(d.url);
     modal(`<div class="dc-view"><h3>${ic("paperclip")} ${esc(d.title)}</h3>
-      <p class="muted small">${esc(KIND_LABEL[d.kind] || "")} · ${esc(parentTitle(e))}${dateOfParent(e) ? " · " + esc(dateOfParent(e)) : ""}${d.size ? " · " + KB(d.size) : ""}${d.inDrive ? "" : " · Not in Drive yet"}</p>
+      <p class="muted small">${esc(KIND_LABEL[d.kind] || "")} · ${esc(parentTitle(e))}${dateOfParent(e) ? " · " + esc(dateOfParent(e)) : ""}${d.size ? " · " + KB(d.size) : ""}${d.inDrive || linkOnly(d) ? "" : " · Not in Drive yet"}</p>
       ${blob ? (isPdf ? `<object data="${viewUrl}" type="application/pdf" aria-label="${esc(d.title)}"><a class="btn-s" href="${viewUrl}" target="_blank" rel="noopener">Open the PDF</a></object>` : `<img src="${viewUrl}" alt="${esc(d.title)}">`)
-        : `<p class="empty small">The file isn't on this phone yet.${safe ? " Open it from Drive." : " It will appear when you are online."}</p>`}
+        : `<p class="empty small">The file isn't on this phone yet.${safe ? (isDriveUrl(d.url) ? " Open it from Drive." : " Open the link.") : " It will appear when you are online."}</p>`}
       <div class="dc-row">
         ${blob ? `<a class="btn-s" href="${viewUrl}" download="${esc(docFileName(d.title, dateOfParent(e), d.ext))}">Save</a><button type="button" class="btn-s" data-docshare="${esc(id)}">Share</button>` : ""}
-        ${safe ? `<a class="btn-s" href="${esc(d.url)}" target="_blank" rel="noopener">Open in Drive ↗</a>` : ""}
+        ${safe ? `<a class="btn-s" href="${esc(d.url)}" target="_blank" rel="noopener">${isDriveUrl(d.url) ? "Open in Drive" : "Open link"} ↗</a>` : ""}
         ${where ? `<button type="button" class="btn-s" data-docgo="${esc(where.id)}">Go to the stop</button>${Number.isFinite(where.lat) ? `<a class="btn-s" href="${esc(ctx.directionsUrl(where))}" target="_blank" rel="noopener">Directions ↗</a>` : ""}` : ""}
         ${e.kind === "booking" ? `<button type="button" class="btn-s" data-docgo-b="${esc(e.pid)}">Go to the booking</button>` : ""}
       </div>
@@ -402,7 +409,7 @@ export function init(ctx) {
       <label>Name<input name="title" required value="${esc(e.d.title)}" maxlength="100"></label>
       <label>Type<select name="kind">${Object.entries(KIND_LABEL).map(([v, l]) => `<option value="${v}" ${v === e.d.kind ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>Belongs to<select name="parent">${parentOptions(cur)}</select></label>
-      <p class="muted small">The file in Drive is renamed and moved to match.</p>
+      <p class="muted small">${linkOnly(e.d) ? "Only the name here changes. The linked file is left alone." : "The file in Drive is renamed and moved to match."}</p>
       <div class="m-actions"><button type="button" data-close>Cancel</button><button class="primary" type="submit" data-docsave>Save</button></div>`);
     ctx.$form.querySelector("[data-docsave]").onclick = async (ev) => {
       ev.preventDefault();
@@ -421,7 +428,7 @@ export function init(ctx) {
   function replaceStep(id) {
     const e = find(id); if (!e) return;
     modal(`<h3>${ic("paperclip")} Replace the file</h3>
-      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and becomes a new version of the same file in Drive.</p>
+      <p class="muted small">The new file replaces “${esc(e.d.title)}” here and ${linkOnly(e.d) || e.d.picked ? "is saved in the app and uploaded to your Drive as a new file. The original file is left alone." : "becomes a new version of the same file in Drive."}</p>
       <input type="file" data-docfile accept="application/pdf,image/*">
       <div class="m-actions"><button type="button" data-close>Cancel</button></div>`);
     ctx.$form.querySelector("[data-docfile]").onchange = async (ev) => {
@@ -434,8 +441,10 @@ export function init(ctx) {
         if (n < (e.d.chunks || 0)) await S.store.deleteFile(S.tripId, id, e.d.chunks).catch(() => {}), await saveBytes(id, small, small.type || f.type);
         await cachePut({ id, mime: small.type || f.type }, small);
         const ext = extOf(f.name, f.type);
-        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name }, true);
-        const tk = canFile() && e.d.driveId ? S.store.driveTokenWarm?.() || (await S.store.driveToken().catch(() => null)) : null;
+        // A linked file isn't ours to overwrite: the new file becomes an app file of its own and is uploaded as a new Drive file.
+        const wasLink = linkOnly(e.d) || e.d.picked === true;
+        await patchDoc(id, { hash, size: f.size, mime: small.type || f.type, chunks: n, ext, name: f.name, ...(wasLink ? { linkOnly: false, picked: false, url: "", driveId: "", inDrive: false, driveName: "", driveSub: "", driveFolderId: "" } : {}) }, true);
+        const tk = canFile() && e.d.driveId && !wasLink ? S.store.driveTokenWarm?.() || (await S.store.driveToken().catch(() => null)) : null;
         if (tk) await replaceContent(tk, e.d.driveId, f, f.type);
         await ctx.log(`replaced the document “${e.d.title}”`);
         ctx.$modal.close(); toast("Replaced."); fileAll(true).catch(() => {});
@@ -448,7 +457,7 @@ export function init(ctx) {
     await removeFromParent(kind, pid, id);
     ctx.$modal.close();
     const stillUsed = all().some((x) => x.d.id === id);
-    if (!stillUsed) await S.store.txTrip(S.tripId, (c) => ({ docTrash: [...(c.docTrash || []), { id, driveId: rec.driveId || "", chunks: rec.chunks || 1, at: Date.now() }] }));
+    if (!stillUsed) await S.store.txTrip(S.tripId, (c) => ({ docTrash: [...(c.docTrash || []), { id, driveId: linkOnly(rec) || rec.picked ? "" : rec.driveId || "", ...(linkOnly(rec) ? { linkOnly: true } : {}), chunks: rec.chunks || 1, at: Date.now() }] }));
     await ctx.log(`removed the document “${rec.title}”`);
     ctx.render();
     ctx.undoBar?.(`Removed “${rec.title}”`, async () => {
@@ -460,7 +469,7 @@ export function init(ctx) {
   }
 
   /* ---------------------------------------------------------------- screens and rows */
-  const chip = (d) => `<button type="button" class="doc-chip ${d.inDrive ? "" : "off"}" data-action="docOpen" data-id="${esc(d.id)}" title="${esc(d.title)}">${ic("paperclip")}<span>${esc(d.title)}</span>${d.inDrive ? "" : `<small>Not in Drive yet</small>`}</button>`;
+  const chip = (d) => `<button type="button" class="doc-chip ${d.inDrive || linkOnly(d) ? "" : "off"}" data-action="docOpen" data-id="${esc(d.id)}" title="${esc(d.title)}">${ic("paperclip")}<span>${esc(d.title)}</span>${d.inDrive || linkOnly(d) ? "" : `<small>Not in Drive yet</small>`}</button>`;
   // The documents of one booking or stop (also drawn on the stop sheet).
   ctx.docsRow = (kind, pid, opts = {}) => {
     const list = docsOf(kind, pid);

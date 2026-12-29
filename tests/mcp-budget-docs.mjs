@@ -114,7 +114,7 @@ const tool = async (token, name, args = {}) => {
 await seed("aiUsers", "alice@example.com", { on: true });
 const day = (n, base = "") => ({ id: "r" + n, title: "", base, notes: "" });
 const TOBOOK = { deadline: "2027-03-20", note: "timed entry" };
-await seed("trips", "R1", { name: "Rome", destination: "Rome, Italy", startDate: "2027-04-10", currency: "EUR", budget: 100000, days: [day(1, "Rome"), day(2, "Rome"), day(3, "Florence")],
+await seed("trips", "R1", { name: "Rome", destination: "Rome, Italy", startDate: "2027-04-10", currency: "EUR", budget: 1000, rates: { base: "EUR", map: { INR: 0.01 } }, days: [day(1, "Rome"), day(2, "Rome"), day(3, "Florence")],
   owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [{ id: "t1", text: "Buy adaptor", group: "todo", done: false }, { id: "t2", text: "Passport", group: "pack", done: false }],
   tripNotes: [], papers: [], bookings: [{ id: "bk1", kind: "flight", title: "IndiGo DEL-FCO", ref: "ABC123", start: "2027-04-10T06:00", cost: 500, currency: "EUR" }, { id: "bk2", kind: "tickets", title: "Colosseum entry", start: "2027-04-10T09:00" }] });
 const it = (id, o) => seed("trips/R1/items", id, { category: "sight", dayId: null, order: 0, addedBy: "alice@example.com", addedAt: 1000, ...o });
@@ -266,6 +266,16 @@ ok((await gt()).extras.some((e) => e.label === "Dinner" && e.cost === 4525), "th
 await tool(T, "undo_change", { trip: "Rome", entry: ac.v.undoWith.entry });
 const S2 = await snap(); if (S2 !== S1) { const a1 = JSON.parse(S1), a2 = JSON.parse(S2); console.log(JSON.stringify(a1[0]).length, JSON.stringify(a2[0]).length); for (const k of Object.keys(a1[0])) if (JSON.stringify(a1[0][k]) !== JSON.stringify(a2[0][k])) console.log("DIFF", k, JSON.stringify(a1[0][k]).slice(0, 600), "\n  vs", JSON.stringify(a2[0][k]).slice(0, 600)); a1[1].forEach((x, i) => { if (x !== a2[1][i]) console.log("ITEM", x, "\n  vs", a2[1][i]); }); }
 ok(S2 === S1, "one Undo puts all of it back");
+
+console.log("(e) F7/F8: a EUR trip: budget in EUR through the saved rate, bookings counted; documents are link-only");
+const bb0 = (await gt()).budgetSummary;
+ok(bb0.budget === 100000 && bb0.budgetAsSet === "1000 EUR", "a 1000 EUR budget at 0.01 EUR per INR is 100,000 INR (not 1,000 INR, not 1000 EUR as rupees): " + JSON.stringify(bb0));
+const nb = await tool(T, "add_booking", { trip: "Rome", kind: "hotel", title: "Hotel Roma", start: "2027-04-10", end: "2027-04-13", cost: 200, currency: "EUR" });
+const bb1 = (await gt()).budgetSummary;
+ok(!nb.isError && bb1.booked === 20000 && bb1.committed === bb0.spent + 20000 && bb1.left === 100000 - bb0.spent - 20000, "a booking with no expense counts against the budget like the app's Budget screen: " + JSON.stringify(bb1));
+const rr = (await tool(T, "create_trip", { name: "Paris", destination: "Paris", startDate: "2027-06-01", days: 2, currency: "EUR", budget: 2000 })).v;
+ok(rr.created && rr.trip.budget === 2000, "create_trip keeps the budget in the trip's own currency");
+ok(dr.linkOnly?.booleanValue === true, "linked documents are saved with linkOnly true, so the app never moves or trashes them");
 
 console.log("(i) tools are listed, receipts exist");
 const list = (await mcp(T, "tools/list", {})).j.result.tools.map((t) => t.name);

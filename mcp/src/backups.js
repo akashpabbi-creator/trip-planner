@@ -8,7 +8,7 @@ import { newId, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, IDEA_PROPS, str, sameTitle } from "./tools.js";
 import { stopDoc, TRAVEL_PROPS, travelDoc } from "./stopdoc.js";
-import { findItem, dayIndex, dayItemsOf, patchItem, finish, editFields, withWarn, warnFor, detachBackups, nrm, hhmm, dayTag } from "./control.js";
+import { findItem, dayIndex, dayItemsOf, patchItem, finish, editFields, withWarn, warnFor, detachBackups, nrm, hhmm, timeArg, dayTag } from "./control.js";
 
 const MAX_BD_STOPS = 12;
 const load = async (a, c) => {
@@ -138,9 +138,10 @@ export async function upsertBackupDay(b, c, trip, items, spec, ops, warn) {
   const title = str(spec.title, 80), copy = spec.copyOf != null ? dayIndex(trip, spec.copyOf) : -1;
   const src = copy >= 0 ? trip.days[copy] : null;
   const forIdx = spec.forDay != null ? dayIndex(trip, spec.forDay) : copy;
+  const startT = spec.startTime === undefined ? "" : timeArg(spec.startTime);
   const want = {
     title: title || (src ? "Backup for " + dayTag(trip, copy) : ""), base: str(spec.base, 80) || src?.base || "", notes: str(spec.notes, 600) || src?.notes || "",
-    ...(hhmm(spec.startTime) || src?.startTime ? { startTime: hhmm(spec.startTime) || src.startTime } : {}),
+    ...(startT || src?.startTime ? { startTime: startT || src.startTime } : {}),
     ...(forIdx >= 0 ? { forDayId: trip.days[forIdx].id } : {}),
   };
   if (!want.title && !want.base && !(spec.stops || []).length && !src) throw new Error("A backup day needs a title, a base or some stops.");

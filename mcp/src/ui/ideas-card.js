@@ -69,7 +69,7 @@ Trips.view({
       const id = b.dataset.pick; openId = "";
       const r = await t.act("ideas_add_to_day", { trip: d.tripId, item: id, day: Number(b.dataset.day) });
       busy = false;
-      if (!r) t.set({ ...t.data });
+      if (!r) { const msg = t.lastError; t.set({ ...t.data }); if (msg) t.error(msg); } // redraw, then show why it failed again
     }));
     root.querySelector("[data-all]")?.addEventListener("click", async () => { expanded = true; t.set({ ...t.data }); await t.fullscreen(); });
   },
