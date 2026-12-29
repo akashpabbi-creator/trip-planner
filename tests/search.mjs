@@ -123,6 +123,7 @@ try {
   await p.click("[data-action=ideaFilter][data-id=food]");
   const shown = () => p.$$eval(".tab-body .icard .ic-title", (e) => e.map((x) => x.childNodes[0].textContent.trim()));
   ok((await shown()).length === 4, "Food chip shows the 4 food ideas");
+  await p.click("[data-action=ideaFind]");
   await p.fill("#ideaQ", "pizza");
   await p.waitForFunction(() => document.querySelectorAll(".tab-body .icard").length === 2);
   ok((await shown()).sort().join() === "Tourist Trap Pizza,Trattoria Verde", "Food + “pizza” combines");

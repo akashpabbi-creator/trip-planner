@@ -148,7 +148,7 @@ try {
 
   /* an idea has one add button */
   await tab(p, "ideas");
-  ok((await p.$$(".icard .ic-add")).length >= 1 && /Add to day/.test(await p.textContent(".icard .ic-add")), "an idea card has Add to day");
+  ok((await p.$$(".icard .ic-add")).length >= 1 && /\+ Day/.test(await p.textContent(".icard .ic-add")), "an idea card has + Day");
   await p.click(".icard .ic-open >> nth=0");
   await p.waitForSelector(".ssheet");
   const adds = await p.$$eval(".ssheet [data-action=schedule]", (els) => els.map((e) => e.textContent.trim()));
@@ -184,7 +184,7 @@ try {
   await p.context().close();
 
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v87"/.test(sw), "CACHE is trips-shell-v86");
+  ok(/const CACHE = "trips-shell-v88"/.test(sw), "CACHE is trips-shell-v88");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

@@ -1,5 +1,6 @@
 // kit: Packing screen, the shared checklist code (To-dos show on To book and to do), Exports (day route link, .kml), Packing + To-dos. Expenses moved to budget.js; delSpend and the rate fixer stay for older Kit expenses.
 // "kitTop" is the quiet offline bar above the Packing and To book screens.
+import { hints as packHints } from "./packing-hints.js";
 let ctx, S;
 const drafts = {}; // typed-but-unsent input values, kept across re-renders
 
@@ -21,6 +22,12 @@ const CSS = `
 .k-day-h { margin: 12px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .k-amt { margin-left: auto; text-align: right; white-space: nowrap; }
 .k-how { flex-basis: 100%; margin: 2px 0 0; }
+.k-hints { margin-bottom: 12px; }
+.k-hints ul { list-style: none; margin: 0; padding: 0; }
+.k-hint { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.k-hint span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.k-hint small { color: var(--muted); font-size: 12px; }
+.k-hint .btn-s { flex: none; min-height: 40px; }
 `;
 
 export function init(c) {
@@ -33,6 +40,7 @@ export function init(c) {
   ctx.slot("itinActions", exportButtons);
 
   ctx.action("kAdd", addItem);
+  ctx.action("kHint", addHint);
   ctx.action("kTick", tickItem);
   ctx.action("kDel", delItem);
   ctx.action("kKml", () => download(slug() + ".kml", "application/vnd.google-earth.kml+xml", buildKml()));
@@ -87,8 +95,31 @@ function viewPacking() {
     ${ctx.renderSlot("kitTop")}
     ${items.length ? `<div class="k-sum"><span><span class="muted small">Packed</span><br><b>${done} of ${items.length}</b></span>${done === items.length ? `<span class="good"><b>All packed</b></span>` : ""}</div>
     <div class="bd-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ""}
+    ${hintsHtml()}
     ${checklistSection("pack", "Packing", `Nothing to pack yet. Add the things you need${S.aiUser ? ", or ask Gemini or Claude to suggest a list for the weather" : ""}.`, "Add something to pack")}
   </div>`;
+}
+// Hints (packing-hints.js): from the forecast and each day's country. One tap adds one to the list.
+function tripCountries() {
+  const n = trip().days?.length || 0, out = [];
+  for (let i = 0; i < n; i++) { const cc = ctx.local?.dayZone?.(i)?.cc; if (cc) out.push(cc); }
+  return out;
+}
+const hintList = () => packHints(trip(), tripCountries());
+function hintsHtml() {
+  const E = ctx.esc, hs = hintList();
+  if (!hs.length) return "";
+  return `<section class="d-sec k-hints" id="pack-hints" aria-label="Packing hints">
+    <div class="d-head"><h3><svg class=i aria-hidden=true><use href=icons.svg#sparkle /></svg> Worth packing</h3><span class="muted small">${trip().weather?.kind === "forecast" ? "from the forecast" : "from the usual weather"} and where you go</span></div>
+    <ul>${hs.map((h) => `<li class="k-hint"><span><b>${E(h.text)}</b><small>${E(h.why)}</small></span><button class="btn-s" data-action="kHint" data-id="${E(h.id)}" aria-label="Add ${E(h.text)} to Packing">+ Add</button></li>`).join("")}</ul>
+  </section>`;
+}
+async function addHint(btn, id) {
+  const h = hintList().find((x) => x.id === id);
+  if (!h) return;
+  const item = { id: ctx.uid(), text: h.text, group: "pack", who: "", done: false, doneBy: "", at: Date.now(), auto: false, by: S.me.email };
+  await mutateList((l) => (l.some((x) => x.group === "pack" && x.text.trim().toLowerCase() === h.text.toLowerCase()) ? l : [...l, item]));
+  ctx.log(`added “${h.text}” to Packing`);
 }
 const list = (group) => (trip().checklist || []).filter((x) => x.group === group);
 function checklistSection(group, title, empty, ph) {

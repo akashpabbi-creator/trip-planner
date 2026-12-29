@@ -11,27 +11,41 @@ const CSS = `
 .ideas .stats { margin: 0; }
 .ideas .idea-find input { border-radius: 99px; min-height: 44px; }
 .ideas .idea-sort { min-height: 44px; }
+.idea-tools { display: flex; align-items: center; gap: 8px; }
+.idea-tools .idea-sort { flex: 1; min-width: 0; }
+.idea-tool { flex: none; min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.idea-tool .i { width: 18px; height: 18px; }
+.idea-tool[aria-pressed="true"], .idea-tool[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.idea-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.idea-find[hidden] { display: none; }
 .ideas .idea-chips .chip { min-height: 44px; border-radius: 99px; font-weight: 600; }
 .ideas-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.icards { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.icards { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .icards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.icard { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
+.icard { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
 .icard.flash { animation: flash 1.2s; }
-.ic-open { flex: 1; min-width: 0; overflow: hidden; white-space: normal; display: flex; align-items: flex-start; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; border-radius: 12px; }
-.ic-open:focus-visible, .ic-add:focus-visible, .tp-toggle:focus-visible, .bkh > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ic-thumb { position: relative; width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: var(--panel-2); color: var(--muted); }
+.ic-open { flex: 1; min-width: 0; overflow: hidden; white-space: normal; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; border-radius: 12px; }
+.ic-open:focus-visible, .ic-add:focus-visible, .tp-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ic-thumb { position: relative; width: 56px; height: 56px; flex: none; border-radius: 12px; overflow: hidden; background: var(--panel-2); color: var(--muted); }
 .ic-thumb img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
 .ic-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; }
 .ic-ph .i { width: 28px; height: 28px; }
 .ic-main { min-width: 0; flex: 1; display: block; }
-.ic-title { font-size: 15px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
-.ic-meta { margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 16px; overflow-wrap: anywhere; }
-.ic-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.ic-tag { font-size: 11px; font-weight: 600; line-height: 14px; padding: 3px 7px; border-radius: 6px; background: var(--panel-2); color: var(--muted); max-width: 100%; overflow-wrap: anywhere; }
+.ic-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 600; line-height: 20px; }
+.ic-tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 12px; color: var(--muted); line-height: 16px; }
+.ic-tags { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 4px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.ic-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 14px; padding: 2px 7px; border-radius: 6px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 .ic-tag.act { background: var(--accent-soft); color: var(--accent); }
 .ic-tag.love { background: var(--accent-soft); color: var(--accent); }
-.ic-tags .tag { font-size: 11px; line-height: 14px; padding: 3px 7px; border-radius: 6px; }
-.ic-new { display: inline-block; vertical-align: 2px; margin-left: 6px; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink, #fff); }
+.ic-tags .tag { flex: none; white-space: nowrap; font-size: 11px; line-height: 14px; padding: 2px 7px; border-radius: 6px; }
+.ic-new { flex: none; display: inline-block; font-size: 10px; line-height: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink, #fff); }
+.ic-heart { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.ic-heart .i { width: 22px; height: 22px; }
+.ic-heart[aria-pressed="true"] { color: var(--accent); }
+.ic-heart[aria-pressed="true"] .i { fill: currentColor; }
+.ic-heart:hover { background: var(--accent-soft); }
+.ic-heart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ic-add { flex: none; align-self: center; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ic-add:hover { filter: brightness(.97); }
 .ideas-empty { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 28px 16px; background: var(--panel); border-radius: 16px; }
@@ -39,14 +53,13 @@ const CSS = `
 .ideas-empty .es-ic .i { width: 24px; height: 24px; }
 .ideas-empty p { margin: 0; max-width: 34ch; }
 .bkh { background: var(--panel); border-radius: 16px; box-shadow: var(--shadow); }
-.bkh > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; border-radius: 16px; }
-.bkh > summary::-webkit-details-marker { display: none; }
-.bkh > summary .bk-n { display: grid; gap: 1px; min-width: 0; }
-.bkh > summary .bk-n small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.bkh > summary .bk-go { margin-left: auto; flex: none; color: var(--muted); transition: transform .15s; }
-.bkh[open] > summary .bk-go { transform: rotate(180deg); }
-.bkh > summary .i { width: 20px; height: 20px; color: var(--accent); flex: none; }
-.bkh.soon > summary .i { color: var(--t-check); }
+.bkh-head { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.bkh-head .bk-n { display: grid; gap: 1px; min-width: 0; }
+.bkh-head .bk-n small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.bkh-head .i { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.bkh.soon .bkh-head .i { color: var(--t-check); }
+.idea-chips .chip .i { width: 14px; height: 14px; vertical-align: -2px; }
+.idea-chips .chip.soon:not(.on) { border-color: var(--t-check-line, var(--line)); }
 .bkh ul { list-style: none; margin: 0; padding: 0 6px 8px; display: grid; }
 .bkh li button { width: 100%; min-height: 52px; padding: 8px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; display: flex; align-items: center; gap: 10px; border-radius: 12px; cursor: pointer; }
 .bkh li button:hover { background: var(--panel-2); }
@@ -64,6 +77,19 @@ const CSS = `
 .tp-body { margin-top: 12px; }
 .tp-body .chips { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .tp-toggle .chev, .icard.flash { transition: none; animation: none; } }
+
+/* select mode */
+.icard.selecting .ic-open { cursor: pointer; }
+.ic-check { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center; color: transparent; background: var(--panel); }
+.ic-check .i { width: 16px; height: 16px; }
+.icard.sel { outline: 2px solid var(--accent); }
+.icard.sel .ic-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+.sel-bar { position: sticky; bottom: 76px; z-index: 14; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: var(--ink); color: var(--bg); border-radius: 99px; box-shadow: var(--shadow); }
+.sel-bar > span { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.sel-bar button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: transparent; color: inherit; }
+.sel-bar button.sel-go { background: var(--bg); color: var(--ink); }
+.sel-bar button:disabled { opacity: .5; cursor: default; }
+.sel-bar button:focus-visible { outline: 2px solid var(--bg); outline-offset: 2px; }
 
 /* the add sheet: link field first */
 .as-link { display: grid; gap: 8px; }
@@ -152,7 +178,10 @@ function origin(h, it) {
   return kind ? `from ${nm} ${kind}` : `added by ${me ? "you" : cap(h.firstName(h.who(it.addedBy)))}`;
 }
 export function ideaCard(h, it, isNew) {
-  const { esc } = h;
+  const { esc, ic } = h;
+  const sel = h.S.sel; // a Set while Select is on, else null
+  const picked = !!sel && sel.has(it.id);
+  const mine = it.votes?.[h.S.me?.email] === "love";
   const cat = h.CATEGORIES[it.category] || h.CATEGORIES.other;
   const img = h.safeUrl(it.image);
   const place = String(it.location || "").split(",")[0].trim();
@@ -168,22 +197,34 @@ export function ideaCard(h, it, isNew) {
     loveTag ? `<span class="ic-tag love">${esc(loveTag)}</span>` : "",
     noVote ? `<span class="ic-tag">Not for us</span>` : "",
   ].filter(Boolean).join("");
-  return `<article class="icard ${h.S.flash?.has(it.id) ? "flash" : ""}" data-id="${esc(it.id)}">
-    <button type="button" class="ic-open" data-action="openStop" data-id="${esc(it.id)}" aria-label="Open ${esc(it.title || "idea")}">
+  return `<article class="icard ${h.S.flash?.has(it.id) ? "flash" : ""} ${sel ? "selecting" : ""} ${picked ? "sel" : ""}" data-id="${esc(it.id)}">
+    <button type="button" class="ic-open" data-action="${sel ? "ideaPick" : "openStop"}" data-id="${esc(it.id)}" ${sel ? `aria-pressed="${picked}" aria-label="Select ${esc(it.title || "idea")}"` : `aria-label="Open ${esc(it.title || "idea")}"`}>
+      ${sel ? `<span class="ic-check" aria-hidden="true">${ic("check")}</span>` : ""}
       <span class="ic-thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="ic-ph">${cat.icon}</span></span>
       <span class="ic-main">
-        <span class="ic-title">${esc(it.title || "Untitled")}${isNew ? `<span class="ic-new">New</span>` : ""}</span>
-        <span class="ic-meta" style="display:block">${esc([cat.label, place, origin(h, it)].filter(Boolean).join(" · "))}</span>
+        <span class="ic-title"><span class="ic-tt">${esc(it.title || "Untitled")}</span>${isNew ? `<span class="ic-new">New</span>` : ""}</span>
+        <span class="ic-meta">${esc([place, origin(h, it)].filter(Boolean).join(" · "))}</span>
         ${tags ? `<span class="ic-tags">${tags}</span>` : ""}
       </span>
     </button>
-    <button type="button" class="ic-add" data-action="schedule" data-id="${esc(it.id)}">Add to day</button>
+    ${sel ? "" : `<button type="button" class="ic-heart" data-action="vote" data-id="${esc(it.id)}" data-v="love" aria-pressed="${mine}" aria-label="${mine ? "Remove your heart from" : "Love"} ${esc(it.title || "this idea")}">${ic("heart")}</button>
+    <button type="button" class="ic-add" data-action="schedule" data-id="${esc(it.id)}" aria-label="Add ${esc(it.title || "this idea")} to a day">+ Day</button>`}
   </article>`;
 }
 
 /* --------------------------------------------------------------- Book ahead */
+// A chip in the filter row (with the count); tapping it shows or hides the list of places with their real booking dates.
+export function bookChip(h) {
+  const list = deadlines(h, h.now?.());
+  if (!list.length) return "";
+  const open = S_OPEN.has(h.S.tripId);
+  const dated = list.filter((x) => x.by);
+  const soon = dated.some((x) => x.late || x.left <= 3);
+  return `<button type="button" class="chip bk-chip ${open ? "on" : ""} ${soon ? "soon" : ""}" data-action="bookToggle" aria-pressed="${open}" aria-controls="book-ahead">${h.ic("ticket")} Book ahead <span class="chip-n">${list.length}</span></button>`;
+}
 export function bookAheadHtml(h) {
   const { esc, ic } = h;
+  if (!S_OPEN.has(h.S.tripId)) return "";
   const list = deadlines(h, h.now?.());
   if (!list.length) return "";
   const dated = list.filter((x) => x.by);
@@ -191,17 +232,26 @@ export function bookAheadHtml(h) {
   const next = dated.find((x) => !x.late);
   const sum = late ? `${plural(late, "date")} passed` : next ? `next: ${h.fmtDay(next.by)}` : "dates appear once they are on a day";
   const soon = !!late || (next && next.left <= 3);
-  return `<details class="bkh ${soon ? "soon" : ""}" id="book-ahead" ${S_OPEN.has(h.S.tripId) ? "open" : ""} data-bkh>
-    <summary>${ic("ticket")}<span class="bk-n"><span>Book ahead</span><small>${esc(plural(list.length, "place"))} · ${esc(sum)}</small></span>${ic("arrow-down", "bk-go")}</summary>
+  return `<section class="bkh ${soon ? "soon" : ""}" id="book-ahead">
+    <div class="bkh-head">${ic("ticket")}<span class="bk-n"><span>Book ahead</span><small>${esc(plural(list.length, "place"))} · ${esc(sum)}</small></span></div>
     <ul>${list.map((x) => `<li><button type="button" data-action="openStop" data-id="${esc(x.it.id)}">
       <span class="bk-t"><b>${esc(x.it.title)}</b><small>${esc(x.n === 1 ? "Book a day ahead" : `Book ${x.n} days ahead`)}${x.visit ? ` · visit ${esc(h.fmtDay(x.visit))}` : " · not on a day yet"}</small></span>
       ${x.by ? `<span class="bk-by ${x.late ? "late" : ""}">${x.late ? "Was due " : "Book by "}${esc(h.fmtDay(x.by))}</span>` : `<span class="bk-by none">Needs a day</span>`}
     </button></li>`).join("")}</ul>
-  </details>`;
+  </section>`;
 }
-const S_OPEN = new Set(); // trips whose Book ahead list is open (kept across re-renders)
+const S_OPEN = new Set(); // trips whose Book ahead list is showing (kept across re-renders)
 
 /* ------------------------------------------------------------------- the screen */
+// The bar at the bottom while Select is on: how many are ticked, tick all that are shown, and where to put them.
+function selBar(h) {
+  const n = h.S.sel.size, all = h.shown.length && h.shown.every((i) => h.S.sel.has(i.id));
+  return `<div class="sel-bar" role="region" aria-label="Selected ideas">
+    <span>${n ? `${n} selected` : "Tap ideas to select them"}</span>
+    <button type="button" data-action="ideaSelAll">${all ? "None" : "All"}</button>
+    <button type="button" class="sel-go" data-action="ideaSelAdd" ${n ? "" : "disabled"}>Add to day</button>
+  </div>`;
+}
 export function html(h) {
   const { S, esc, ic } = h;
   const t = S.trip;
@@ -224,7 +274,7 @@ export function html(h) {
     ${h.bar}
     ${bookAheadHtml(h)}
     ${cards ? `<div class="icards">${cards}</div>` : empty}
-    ${tp}
+    ${S.sel ? selBar(h) : tp}
   </div>`;
 }
 
@@ -261,9 +311,11 @@ export function init(ctx) {
     ctx.openTab("ideas");
     setTimeout(() => document.getElementById("top-picks")?.scrollIntoView({ block: "start" }), 60);
   });
-  document.addEventListener("toggle", (e) => {
-    const d = e.target;
-    if (d?.matches?.("[data-bkh]") && ctx.S.tripId) d.open ? S_OPEN.add(ctx.S.tripId) : S_OPEN.delete(ctx.S.tripId);
-  }, true);
+  ctx.action("bookToggle", () => {
+    const id = ctx.S.tripId;
+    if (!id) return;
+    S_OPEN.has(id) ? S_OPEN.delete(id) : S_OPEN.add(id);
+    ctx.render();
+  });
   ctx.onAddOpen = () => onAddOpen(ctx);
 }

@@ -3,7 +3,7 @@
 import { itemMatches } from "./search.js";
 let C = null; // ctx, set by init
 
-const view = { cat: "all", sort: "love", q: "", town: "" }; // Ideas tab filter and sort
+const view = { cat: "all", sort: "love", q: "", town: "", find: false }; // Ideas tab filter and sort
 
 /* ----------------------------------------------------------- pure helpers (also used by app.js) */
 const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -72,22 +72,28 @@ const catLabel = (cats, i) => cats[i.category || "other"]?.label || "";
 // An idea belongs to a town when its place or title names that town.
 const inTownOf = (i, towns, key) => `${i.location || ""} ${i.title || ""}`.toLowerCase().includes(key);
 const queried = (list, cats) => list.filter((i) => itemMatches(i, view.q, catLabel(cats, i)));
-export function ideasBar(list, members, cats, towns = []) {
-  if (lastTrip !== C.S.tripId) { lastTrip = C.S.tripId; view.q = ""; view.cat = "all"; view.town = ""; }
+export function ideasBar(list, members, cats, towns = [], extraChip = "") {
+  if (lastTrip !== C.S.tripId) { lastTrip = C.S.tripId; view.q = ""; view.cat = "all"; view.town = ""; view.find = false; }
   towns = towns.length > 1 ? towns : [];
   if (view.town && !towns.some((t) => t.key === view.town)) view.town = "";
   const present = Object.keys(cats).filter((k) => list.some((i) => (i.category || "other") === k));
   const both = list.filter((i) => bothLove(i, members)).length;
   if (view.cat !== "all" && !(view.cat === "love" ? both : present.includes(view.cat))) view.cat = "all"; // that filter has nothing left
   if (!list.length) return "";
+  const open = view.find || !!view.q;
+  const ic = (n) => `<svg class=i aria-hidden=true><use href=icons.svg#${n} /></svg>`;
   const hit = queried(list, cats);
   const inTown = (i) => !view.town || inTownOf(i, towns, view.town);
   const n = (k) => hit.filter(inTown).filter((i) => (k === "love" ? bothLove(i, members) : (i.category || "other") === k)).length;
   const chip = (k, label, count) => `<button type="button" class="chip ${view.cat === k ? "on" : ""} ${count ? "" : "zero"}" data-action="ideaFilter" data-id="${k}">${label} <span class="chip-n">${count}</span></button>`;
   return `<div class="idea-bar">
-    <div class="idea-find"><input type="search" id="ideaQ" data-ideaq value="${C.esc(view.q)}" placeholder="Search ideas" autocomplete="off" enterkeyhint="search" aria-label="Search ideas">
-      <select class="idea-sort" data-sort aria-label="Sort ideas"><option value="love" ${view.sort === "love" ? "selected" : ""}>Both love first</option><option value="new" ${view.sort === "new" ? "selected" : ""}>Newest first</option></select></div>
-    <div class="chips idea-chips">${chip("all", "All", hit.filter(inTown).length)}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}</div>
+    <div class="idea-tools">
+      <button type="button" class="idea-tool" data-action="ideaFind" aria-expanded="${open}" aria-controls="ideaQ" aria-label="Search ideas">${ic("search")}</button>
+      <select class="idea-sort" data-sort aria-label="Sort ideas"><option value="love" ${view.sort === "love" ? "selected" : ""}>Both love first</option><option value="new" ${view.sort === "new" ? "selected" : ""}>Newest first</option></select>
+      <button type="button" class="idea-tool" data-action="ideaSelect" aria-pressed="${!!C.S.sel}">${ic("check-circle")}<span>${C.S.sel ? "Done" : "Select"}</span></button>
+    </div>
+    <div class="idea-find" ${open ? "" : "hidden"}><input type="search" id="ideaQ" data-ideaq value="${C.esc(view.q)}" placeholder="Search ideas" autocomplete="off" enterkeyhint="search" aria-label="Search ideas"></div>
+    <div class="chips idea-chips">${chip("all", "All", hit.filter(inTown).length)}${extraChip}${both ? chip("love", "<svg class=i aria-hidden=true><use href=icons.svg#heart /></svg> Both love", n("love")) : ""}${present.map((k) => chip(k, `${cats[k].icon} ${C.esc(cats[k].label)}`, n(k))).join("")}</div>
     ${towns.length ? `<div class="chips idea-chips idea-towns" aria-label="Town">${[{ key: "", name: "All towns" }, ...towns].map((t) => `<button type="button" class="chip ${view.town === t.key ? "on" : ""}" data-action="ideaTown" data-id="${C.esc(t.key)}" aria-pressed="${view.town === t.key}">${C.esc(t.name)}${t.key ? ` <span class="chip-n">${hit.filter((i) => inTownOf(i, towns, t.key)).length}</span>` : ""}</button>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -113,7 +119,7 @@ const CSS = `
 .rx-who { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
 .rx-both { background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
 .idea-bar { position: sticky; top: var(--tb, 52px); z-index: 12; background: var(--bg); margin: 0 -4px 10px; padding: 6px 4px 8px; border-bottom: 1px solid var(--line); }
-.idea-find { display: flex; gap: 8px; align-items: center; }
+.idea-find { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .idea-find input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 14px; border-radius: 99px; }
 .idea-chips { align-items: center; margin: 8px 0 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .idea-chips::-webkit-scrollbar { display: none; }
@@ -129,6 +135,12 @@ export function init(ctx) {
   document.head.append(Object.assign(document.createElement("style"), { id: "css-social", textContent: CSS }));
   ctx.slot("card", (it) => cardRow(it));
   ctx.action("vote", (btn, id) => vote(id, btn.dataset.v));
+  ctx.action("ideaFind", () => {
+    view.find = !(view.find || !!view.q);
+    if (!view.find) view.q = "";
+    ctx.render();
+    if (view.find) document.getElementById("ideaQ")?.focus();
+  });
   ctx.action("ideaFilter", (btn, id) => { view.cat = id; ctx.render(); });
   ctx.action("ideaTown", (btn, id) => { view.town = id; ctx.render(); });
   ctx.resetIdeaView = () => { view.cat = "all"; view.q = ""; view.town = ""; };
