@@ -114,7 +114,7 @@ try {
   await tab(p, "trip");
   ok(!(await p.$(".hub-list [data-tab=drive]")), "no Drive row for a friend when no folder is set");
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v85"/.test(sw), "CACHE is trips-shell-v85");
+  ok(/const CACHE = "trips-shell-v86"/.test(sw), "CACHE is trips-shell-v86");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);

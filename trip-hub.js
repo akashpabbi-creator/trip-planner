@@ -92,6 +92,7 @@ export function view(h) {
     <h3 class="hub-block">Share and keep</h3>
     <nav class="hub-list" aria-label="Share and keep">
       ${row(h, { icon: "people", label: "People", status: people, attrs: 'data-action="invite"' })}
+      ${S.aiUser ? row(h, { icon: "people", label: "Who can create trips", status: "Approved people; others join by invite", attrs: 'data-action="creators"' }) : ""}
       ${S.aiUser ? row(h, { icon: "plug", label: "Gemini and Claude", status: "Connect them to this trip; ask them in their own apps", attrs: 'data-action="connectorOpen"' }) : ""}
       ${S.aiUser || t.driveFolder ? row(h, { icon: "folder", label: "Drive folder", status: "Where the final plan is saved", tab: "drive" }) : ""}
       ${row(h, { icon: "printer", label: "Itinerary and exports", status: "Print, copy as text, My Maps file", tab: "itinerary" })}
