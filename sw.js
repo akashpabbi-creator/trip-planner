@@ -65,8 +65,10 @@ self.addEventListener("install", (e) =>
       .then(() => self.skipWaiting())
   )
 );
+// A newer release may already be installing: never delete its copy, only older ones.
+const newer = (k) => /^trips-shell-v\d+$/.test(k) && +k.slice(13) > +CACHE.slice(13);
 self.addEventListener("activate", (e) =>
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== PICS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== PICS && k !== DOC_INBOX && !newer(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
