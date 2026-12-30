@@ -152,16 +152,7 @@ export async function upsertBackupDay(b, c, trip, items, spec, ops, warn, lenien
   if (!want.title && !want.base && !(spec.stops || []).length && !src) throw new Error("A backup day needs a title, a base or some stops.");
   let bd = backupDaysOf(trip).find((d) => nrm(d.title) === nrm(want.title) && want.title);
   let created = false;
-  if (!bd) {
-    bd = { id: newId(), ...want };
-    const res = await editFields(c, trip, (cur) => {
-      const list = [...(cur.backupDays || []), bd];
-      return { patch: { backupDays: list, ...stamp(c) }, before: { backupDays: cur.backupDays ?? null }, after: { backupDays: list } };
-    });
-    trip.backupDays = res.after.backupDays; // keep our copy current (staged calls already did)
-    ops.push({ op: "restoreFields", before: res.before, after: res.after });
-    created = true;
-  }
+  if (!bd) { bd = { id: newId(), ...want }; created = true; }
   const have = items.filter((x) => x.dayId === bd.id);
   const docs = [];
   if (src) for (const it of dayItemsOf(items, src.id).filter((x) => !x.rest)) {
@@ -187,6 +178,15 @@ export async function upsertBackupDay(b, c, trip, items, spec, ops, warn, lenien
     items.push(doc); have.push(doc);
     added.push(data.title);
   }
+  // Everything above could throw (a bad stop), and nothing has been written. The new day joins the SAME commit as its stops and the
+  // Activity entry, only if the trip is as we read it, so a bad stop leaves nothing behind.
+  if (created) {
+    const listBefore = trip.backupDays ? JSON.parse(JSON.stringify(trip.backupDays)) : null;
+    const list = [...(trip.backupDays || []), bd];
+    b.patchIf(`trips/${trip.id}`, { backupDays: list, ...stamp(c) }, trip.updateTime || (c.staged ? "staged" : undefined));
+    trip.backupDays = list;
+    ops.push({ op: "restoreFields", before: { backupDays: listBefore }, after: { backupDays: JSON.parse(JSON.stringify(list)) } });
+  }
   return { bd, created, added, already };
 }
 
@@ -197,7 +197,7 @@ const addBackupDay = {
   async run(a, c) {
     const { trip, items } = await load(a, c);
     const b = c.fs.batch(), ops = [], warn = [];
-    const r = await upsertBackupDay(b, c, trip, items, a, ops, warn);
+    const r = await changedMeanwhile(upsertBackupDay(b, c, trip, items, a, ops, warn), "backup days");
     if (!ops.length) return { trip: trip.name, changed: false, why: "That backup day is already there with those stops.", ...(warn.length ? { warnings: warn } : {}) };
     const out = await finish(b, c, trip, `${r.created ? "added" : "completed"} the backup day ${q(r.bd.title || r.bd.base || "backup")}${r.added.length ? ` (${r.added.length} stop${r.added.length === 1 ? "" : "s"})` : ""}`, ops, { backupDay: r.bd.id, title: r.bd.title, added: r.added, ...(r.already.length ? { alreadyThere: r.already } : {}) });
     return warn.length ? { ...out, warnings: warn } : out;

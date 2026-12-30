@@ -21,11 +21,26 @@ jobs:
           java-version: 21
       - run: npm ci
         working-directory: mcp
-      - run: npm i --prefix /tmp/fbt firebase-tools@15
+      - run: npm i --prefix /tmp/fbt firebase-tools@15 firebase@10.12.2
+      # The browser tests (sign-in hand-off, connector cards) look for Playwright in /opt/node-tools.
+      - run: |
+          sudo mkdir -p /opt/node-tools && sudo chown "$USER" /opt/node-tools
+          npm i --prefix /opt/node-tools playwright@1
+          npx --prefix /opt/node-tools playwright install --with-deps chromium
       # Runs the real Worker against the Firestore and Auth emulators: OAuth sign-in, aiUsers gate, read tools.
+      - run: mkdir -p /tmp/cards
       - run: node tests/mcp-core.mjs
         env:
           FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
+          CARD_DUMP_DIR: /tmp/cards
+      # The connector's cards in a local MCP Apps host: day card taps, Ideas card taps, and a render of the overview card (light/dark, phone/desktop).
+      - run: node tests/mcp-day-card.mjs /tmp/cards
+      - run: node tests/mcp-ideas-card.mjs /tmp/cards/ideas.html
+      - run: node tests/mcp-card-host.mjs /tmp/cards/overview.html /tmp/cards/overview.json /tmp/cards/out overview
+      # Real browser through authorize -> consent -> connect.html -> callback.
+      - run: node tests/mcp-connect.mjs
+        env:
+          FBT: /tmp/fbt/node_modules
       # import_plan, apply_changes, set_travel: one-call import, no duplicates, grouped undo.
       - run: node tests/mcp-import.mjs
         env:
@@ -43,6 +58,8 @@ jobs:
       - run: node tests/mcp-harden.mjs
         env:
           FIREBASE_BIN: /tmp/fbt/node_modules/.bin/firebase
+      # Staged calls (apply_changes, plan_day, import_plan) write only if the trip is as they read it. No emulator.
+      - run: node tests/mcp-stage.mjs
       # create_trip, settings, covers, weather, Google Maps links, members, invite link, Drive folder; weather/photo/image hosts mocked.
       - run: node tests/mcp-trip-settings.mjs
         env:

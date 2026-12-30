@@ -11,7 +11,7 @@ import { createHash, randomBytes } from "crypto";
 import { encodeFields } from "../mcp/src/firestore.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const FBT = "/tmp/claude-0/fbt/node_modules";
+const FBT = process.env.FBT || "/tmp/claude-0/fbt/node_modules";
 if (!process.env.MCP_CHILD) {
   const dir = mkdtempSync(join(tmpdir(), "tp-mcpc-"));
   writeFileSync(join(dir, "firebase.json"), JSON.stringify({ firestore: { rules: "firestore.rules" }, emulators: { firestore: { port: 8080 }, auth: { port: 9099 }, ui: { enabled: false } } }));

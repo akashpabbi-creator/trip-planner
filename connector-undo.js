@@ -8,6 +8,29 @@ const canon = (v) => JSON.stringify(v ?? null, (k, x) => (x && typeof x === "obj
 const same = (a, b) => canon(a) === canon(b); // key order doesn't matter
 const LISTS = { checklist: "the Kit list", tripNotes: "trip notes", bookings: "bookings", extras: "the budget extras" };
 let busy = false;
+// Undo steps come from the activity feed, which any member can write to, so they are never trusted: only these trip fields and lists
+// can be restored (owner, members, join and the like never can). Keep in step with mcp/src/undo.js.
+const SAFE_FIELDS = new Set(["days", "backupDays", "name", "destination", "startDate", "currency", "budget", "prefs", "profile", "coverUrl", "coverPick", "coverIdx", "driveFolder"]);
+const SAFE_LISTS = new Set(["checklist", "tripNotes", "bookings", "extras", "papers"]);
+const NO = "That change can't be undone here (its undo steps are not ones the connector writes).";
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+export function checkOps(ops) {
+  if (!Array.isArray(ops) || !ops.every(isObj)) throw new Error(NO);
+  const hasJoin = ops.some((o) => o.op === "deleteJoin");
+  for (const op of ops) {
+    if (op.op === "restoreFields") {
+      if (!isObj(op.before) || !isObj(op.after)) throw new Error(NO);
+      const ks = [...Object.keys(op.before), ...Object.keys(op.after)];
+      if (hasJoin && ks.length && ks.every((k) => k === "join")) continue; // older invite entries: deleteJoin does the work
+      if (!ks.length || !ks.every((k) => SAFE_FIELDS.has(k))) throw new Error(NO);
+    } else if (op.op === "patchListed" || op.op === "removeListed" || op.op === "reinsertListed") {
+      if (!SAFE_LISTS.has(op.field)) throw new Error(NO);
+      if (op.op === "patchListed" && (!isObj(op.before) || !isObj(op.after) || [...Object.keys(op.before), ...Object.keys(op.after)].includes("id"))) throw new Error(NO);
+    } else if (op.op === "deleteJoin") {
+      if (typeof op.code !== "string") throw new Error(NO);
+    }
+  }
+}
 
 const opsOf = (a) => { try { return JSON.parse(a.undo); } catch { return null; } };
 // Only Akash (the account with the connector) gets the button, and only for entries the app knows how to take back.
@@ -30,7 +53,7 @@ export function rowHtml(a, plain) {
 // a write that hasn't shown up yet.
 function plan(ops) {
   const { S } = ctx;
-  const trip = structuredClone(S.trip), touched = new Set();
+  const trip = structuredClone(S.trip), touched = new Set(), joins = [];
   const items = new Map(S.items.map((i) => [i.id, structuredClone(i)]));
   const sets = {}, updates = {}, deletes = new Set(); // full docs to write / field patches / ids to remove
   const patchItem = (id, fields) => {
@@ -65,14 +88,16 @@ function plan(ops) {
       for (const k of Object.keys(op.after)) if (!same(it[k], op.after[k])) throw new Error(`“${it.title}” has been changed since, so nothing was undone.`);
       patchItem(op.id, op.before);
     } else if (op.op === "restoreFields") {
+      if (Object.keys(op.before).concat(Object.keys(op.after)).every((k) => k === "join")) continue; // older invite entries: deleteJoin below
       for (const k of Object.keys(op.after)) if (!same(trip[k], op.after[k])) throw new Error(`The trip's ${k} has been changed since, so nothing was undone.`);
       for (const k of Object.keys(op.before)) { trip[k] = op.before[k]; touched.add(k); }
     } else if (op.op === "deleteJoin") {
-      // the invite link lives outside the trip: removed after the batch, below
+      // only the trip's own invite: its document is removed after the batch (below), and the trip stops pointing at it
+      if (op.code === trip.join?.code) { trip.join = null; touched.add("join"); joins.push(op.code); }
     } else throw new Error("That change can't be undone here. Ask Claude to undo it.");
   }
   const patch = Object.fromEntries([...touched].map((k) => [k, trip[k]]));
-  return { patch, sets, updates, deletes: [...deletes], before: S.trip };
+  return { patch, sets, updates, deletes: [...deletes], joins, before: S.trip };
 }
 
 // Takes one entry back, all or nothing.
@@ -82,11 +107,14 @@ export async function undoEntry(id) {
   busy = true;
   const tripId = S.tripId, me = ctx.stampMe(); // fixed now: leaving the trip mid-undo must not redirect the writes
   try {
-    const ops = opsOf(a).reverse(), w = plan(ops);
+    const ops0 = opsOf(a);
+    checkOps(ops0);
+    if (ops0.some((o) => o.op === "restoreFields" && Object.keys(o.before).concat(Object.keys(o.after)).every((k) => k === "join")) && !ops0.some((o) => o.op === "deleteJoin")) throw new Error(NO);
+    const ops = ops0.reverse(), w = plan(ops);
     for (const k of Object.keys(w.updates)) w.updates[k] = { ...w.updates[k], ...me };
     for (const k of Object.keys(w.sets)) w.sets[k] = { ...w.sets[k], ...me };
     await S.store.applyUndo(tripId, { trip: Object.keys(w.patch).length ? { ...w.patch, ...me } : null, ...w, before: structuredClone(w.before), activityId: a.id });
-    for (const op of ops) if (op.op === "deleteJoin") await S.store.deleteJoin(op.code).catch(() => {});
+    for (const code of w.joins) await S.store.deleteJoin(code).catch(() => {});
     await S.store.log(tripId, { at: Date.now(), by: me.updatedBy, byName: me.updatedByName, text: `undid: ${a.text}` });
     ctx.toast("Undone.");
   } catch (e) {

@@ -6,6 +6,7 @@ export async function stageFor(c, tripRef) {
   const trips = await c.fs.tripsFor(c.email);
   const trip = matchTrip(trips, tripRef);
   const items = await c.fs.items(trip.id);
+  const readTime = trip.updateTime; // the trip as we read it: flush() only writes it if nobody changed it since
   const log = []; // { kind: create|patch|remove, path, data }
   const apply = (path, data) => { if (path === `trips/${trip.id}`) Object.assign(trip, data); };
   const fs = {
@@ -46,9 +47,16 @@ export async function stageFor(c, tripRef) {
     const out = [...byPath.values()].filter((w) => w.kind !== "drop");
     if (out.length > MAX_WRITES) throw new Error(`That would change ${out.length} records at once (the limit is ${MAX_WRITES}). Split it into smaller calls.`);
     const b = c.fs.batch();
-    for (const w of out) b[w.kind](w.path, ...(w.data ? [w.data] : []));
+    for (const w of out) {
+      if (w.kind === "patch" && w.path === `trips/${trip.id}` && readTime) b.patchIf(w.path, w.data, readTime);
+      else b[w.kind](w.path, ...(w.data ? [w.data] : []));
+    }
     if (extra) await extra(b);
-    await b.commit();
+    try { await b.commit(); }
+    catch (e) {
+      if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw new Error("The trip changed while I was saving, so nothing was applied. Try again.");
+      throw e;
+    }
     return out.length;
   };
   return { trip, items, fs, log, flush };
