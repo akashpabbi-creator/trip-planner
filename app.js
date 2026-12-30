@@ -266,6 +266,7 @@ function applyLink(id, link) {
 }
 function openTrip(id, opts = {}) {
   stopTrip();
+  lastDay = dayNow();
   S.tripId = id;
   ideasMod.seed(id);
   S.scrollToday = true;
@@ -503,6 +504,22 @@ function today() {
   const i = Math.round((new Date(ymd + "T00:00:00") - new Date(t.startDate + "T00:00:00")) / 86400000);
   return i >= 0 && i < t.days.length ? i : -1;
 }
+// A phone left on the trip overnight wakes on yesterday's day: when the date has changed since the app last looked, jump to today.
+// Checked when the app comes back to the front and once a minute; waits while a sheet or dialog is open so it never pulls one away.
+const dayNow = () => TODAY_OVERRIDE || localMod.placeClock(ctx.local?.tripTz?.()).ymd;
+let lastDay = "";
+function newDayCheck() {
+  const d = dayNow();
+  if (!lastDay) lastDay = d; // the first look only notes the date
+  if (d === lastDay) return;
+  if (!S.trip || S.sheet || document.querySelector("dialog[open]")) return; // try again at the next check
+  lastDay = d;
+  S.scrollToday = true;
+  S.linkDay = null;
+  render();
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && newDayCheck());
+setInterval(newDayCheck, 60000);
 // Today as a Date (honours ?today=YYYY-MM-DD, like today()).
 const nowDate = () => (TODAY_OVERRIDE ? new Date(TODAY_OVERRIDE + "T00:00:00") : new Date());
 // Switch to a trip tab from code (what the "tab" action does, without a button).

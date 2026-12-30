@@ -317,7 +317,7 @@ export function init(ctx) {
   const HM = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   const TRANSIT = new Set(["train", "bus", "ferry"]);
   const BLOCKS = new Set(["flight", "train", "bus", "ferry"]);
-  // Rows for day i: a booking belongs to the day it starts; a hotel also shows on the day it ends (check-out).
+  // Rows for day i: a booking belongs to the day it starts; a hotel also shows on the day it ends (check-out), a flight or train that arrives on a later day shows there as "Arrives".
   // A booking linked to a stop that is on a day shows once, on the stop.
   ctx.dayBookings = (i) => {
     const d = dayStr(i);
@@ -328,6 +328,7 @@ export function init(ctx) {
       if (onStop(b)) continue;
       if (dateOf(b) === d) rows.push({ b, role: b.kind === "hotel" ? "in" : "start", at: toM(b.start), end: BLOCKS.has(b.kind) ? ((b.end || "").slice(0, 10) === d ? toM(b.end) : 24 * 60) : null });
       else if (b.kind === "hotel" && (b.end || "").slice(0, 10) === d) rows.push({ b, role: "out", at: toM(b.end) });
+      else if (BLOCKS.has(b.kind) && (b.end || "").slice(0, 10) === d && dateOf(b) && dateOf(b) < d) rows.push({ b, role: "land", at: toM(b.end) }); // lands on a later day: shows there too
     }
     return rows.sort((x, y) => (x.at ?? -1) - (y.at ?? -1));
   };
@@ -349,11 +350,11 @@ export function init(ctx) {
   ctx.bookingRowHtml = (r) => {
     const { b } = r, k = KINDS[b.kind] || KINDS.other;
     const route = [b.from, b.to].filter(Boolean).join(" → ");
-    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : "";
+    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : r.role === "land" ? "Arrives" : "";
     const meta = [what, route, r.role === "start" && b.end && (b.end || "").slice(0, 10) === dateOf(b) && timeOf(b.end) ? `arrives ${timeOf(b.end)}` : ""].filter(Boolean).map(esc).join(" · ");
     const nd = (b.docs || []).length;
     // Quiet chips under the row: the reference (tap to copy), the pass or ticket (opens offline), and the way to the airport, station or hotel.
-    const dirTo = r.role === "out" ? "" : b.address || (b.kind === "flight" && b.from ? `${b.from} airport` : TRANSIT.has(b.kind) ? b.from || "" : "");
+    const dirTo = r.role === "out" || r.role === "land" ? "" : b.address || (b.kind === "flight" && b.from ? `${b.from} airport` : TRANSIT.has(b.kind) ? b.from || "" : "");
     const where = b.kind === "flight" ? "Airport" : b.kind === "train" ? "Station" : b.kind === "bus" ? "Bus stop" : b.kind === "ferry" ? "Port" : "Directions";
     const label = (d) => String(d.title || "Pass").length > 18 ? String(d.title).slice(0, 17) + "…" : String(d.title || "Pass");
     const chips = [

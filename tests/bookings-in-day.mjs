@@ -50,7 +50,8 @@ try {
           { id: "b1", kind: "flight", title: "Air India AI-123", from: "BOM", to: "FCO", start: "2027-04-10T02:30", end: "2027-04-10T08:00", ref: "QX7K2P", currency: "INR" },
           { id: "b2", kind: "hotel", title: "Hotel Artemide", start: "2027-04-10T14:00", end: "2027-04-12T11:00", ref: "HR-889", address: "Via Nazionale 22, Rome", currency: "EUR" },
           { id: "b3", kind: "tickets", title: "Vatican tickets", start: "2027-04-12T09:00", itemId: s3, currency: "EUR" },
-          { id: "b4", kind: "train", title: "Frecciarossa to Florence", from: "Roma Termini", to: "Firenze SMN", start: "2027-04-11T10:00", end: "2027-04-11T11:35", currency: "EUR" } ] });
+          { id: "b4", kind: "train", title: "Frecciarossa to Florence", from: "Roma Termini", to: "Firenze SMN", start: "2027-04-11T10:00", end: "2027-04-11T11:35", currency: "EUR" },
+          { id: "b5", kind: "flight", title: "Night flight NH 101", from: "FCO", to: "HND", start: "2027-04-10T22:00", end: "2027-04-11T16:30", currency: "EUR" } ] });
       });
       await p.waitForTimeout(400);
       const tag = `${view}-${scheme}`;
@@ -69,6 +70,8 @@ try {
       ok(!clash.some((t) => /Overlaps/.test(t) && t.includes("10:00")), "the 10:00 stop is not marked");
       const t0 = await p.$$eval(".stop-row .tm, .day .tl > .stop > .tm", (e) => e.map((x) => x.textContent.trim()));
       ok(t0.includes("3:00") && t0.includes("10:00"), "stop times did not move: " + t0.join(" "));
+      const land = await p.evaluate(() => { const c = window.__tripCtx; return { d1: c.dayBookings(1).map((r) => r.role + ":" + r.b.id + ":" + r.at), d0: c.dayBookings(0).map((r) => r.role + ":" + r.b.id) }; });
+      ok(land.d1.includes("land:b5:" + (16 * 60 + 30)) && land.d0.includes("start:b5"), "a flight that lands the next day shows on both days: " + JSON.stringify(land));
       if (shot) await p.screenshot({ path: `${process.env.SHOTS}/day1-${tag}.png` });
       if (view !== "phone" || scheme !== "light") { await bctx.close(); continue; }
 

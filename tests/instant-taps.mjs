@@ -123,7 +123,7 @@ try {
   });
   ok(!card.none && card.before !== card.after && /tc-late/.test(card.focus), "Today card refreshes after a tap on one of its buttons and keeps the focus: " + JSON.stringify(card).slice(0, 160));
   const sw = readFileSync(join(dir, "sw.js"), "utf8");
-  ok(/const CACHE = "trips-shell-v90"/.test(sw), "CACHE is trips-shell-v89");
+  ok(/const CACHE = "trips-shell-v91"/.test(sw), "CACHE is trips-shell-v91");
 } catch (e) {
   fails++;
   console.log("  FAIL exception:", e.stack || e.message);
