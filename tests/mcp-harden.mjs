@@ -216,6 +216,53 @@ const chk0 = ((await trip()).checklist.arrayValue.values || []).length;
 await tool(T, "undo_change", { trip: "Hampi", entry: sj.v.undoWith.entry });
 ok(chk0 === 1 && ((await trip()).checklist.arrayValue?.values || []).length === 0 && !(await items()).some((i) => i.title === "Anegundi Village"), "Undo removes the idea and the to-do");
 
+console.log("(k) a forged Undo entry (written by a member) can't touch owner, members or another trip's invite");
+await seed("trips", "H3", { name: "Forge", destination: "X", startDate: "2027-06-01", currency: "INR", days: [day(1)], join: { code: "OWNCODE1", at: 1 },
+  owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [], tripNotes: [], bookings: [] });
+await seed("joins", "OWNCODE1", { tripId: "H3", by: "alice@example.com", at: 1 });
+await seed("joins", "OTHERCODE", { tripId: "H1", by: "alice@example.com", at: 1 });
+const forge = async (id, ops) => { await seed("trips/H3/activity", id, { at: Date.now(), by: "mallory@example.com", byName: "Claude", text: "forged " + id, via: "Claude", undo: JSON.stringify(ops), undone: false }); return tool(T, "undo_change", { trip: "Forge", entry: id }); };
+const h3 = async () => (await fsReq("GET", "/trips/H3")).j.fields;
+const h3b = JSON.stringify(await h3());
+const f1 = await forge("f1", [{ op: "restoreFields", before: { members: ["mallory@example.com"], owner: "mallory@example.com" }, after: { members: ["alice@example.com"], owner: "alice@example.com" } }]);
+ok(f1.isError && /can't be undone/.test(f1.v) && JSON.stringify(await h3()) === h3b, "restoreFields on members/owner is refused, nothing changed: " + String(f1.v).slice(0, 80));
+const f2 = await forge("f2", [{ op: "restoreFields", before: { updatedBy: "mallory@example.com", someUnknownKey: 1 }, after: {} }]);
+ok(f2.isError && JSON.stringify(await h3()) === h3b, "updatedBy / unknown keys are refused");
+const f3 = await forge("f3", [{ op: "patchListed", field: "members", id: "x", before: { a: 1 }, after: {} }]);
+ok(f3.isError && JSON.stringify(await h3()) === h3b, "patchListed on a field that isn't a list we write is refused");
+const f4 = await forge("f4", [{ op: "deleteJoin", code: "OTHERCODE" }]);
+ok(!f4.isError && (await fsReq("GET", "/joins/OTHERCODE")).s === 200 && (await fsReq("GET", "/joins/OWNCODE1")).s === 200, "deleteJoin of another code does nothing: " + JSON.stringify(f4.v).slice(0, 100));
+const f5 = await forge("f5", [{ op: "deleteTrip", id: "H1" }]);
+ok(f5.isError && (await fsReq("GET", "/trips/H1")).s === 200, "deleteTrip of another trip is refused");
+const il3 = await tool(T, "invite_link", { trip: "Hampi" });
+const iu = await tool(T, "undo_change", { trip: "Hampi", entry: il3.v.undoWith.entry });
+ok(!iu.isError && (await fsReq("GET", "/joins/" + il3.v.link.split("#join=")[1])).s === 404 && !(await trip()).join?.mapValue, "the real invite-link Undo still removes the link and the trip's join: " + (iu.isError ? iu.v : ""));
+
+console.log("(m) add_backup_day with one bad stop leaves nothing behind; a good one is ONE commit with its entry");
+await seed("trips", "H4", { name: "Atomic", destination: "X", startDate: "2027-06-01", currency: "INR", days: [day(1)], backupDays: [],
+  owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [], tripNotes: [], bookings: [] });
+const h4 = async () => (await fsReq("GET", "/trips/H4")).j.fields;
+const h4b = JSON.stringify((await h4()).backupDays);
+const n4 = ((await fsReq("GET", "/trips/H4/activity?pageSize=50")).j.documents || []).length;
+const bad = await tool(T, "add_backup_day", { trip: "Atomic", title: "Wet day", base: "Town", stops: [{ title: "Museum" }, { notAStop: true }] });
+ok(bad.isError && JSON.stringify((await h4()).backupDays) === h4b && !(await fsReq("GET", "/trips/H4/items?pageSize=50")).j.documents, "bad stop: " + (bad.isError ? "error" : "ok") + ", no backup day and no stops written");
+const good = await tool(T, "add_backup_day", { trip: "Atomic", title: "Wet day", base: "Town", stops: [{ title: "Museum" }, { title: "Cafe" }] });
+ok(!good.isError && good.v.added?.length === 2 && (((await h4()).backupDays.arrayValue.values) || []).length === 1, "good call: day and two stops saved: " + JSON.stringify(good.v).slice(0, 120));
+ok((((await fsReq("GET", "/trips/H4/activity?pageSize=50")).j.documents) || []).length === n4 + 1, "one Activity entry");
+const gu = await tool(T, "undo_change", { trip: "Atomic", entry: good.v.undoWith.entry });
+ok(!gu.isError && JSON.stringify((await h4()).backupDays) === h4b, "Undo takes the backup day away again: " + (gu.isError ? gu.v : ""));
+
+console.log("(n) calls sent at the same moment all land (a save guard that gives up on the first conflict would lose them)");
+await seed("trips", "H5", { name: "Parallel", destination: "X", startDate: "2027-07-01", currency: "INR", days: [day(1), day(2), day(3)], backupDays: [],
+  owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [], tripNotes: [], bookings: [] });
+const pd = await Promise.all([1, 2, 3].map((n) => tool(T, "plan_day", { trip: "Parallel", day: n, stops: [{ title: "Stop on day " + n }] })));
+ok(pd.every((r) => !r.isError), "three plan_day calls at once all succeed: " + pd.map((r) => (r.isError ? r.v : "")).join(""));
+const h5items = ((await fsReq("GET", "/trips/H5/items?pageSize=50")).j.documents || []).map((d) => d.fields.title.stringValue).sort().join();
+ok(h5items === "Stop on day 1,Stop on day 2,Stop on day 3", "all three days got their stop: " + h5items);
+const bdp = await Promise.all(["Rain A", "Rain B"].map((t) => tool(T, "add_backup_day", { trip: "Parallel", title: t, base: "Town", stops: [{ title: t + " museum" }] })));
+ok(bdp.every((r) => !r.isError), "two add_backup_day calls at once both succeed: " + bdp.map((r) => (r.isError ? r.v : "")).join(""));
+ok((((await fsReq("GET", "/trips/H5")).j.fields.backupDays.arrayValue.values) || []).length === 2, "both backup days are on the trip");
+
 stop();
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");
 process.exit(fails ? 1 : 0);

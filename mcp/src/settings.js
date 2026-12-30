@@ -181,7 +181,7 @@ const inviteLink = {
     if (raced) return { trip: trip.name, link: `${base}#join=${raced}`, existing: true };
     try { await c.fs.create("joins", code, { tripId: trip.id, by: c.email, at }); }
     catch (e) { await editFields(c, trip, (cur) => (cur.join?.code === code ? { patch: { join: null, ...stamp(c) } } : null)).catch(() => {}); throw e; }
-    const ops = [{ op: "restoreFields", before: { join: null }, after: { join: sortKeys({ code, at }) } }, { op: "deleteJoin", code }];
+    const ops = [{ op: "deleteJoin", code }];
     const out = await finish(c.fs.batch(), c, trip, "made an invite link", ops, { link: `${base}#join=${code}`, existing: false });
     return out;
   },

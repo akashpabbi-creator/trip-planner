@@ -4,7 +4,7 @@
 // which also keeps the number of requests small (the Worker's free plan allows few per call).
 import { LEDGER_TOOLS } from "./ledger.js";
 import { matchTrip, onDay, isBackup } from "./view.js";
-import { stageFor, MAX_WRITES } from "./stage.js";
+import { stageFor, MAX_WRITES, again } from "./stage.js";
 export { stageFor };
 import { newId, record, stamp } from "./undo.js";
 import { findDup, mergePatch } from "./dedupe.js";
@@ -291,4 +291,4 @@ const applyChanges = {
   },
 };
 
-export const IMPORT = [importTool, applyChanges, setTravel].map((t) => ({ annotations: writes, ...t }));
+export const IMPORT = [importTool, applyChanges, setTravel].map((t) => again({ annotations: writes, ...t }));

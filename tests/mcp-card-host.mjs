@@ -10,7 +10,7 @@ import { createRequire } from "module";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bundle = readFileSync(join(here, "../mcp/src/ui/vendor/ext-apps-1.7.5.txt"), "utf8");
-const { chromium } = createRequire(import.meta.url)("playwright");
+const { chromium } = createRequire(import.meta.url)("/opt/node-tools/node_modules/playwright");
 
 const HOST_PAGE = `<!doctype html><html><body style="margin:0;background:Canvas;color-scheme:light dark"><iframe id="f" sandbox="allow-scripts" style="border:0;width:100%;height:80px;display:block"></iframe></body></html>`;
 

@@ -252,7 +252,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 4px 16px 96px; }
 /* dialogs */
 dialog { border: 0; border-radius: 22px; padding: 0; width: min(520px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); }
 dialog::backdrop { background: rgba(20, 24, 22, 0.45); backdrop-filter: blur(3px); }
-dialog form { --fpad: 20px; padding: var(--fpad); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-height: 85vh; overflow: auto; }
+dialog form { --fpad: 20px; padding: var(--fpad); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-height: 85vh; max-height: 85dvh; overflow: auto; }
 dialog h3 { margin: 0 0 2px; font-weight: 700; font-size: 21px; }
 dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 dialog label input, dialog label select, dialog label textarea { color: var(--ink); font-size: 15px; }
@@ -437,8 +437,8 @@ main, .trip, .tab-body { min-width: 0; }
 .dchip span { display: block; font-size: 12px; color: var(--muted); padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
 .dchip.on { background: var(--accent); color: var(--accent-ink); }
 .dchip.on small, .dchip.on span, .dchip.on .wxs { color: var(--accent-ink); opacity: .9; }
-.dchip.today::after { content: ""; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.dchip.on.today::after { background: var(--accent-ink); }
+/* Today is marked by its label and a ring, not a dot: a dot in the corner sat on the "Y" of TODAY. */
+.dchip.today:not(.on) { box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
 
 /* add bar + sheet */
 .add-wrap { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
@@ -607,7 +607,9 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .tabs .tab-connect { border-radius: 99px; background: var(--accent-soft); color: var(--link); font-weight: 700; }
 @media (max-width: 700px) {
   dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.35); }
-  dialog form { --fpad: calc(22px + env(safe-area-inset-bottom)); padding: 18px 18px var(--fpad); max-height: 88vh; }
+  dialog form { --fpad: calc(22px + env(safe-area-inset-bottom)); padding: 18px 18px var(--fpad); max-height: 88vh; max-height: calc(100dvh - 40px); }
+  /* With the keyboard up the page is only as tall as what is left (interactive-widget=resizes-content), so the tab bar steps aside while typing. */
+  @media (max-height: 640px) { body:has(input:focus:not([type=checkbox]):not([type=radio]):not([type=button]), textarea:focus, select:focus) .tabs.tabs-bar { display: none; } }
   dialog::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 9px; background: var(--line); margin: 10px auto 0; }
 }
 
@@ -755,7 +757,6 @@ dialog .bq-row .btn-s { border-radius: 99px; padding: 8px 16px; }
 .dchip.st-check .sdot { background: var(--t-check, #9a3412); border-color: var(--t-check, #9a3412); width: 8px; height: 8px; margin-left: -4px; bottom: 4px; }
 .dchip.on .sdot { border-color: var(--accent-ink); }
 .dchip.on.st-planned .sdot, .dchip.on.st-check .sdot { background: var(--accent-ink); border-color: var(--accent-ink); }
-.dchip.today::after { top: 5px; }
 .ov-list { display: grid; gap: 8px; margin: 4px 0 18px; }
 .ov-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); min-height: 64px; white-space: normal; }
 .ov-row.today { outline: 2px solid var(--accent); }

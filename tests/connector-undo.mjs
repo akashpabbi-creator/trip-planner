@@ -136,6 +136,30 @@ try {
   ok(true, "all three steps landed together");
   await ctxB.setOffline(false);
 
+  console.log("forged entries (any member can write to the feed)");
+  const forged = await p.evaluate(async () => {
+    const c = window.__tripCtx, S = c.S, st = S.store, out = {};
+    S.aiUser = true;
+    const calls = []; const real = st.deleteJoin; st.deleteJoin = (code) => { calls.push(code); return real ? real.call(st, code) : Promise.resolve(); };
+    await st.updateTrip(S.tripId, { join: { code: "MINE1234", at: 1 } });
+    const members0 = JSON.stringify(S.trip.members), owner0 = S.trip.owner;
+    const entry = async (text, ops) => { await st.log(S.tripId, { at: Date.now(), by: "mallory@example.com", byName: "Claude", via: "Claude", text, undo: JSON.stringify(ops), undone: false }); await new Promise((r) => setTimeout(r, 150)); const a = window.__tripCtx.S.activity.find((x) => x.text === text); const { undoEntry } = await import("./connector-undo.js"); await undoEntry(a.id); return window.__tripCtx.S.activity.find((x) => x.text === text); };
+    const a1 = await entry("forged members", [{ op: "restoreFields", before: { members: ["mallory@example.com"], owner: "mallory@example.com" }, after: { members: JSON.parse(members0), owner: owner0 } }]);
+    out.membersSame = JSON.stringify(window.__tripCtx.S.trip.members) === members0 && window.__tripCtx.S.trip.owner === owner0 && !a1.undone;
+    const a2 = await entry("forged unknown key", [{ op: "restoreFields", before: { updatedBy: "x", whatever: 1 }, after: {} }]);
+    out.unknown = !a2.undone && window.__tripCtx.S.trip.whatever === undefined;
+    const a3 = await entry("forged list", [{ op: "patchListed", field: "members", id: "x", before: {}, after: {} }]);
+    out.list = !a3.undone;
+    const a4 = await entry("forged invite", [{ op: "deleteJoin", code: "OTHERCODE" }]);
+    out.otherJoin = !calls.includes("OTHERCODE") && window.__tripCtx.S.trip.join?.code === "MINE1234";
+    const a5 = await entry("real invite", [{ op: "deleteJoin", code: "MINE1234" }]);
+    out.ownJoin = calls.includes("MINE1234") && !window.__tripCtx.S.trip.join && a5.undone === true;
+    return out;
+  });
+  ok(forged.membersSame && forged.unknown && forged.list, "restoreFields on members/owner/unknown keys and patchListed on other fields are refused, nothing changes");
+  ok(forged.otherJoin, "deleteJoin of another code does nothing");
+  ok(forged.ownJoin, "the trip's own invite link can still be undone");
+
   console.log("friends");
   await p.evaluate(() => { window.__tripCtx.S.aiUser = false; window.__tripCtx.render(); });
   r = await rows();

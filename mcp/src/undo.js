@@ -37,8 +37,33 @@ const same = (a, b) => canon(a) === canon(b);
 export const stamp = (c) => ({ updatedBy: c.email, updatedByName: c.client, updatedAt: Date.now() });
 
 const LIST_NAME = { checklist: "the Kit list", tripNotes: "trip notes", bookings: "bookings", extras: "the budget extras" };
-const TRIP_OPS = new Set(["removeListed", "reinsertListed", "patchListed", "restoreFields"]);
+const TRIP_OPS = new Set(["removeListed", "reinsertListed", "patchListed", "restoreFields", "deleteJoin"]);
 const ITEM_OPS = new Set(["deleteItem", "restoreItem", "patchItem"]);
+// Undo steps come from the activity feed, which any member can write to, so they are never trusted: only these trip fields and lists
+// can be restored. Owner, members, join and the like are never on it. Keep in step with connector-undo.js in the app.
+export const SAFE_FIELDS = new Set(["days", "backupDays", "name", "destination", "startDate", "currency", "budget", "prefs", "profile", "coverUrl", "coverPick", "coverIdx", "driveFolder"]);
+export const SAFE_LISTS = new Set(["checklist", "tripNotes", "bookings", "extras", "papers"]);
+const NO = "That change can't be undone from here (its undo steps are not ones the connector writes).";
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+// Throws when any step touches something the connector never writes. The legacy invite step { restoreFields on join only } is allowed
+// only next to a deleteJoin and is then skipped (deleteJoin clears the trip's own invite itself).
+export function checkOps(ops) {
+  if (!Array.isArray(ops) || !ops.every(isObj)) throw new Error(NO);
+  const hasJoin = ops.some((o) => o.op === "deleteJoin");
+  for (const op of ops) {
+    if (op.op === "restoreFields") {
+      if (!isObj(op.before) || !isObj(op.after)) throw new Error(NO);
+      const ks = [...Object.keys(op.before), ...Object.keys(op.after)];
+      if (hasJoin && ks.length && ks.every((k) => k === "join")) continue;
+      if (!ks.length || !ks.every((k) => SAFE_FIELDS.has(k))) throw new Error(NO);
+    } else if (op.op === "patchListed" || op.op === "removeListed" || op.op === "reinsertListed") {
+      if (!SAFE_LISTS.has(op.field)) throw new Error(NO);
+      if (op.op === "patchListed" && (!isObj(op.before) || !isObj(op.after) || [...Object.keys(op.before), ...Object.keys(op.after)].includes("id"))) throw new Error(NO);
+    } else if (op.op === "deleteJoin") {
+      if (typeof op.code !== "string") throw new Error(NO);
+    }
+  }
+}
 
 // The steps that change the trip document itself, applied to a copy of it. Returns { patch, said: Map(op -> text) } and throws if a guard fails.
 function tripSteps(c, list, cur) {
@@ -69,7 +94,11 @@ function tripSteps(c, list, cur) {
       l[i] = { ...l[i], ...op.before };
       w[op.field] = l;
       said.set(op, `restored “${l[i].title || l[i].text || l[i].label}”`);
+    } else if (op.op === "deleteJoin") {
+      // only the trip's own invite: a code that isn't the current one is left alone
+      if (cur.join?.code === op.code && get("join")) { w.join = null; said.set(op, "removed the invite link"); } else said.set(op, "that invite link isn't this trip's, so it was left alone");
     } else if (op.op === "restoreFields") {
+      if (Object.keys(op.before).concat(Object.keys(op.after)).every((k) => k === "join")) { said.set(op, "invite link handled below"); continue; }
       for (const k of Object.keys(op.after)) if (!same(get(k), op.after[k])) throw new Error(`The trip's ${k} has been changed since, so it was left alone. Ask for the edit you want instead.`);
       Object.assign(w, op.before);
       said.set(op, "restored " + Object.keys(op.before).join(", "));
@@ -111,7 +140,6 @@ function itemSteps(trip, items, list) {
 
 // The two steps that stay one at a time: they delete whole documents, and the feed goes with the trip.
 async function slowStep(c, op) {
-  if (op.op === "deleteJoin") { await c.fs.remove("joins/" + op.code).catch(() => {}); return "removed the invite link"; }
   if (op.op === "deleteTrip") {
     const cur = await c.fs.get(`trips/${op.id}`);
     if (!cur) return "already gone";
@@ -148,13 +176,17 @@ async function undoOnce(c, trip, entryId) {
   if (!row) throw new Error(entryId ? "No such change in the recent activity." : "Nothing to undo.");
   if (!row.undo) throw new Error("That change can't be undone from here.");
   if (row.undone) throw new Error("That change was already undone.");
-  const ops = JSON.parse(row.undo).reverse();
+  let ops;
+  try { ops = JSON.parse(row.undo); } catch { throw new Error(NO); }
+  checkOps(ops);
+  ops = ops.reverse();
+  if (ops.some((o) => o.op === "deleteTrip" && o.id !== trip.id)) throw new Error(NO); // only this trip's own creation
   if (ops.some((o) => o.op === "deleteTrip")) {
     const said = [];
     for (const op of ops) said.push(await slowStep(c, op));
     return { undid: row.text, result: said }; // the trip and its feed are gone
   }
-  for (const op of ops) if (!TRIP_OPS.has(op.op) && !ITEM_OPS.has(op.op) && op.op !== "deleteJoin") throw new Error("Unknown undo step " + op.op);
+  for (const op of ops) if (!TRIP_OPS.has(op.op) && !ITEM_OPS.has(op.op)) throw new Error("Unknown undo step " + op.op);
   // 1. Check everything. Nothing has been written yet, so a refused step leaves the plan exactly as it was.
   const tripList = ops.filter((o) => TRIP_OPS.has(o.op)), itemList = ops.filter((o) => ITEM_OPS.has(o.op));
   let tripPlan = { patch: null, said: new Map() }, cur = null;
@@ -176,6 +208,9 @@ async function undoOnce(c, trip, entryId) {
   await record(c, trip.id, `undid: ${row.text}`, [], b);
   await b.commit();
   const said = [];
-  for (const op of ops) said.push(tripPlan.said.get(op) ?? itemPlan.said.get(op) ?? await slowStep(c, op));
+  for (const op of ops) {
+    if (op.op === "deleteJoin" && cur?.join?.code === op.code) await c.fs.remove("joins/" + op.code).catch(() => {});
+    said.push(tripPlan.said.get(op) ?? itemPlan.said.get(op) ?? await slowStep(c, op));
+  }
   return { undid: row.text, result: said };
 }
