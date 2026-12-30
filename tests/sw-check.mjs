@@ -23,7 +23,7 @@ ok(!gone.length, "every SHELL entry exists" + (gone.length ? ": " + gone.join(",
 const base = process.env.BASE_REF;
 if (base) {
   const changed = execSync(`git diff --name-only ${base}...HEAD`, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-  const appChanged = changed.filter((f) => (isApp(f) || f === "index.html") && f !== "config.js");
+  const appChanged = changed.filter((f) => (isApp(f) || f === "index.html"));
   const cacheOf = (t) => (t.match(/const CACHE = "([^"]+)"/) || [])[1];
   const before = cacheOf(execSync(`git show ${base}:sw.js`, { cwd: root, encoding: "utf8" }));
   const after = cacheOf(sw);

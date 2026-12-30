@@ -58,7 +58,8 @@ async function handleShare(request) {
 self.addEventListener("install", (e) =>
   e.waitUntil(
     // cache: "reload" skips the browser's own HTTP cache so the installed copy is one whole, fresh release.
-    caches.open(CACHE).then((c) => c.addAll(SHELL.map((f) => new Request(f, { cache: "reload" }))))
+    Promise.all(SHELL.map((f) => fetch(f + "?r=" + CACHE, { cache: "reload" }).then(async (r) => { if (!r.ok) throw new Error(f + " " + r.status); return [f, new Response(await r.blob(), { headers: r.headers })]; })))
+      .then((all) => caches.open(CACHE).then((c) => Promise.all(all.map(([f, r]) => c.put(f, r)))))
       .then(() => caches.open(CDN).then((c) => Promise.all(FBJS.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })))))).catch(() => {})) // best effort
       .then(() => caches.open(CDN).then((c) => Promise.all(LEAFLET.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })).catch(() => {}))))).catch(() => {})) // best effort, never fails the install
       .then(() => self.skipWaiting())
@@ -76,11 +77,11 @@ self.addEventListener("fetch", (e) => {
     return e.respondWith(fetch(e.request).catch(() => caches.open(PICS).then((c) => c.match(e.request.url)).then((r) => r || Response.error())));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   // The app shell comes from the installed copy first, never file by file from the network: the app opens at once on a slow or
-  // hanging connection, and a page can never mix files from two releases. A new release installs whole in the background (the
+  // hanging connection, and a page does not mix files from two releases (index.html also reloads once if a new release takes over before app.js has started). A new release installs whole in the background (the
   // install step above fails as a whole if any file fails, so the old copy stays), then app.js shows "New version ready".
   const nav = e.request.mode === "navigate";
   e.respondWith(
-    caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true }).then((r) => r || (nav ? c.match("index.html") : undefined)))
-      .then((r) => r || fetch(e.request)) // not part of the shell (e.g. connect.html): the network
+    caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })
+      .then((r) => r || fetch(e.request).catch(() => (nav ? c.match("index.html") : Response.error()))))
   );
 });

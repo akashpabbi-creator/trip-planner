@@ -34,6 +34,7 @@ import * as phrasesMod from "./phrases.js";
 import * as shortcutsMod from "./shortcuts.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
+window.__appStarted = true; // every file of this release has loaded
 
 /* ---------------------------------------------------------------- constants */
 const CATEGORIES = {
