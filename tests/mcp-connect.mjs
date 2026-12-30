@@ -38,8 +38,8 @@ const persist = mkdtempSync(join(tmpdir(), "tp-wr-"));
 const worker = spawn(join(root, "mcp/node_modules/.bin/wrangler"), ["dev", "--local", "--port", String(WP), "--ip", "127.0.0.1", "--persist-to", persist,
   "--var", "FIREBASE_PROJECT:demo-trips", "--var", "FIREBASE_API_KEY:x", "--var", `ALLOWED_ORIGIN:${PAGE}`, "--var", `CONNECT_URL:${PAGE}/connect.html`, "--var", `PUBLIC_URL:${W}`,
   "--var", "FIRESTORE_HOST:http://127.0.0.1:8080", "--var", "SECURETOKEN_URL:http://127.0.0.1:9099/securetoken.googleapis.com/v1/token"],
-  { cwd: join(root, "mcp"), stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-const stop = () => { try { worker.kill("SIGKILL"); site.kill(); } catch {} };
+  { cwd: join(root, "mcp"), detached: true, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+const stop = () => { try { process.kill(-worker.pid, "SIGKILL"); } catch { try { worker.kill("SIGKILL"); } catch {} } try { site.kill(); } catch {} }; // the whole group, or workerd keeps port 8797 for the next test
 process.on("exit", stop);
 for (let i = 0; ; i++) {
   if (await fetch(W + "/").then((r) => r.ok, () => false)) break;
