@@ -1,7 +1,7 @@
 // Minimal service worker: makes the app installable (needed for "Share to Trips" on Android)
 // and keeps the app shell available offline. Data sync is handled by Firestore itself.
 // Bump CACHE on every release: a changed sw.js is what makes open apps show the "New version" refresh notice.
-const CACHE = "trips-shell-v89";
+const CACHE = "trips-shell-v90";
 // Firebase SDK and fonts live on other origins; versioned URLs, so cache-first is safe. Kept across shell bumps.
 const CDN = "trips-cdn-v1";
 const FBJS = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/10.12.2/" + f);
@@ -57,7 +57,8 @@ async function handleShare(request) {
 }
 self.addEventListener("install", (e) =>
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL))
+    // cache: "reload" skips the browser's own HTTP cache so the installed copy is one whole, fresh release.
+    caches.open(CACHE).then((c) => c.addAll(SHELL.map((f) => new Request(f, { cache: "reload" }))))
       .then(() => caches.open(CDN).then((c) => Promise.all(FBJS.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })))))).catch(() => {})) // best effort
       .then(() => caches.open(CDN).then((c) => Promise.all(LEAFLET.map((u) => c.match(u).then((h) => h || c.add(new Request(u, { mode: "cors" })).catch(() => {}))))).catch(() => {})) // best effort, never fails the install
       .then(() => self.skipWaiting())
@@ -66,7 +67,6 @@ self.addEventListener("install", (e) =>
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== CDN && k !== INBOX && k !== DOCS && k !== PICS && k !== DOC_INBOX).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
-const SLOW = new Set(); // page loads (client ids) that fell back to the saved copy
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method === "POST" && url.href === new URL("./", self.registration.scope).href) return e.respondWith(handleShare(e.request));
@@ -75,22 +75,12 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method === "GET" && url.origin !== location.origin && e.request.destination === "image")
     return e.respondWith(fetch(e.request).catch(() => caches.open(PICS).then((c) => c.match(e.request.url)).then((r) => r || Response.error())));
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  // Network first so updates show up straight away. The decision is made once per page load, on the page itself: when the page does
-  // not arrive within 3 s (hanging Wi-Fi that says it is online) the saved copy is shown, and every file of that load comes from the
-  // saved copy too, so a load never mixes two releases. When the page arrives, its files come from the network as before, and the
-  // saved copy is the fallback only when the network fails. The fresh copy still lands in the cache for next time.
-  const saved = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || (e.request.mode === "navigate" ? caches.match("index.html") : undefined));
-  const net = fetch(e.request).then((r) => {
-    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-    return r;
-  });
-  e.waitUntil(net.catch(() => {}));
-  if (e.request.mode !== "navigate" && e.clientId && SLOW.has(e.clientId)) // this page load gave up on the network: its files are the saved ones
-    return e.respondWith(saved().then((r) => r || net));
-  e.respondWith(new Promise((res) => {
-    let done = false;
-    const give = (r) => { if (!done && r) { done = true; clearTimeout(timer); res(r); return true; } return false; };
-    const timer = e.request.mode === "navigate" ? setTimeout(() => saved().then((r) => { if (r && !done) { SLOW.add(e.resultingClientId); SLOW.add(e.clientId); } give(r); }), 3000) : 0;
-    net.then((r) => give(r), () => saved().then((r) => { if (!give(r) && !done) { done = true; clearTimeout(timer); res(Response.error()); } }));
-  }));
+  // The app shell comes from the installed copy first, never file by file from the network: the app opens at once on a slow or
+  // hanging connection, and a page can never mix files from two releases. A new release installs whole in the background (the
+  // install step above fails as a whole if any file fails, so the old copy stays), then app.js shows "New version ready".
+  const nav = e.request.mode === "navigate";
+  e.respondWith(
+    caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true }).then((r) => r || (nav ? c.match("index.html") : undefined)))
+      .then((r) => r || fetch(e.request)) // not part of the shell (e.g. connect.html): the network
+  );
 });
