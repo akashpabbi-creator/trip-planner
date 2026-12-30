@@ -252,6 +252,17 @@ ok((((await fsReq("GET", "/trips/H4/activity?pageSize=50")).j.documents) || []).
 const gu = await tool(T, "undo_change", { trip: "Atomic", entry: good.v.undoWith.entry });
 ok(!gu.isError && JSON.stringify((await h4()).backupDays) === h4b, "Undo takes the backup day away again: " + (gu.isError ? gu.v : ""));
 
+console.log("(n) calls sent at the same moment all land (a save guard that gives up on the first conflict would lose them)");
+await seed("trips", "H5", { name: "Parallel", destination: "X", startDate: "2027-07-01", currency: "INR", days: [day(1), day(2), day(3)], backupDays: [],
+  owner: "alice@example.com", members: ["alice@example.com"], memberNames: { "alice@example.com": "Alice" }, extras: [], checklist: [], tripNotes: [], bookings: [] });
+const pd = await Promise.all([1, 2, 3].map((n) => tool(T, "plan_day", { trip: "Parallel", day: n, stops: [{ title: "Stop on day " + n }] })));
+ok(pd.every((r) => !r.isError), "three plan_day calls at once all succeed: " + pd.map((r) => (r.isError ? r.v : "")).join(""));
+const h5items = ((await fsReq("GET", "/trips/H5/items?pageSize=50")).j.documents || []).map((d) => d.fields.title.stringValue).sort().join();
+ok(h5items === "Stop on day 1,Stop on day 2,Stop on day 3", "all three days got their stop: " + h5items);
+const bdp = await Promise.all(["Rain A", "Rain B"].map((t) => tool(T, "add_backup_day", { trip: "Parallel", title: t, base: "Town", stops: [{ title: t + " museum" }] })));
+ok(bdp.every((r) => !r.isError), "two add_backup_day calls at once both succeed: " + bdp.map((r) => (r.isError ? r.v : "")).join(""));
+ok((((await fsReq("GET", "/trips/H5")).j.fields.backupDays.arrayValue.values) || []).length === 2, "both backup days are on the trip");
+
 stop();
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");
 process.exit(fails ? 1 : 0);

@@ -5,6 +5,7 @@
 // Every tool applies at once with one Undo + Activity entry, like the rest of the connector (and works inside apply_changes).
 import { matchTrip, backupsOf, isBackup, backupDaysOf, onDay } from "./view.js";
 import { newId, stamp } from "./undo.js";
+import { again } from "./stage.js";
 import { findDup, mergePatch } from "./dedupe.js";
 import { TRIP, writes, IDEA_PROPS, str, sameTitle } from "./tools.js";
 import { stopDoc, TRAVEL_PROPS, travelDoc } from "./stopdoc.js";
@@ -197,9 +198,9 @@ const addBackupDay = {
   async run(a, c) {
     const { trip, items } = await load(a, c);
     const b = c.fs.batch(), ops = [], warn = [];
-    const r = await changedMeanwhile(upsertBackupDay(b, c, trip, items, a, ops, warn), "backup days");
+    const r = await upsertBackupDay(b, c, trip, items, a, ops, warn);
     if (!ops.length) return { trip: trip.name, changed: false, why: "That backup day is already there with those stops.", ...(warn.length ? { warnings: warn } : {}) };
-    const out = await finish(b, c, trip, `${r.created ? "added" : "completed"} the backup day ${q(r.bd.title || r.bd.base || "backup")}${r.added.length ? ` (${r.added.length} stop${r.added.length === 1 ? "" : "s"})` : ""}`, ops, { backupDay: r.bd.id, title: r.bd.title, added: r.added, ...(r.already.length ? { alreadyThere: r.already } : {}) });
+    const out = await changedMeanwhile(finish(b, c, trip, `${r.created ? "added" : "completed"} the backup day ${q(r.bd.title || r.bd.base || "backup")}${r.added.length ? ` (${r.added.length} stop${r.added.length === 1 ? "" : "s"})` : ""}`, ops, { backupDay: r.bd.id, title: r.bd.title, added: r.added, ...(r.already.length ? { alreadyThere: r.already } : {}) }), "backup days");
     return warn.length ? { ...out, warnings: warn } : out;
   },
 };
@@ -256,4 +257,4 @@ const removeBackupDay = {
   },
 };
 
-export const BACKUPS = [addBackup, swapBackup, removeBackup, addBackupDay, swapDay, removeBackupDay].map((t) => ({ annotations: writes, ...t }));
+export const BACKUPS = [addBackup, swapBackup, removeBackup, addBackupDay, swapDay, removeBackupDay].map((t) => again({ annotations: writes, ...t }));

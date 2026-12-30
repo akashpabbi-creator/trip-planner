@@ -3,7 +3,7 @@
 // assistant can tell the user about vegetarian, rest and pace problems instead of hiding them.
 import { matchTrip, dayDate, onDay, stop, memberNameOf, ideasOf, isBackup, backupsOf } from "./view.js";
 import { newId, record, stamp } from "./undo.js";
-import { stageFor } from "./stage.js";
+import { stageFor, again } from "./stage.js";
 import { TRIP, writes, CATEGORIES, IDEA_PROPS, ideaDoc, str, num, sameTitle } from "./tools.js";
 
 const DAY = { type: ["integer", "string"], description: "Day number from 1, or 0 / \"ideas\" for the Ideas list." };
@@ -144,7 +144,7 @@ export async function editList(c, trip, field, fn) {
 }
 // A guarded commit that fails because someone saved the trip in between says so plainly.
 export const changedMeanwhile = (p, what = "trip") => p.catch((e) => {
-  if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw new Error(`The ${what} changed while this ran, so nothing was changed. Try again.`);
+  if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw Object.assign(new Error(`The ${what} changed while this ran, so nothing was changed. Try again.`), { again: true });
   throw e;
 });
 export async function editFields(c, trip, patchFn) {
@@ -556,7 +556,7 @@ export const CONTROL = [
       return { trip: trip.name, days: trip.days.length, emptyDays: empty, ideas: ideasOf(trip, items).length, warnings, ok: !warnings.length };
     },
   },
-].map((t) => ({ annotations: writes, ...t }));
+].map((t) => again({ annotations: writes, ...t }));
 
 export async function removeListed(a, c, field, what, label) {
   const trip = matchTrip(await c.fs.tripsFor(c.email), a.trip);

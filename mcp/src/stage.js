@@ -2,6 +2,15 @@
 import { matchTrip } from "./view.js";
 
 export const MAX_WRITES = 480;
+// Someone (or a second call from the same chat) saved the trip while this tool ran: nothing was written, so read it afresh and do it
+// again, up to five times. Steps inside apply_changes don't: the whole apply_changes runs again.
+export const again = (t) => ({ ...t, async run(a, c) {
+  for (let i = 1; ; i++) {
+    try { return await t.run(structuredClone(a), c); }
+    catch (e) { if (!e?.again || c.staged || i >= 5) throw e; }
+    await new Promise((r) => setTimeout(r, 50 * i + Math.random() * 150));
+  }
+} });
 export async function stageFor(c, tripRef) {
   const trips = await c.fs.tripsFor(c.email);
   const trip = matchTrip(trips, tripRef);
@@ -54,7 +63,7 @@ export async function stageFor(c, tripRef) {
     if (extra) await extra(b);
     try { await b.commit(); }
     catch (e) {
-      if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw new Error("The trip changed while I was saving, so nothing was applied. Try again.");
+      if (e?.status === 409 || e?.status === 404 || e?.code === "FAILED_PRECONDITION" || e?.code === "ABORTED" || e?.code === "NOT_FOUND") throw Object.assign(new Error("The trip changed while I was saving, so nothing was applied. Try again."), { again: true });
       throw e;
     }
     return out.length;
