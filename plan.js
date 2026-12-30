@@ -51,7 +51,7 @@ export function overviewHtml(h) {
     const titles = sch.slice(0, 3).map((s) => h.esc(s.it.title || "Untitled")).join(" · ") + (sch.length > 3 ? ` · +${sch.length - 3}` : "");
     const head = d.title || (h.dayTown ? h.dayTown(i) : d.base) || "";
     const bks = h.dayBookings ? h.dayBookings(i) : [];
-    const bkTxt = bks.map((r) => `${(h.bookingKinds?.[r.b.kind] || {}).label || "Booking"}${r.role === "in" ? " check-in" : r.role === "out" ? " check-out" : ""}`).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ");
+    const bkTxt = bks.map((r) => `${(h.bookingKinds?.[r.b.kind] || {}).label || "Booking"}${r.role === "in" ? " check-in" : r.role === "out" ? " check-out" : r.role === "land" ? " arrives" : ""}`).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ");
     return `<div class="ov-item" data-day="${d.id}" data-i="${i}">
     <button class="ov-grip" type="button" aria-label="Move Day ${i + 1}: press and drag" title="Press and drag to move this day">${h.ic("grip")}</button>
     <button class="ov-row st-${st} ${i === ti ? "today" : ""}" data-action="dayJump" data-i="${i}" aria-label="Open Day ${i + 1}, ${STATUS_TXT[st]}">
@@ -112,7 +112,7 @@ const DOW_LABEL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY = "(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\\b";
 const ITEM = `(?:\\b${DAY}(?:\\s*(?:-|–|—|to|until|through)\\s*${DAY})?|\\bweekends?\\b)`;
 const SPEC = `${ITEM}(?:\\s*(?:,|&|and|/)\\s*${ITEM})*`;
-const AFTER = new RegExp(`\\bclosed\\b(?:\\s+on)?(?:\\s+every)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during|\\d))`, "gi");
+const AFTER = new RegExp(`\\bclosed\\b(?:\\s*:)?(?:\\s+on)?(?:\\s+every)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during|\\d))`, "gi");
 const BEFORE = new RegExp(`(${SPEC})\\s*:?\\s*closed\\b`, "gi");
 const dayNo = (w) => DOW.indexOf(w.slice(0, 3).toLowerCase());
 function daysOf(spec) {
@@ -126,10 +126,28 @@ function daysOf(spec) {
   return out;
 }
 const negated = (text, at) => /\b(?:not|never|isn['’]t|aren['’]t|rarely|seldom|no longer)\s*$/i.test(text.slice(Math.max(0, at - 14), at));
+// "Open daily except Monday": the days after "except" are closed days.
+const EXCEPT = new RegExp(`\\bexcept(?:\\s+on)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during))`, "gi");
+// "Open Tue-Sun", "Tuesday to Sunday 10am-6pm": a day range right after "open"/"hours", or at the start of a sentence and before a time,
+// lists the open days. A wrong "Closed" is worse than none, so a day counts as closed only when the text names it nowhere else, and never
+// when the text also says "daily". "Happy hour Mon-Fri 5-7pm", "Light show Fri-Sun 19:30" and "Mon-Wed 9-11 Nov" are not opening days.
+const RANGE = `\\b${DAY}\\s*(?:-|–|—|to|until|through)\\s*${DAY}`;
+const LIST = `(?:${ITEM}\\s*(?:,|&|and|/)\\s*)*${RANGE}(?:\\s*(?:,|&|and|/)\\s*${ITEM})*`;
+const CLOCK = "\\s*[,:]?\\s*(?:from\\s+)?\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)?(?:\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)?)?(?!\\s*(?:nights?|days?|\\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))";
+const OPEN_RANGE = new RegExp(`\\b(?:opens?|(?:opening\\s+)?hours)\\b\\s*:?\\s*(?:from\\s+|on\\s+)?${LIST}|(?:^|[·.;|\\n]\\s*)${LIST}(?=${CLOCK})`, "gi");
+const ALWAYS = /\b(?:daily|every\s*day|all\s+week|(?:7|seven)\s+days|24\s*(?:hours|hrs|\/\s*7))\b/i;
+function openDays(text) {
+  if (ALWAYS.test(text)) return null;
+  if (![...text.matchAll(OPEN_RANGE)].some((m) => !negated(text, m.index))) return null;
+  return daysOf(text.replace(BEFORE, " ").replace(AFTER, " "));
+}
 export function closedOn(it, date) {
   if (!date || isNaN(date)) return "";
   const text = [it.hours, it.notes].filter(Boolean).join(" · ");
   const today = date.getDay();
+  for (const m of text.matchAll(EXCEPT)) if (!negated(text, m.index) && daysOf(m[1]).has(today) && /\bopen\b|\bdaily\b|\bevery\s*day\b/i.test(text.slice(Math.max(0, m.index - 40), m.index))) return DOW_LABEL[today];
+  const open = openDays(text);
+  if (open && !open.has(today)) return DOW_LABEL[today];
   for (const re of [AFTER, BEFORE]) {
     for (const m of text.matchAll(re)) {
       const at = m.index + (re === AFTER ? 0 : m[0].search(/closed/i));
@@ -173,7 +191,7 @@ export function dayText(h, i) {
   }
   for (const r of h.dayBookings ? h.dayBookings(i) : []) {
     const b = r.b, kind = (h.bookingKinds?.[b.kind] || {}).label || "Booking";
-    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : kind;
+    const what = r.role === "in" ? "Check-in" : r.role === "out" ? "Check-out" : r.role === "land" ? "Arrives" : kind;
     rows.push({ at: r.at ?? -1, text: `${r.at != null ? hm(r.at) : "  –  "}  ${what}: ${b.title || kind}${b.from || b.to ? ` (${[b.from, b.to].filter(Boolean).join(" → ")})` : ""}${b.ref ? ` · ref ${b.ref}` : ""}${b.address ? ` · ${b.address}` : ""}` });
   }
   rows.sort((a, b) => a.at - b.at);

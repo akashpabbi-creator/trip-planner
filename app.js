@@ -266,6 +266,7 @@ function applyLink(id, link) {
 }
 function openTrip(id, opts = {}) {
   stopTrip();
+  lastLook = Date.now();
   S.tripId = id;
   ideasMod.seed(id);
   S.scrollToday = true;
@@ -503,6 +504,22 @@ function today() {
   const i = Math.round((new Date(ymd + "T00:00:00") - new Date(t.startDate + "T00:00:00")) / 86400000);
   return i >= 0 && i < t.days.length ? i : -1;
 }
+// A phone left on the trip overnight wakes on yesterday's day: when a new day of the trip has begun since the app last looked, jump to it.
+// Checked when the app comes back to the front and once a minute. Both moments are read on the place's clock, so a time zone that loads
+// late is not a new day. Waits while a sheet or dialog is open or a box holds half-typed text; does nothing before and after the trip.
+let lastLook = Date.now();
+function newDayCheck() {
+  if (TODAY_OVERRIDE || !S.trip || !S.items) return;
+  const tz = ctx.local?.tripTz?.();
+  if (localMod.placeClock(tz, new Date(lastLook)).ymd === localMod.placeClock(tz).ymd || today() < 0) { lastLook = Date.now(); return; }
+  if (layersOpen() || document.querySelector("dialog[open]") || [...$app.querySelectorAll("[data-draft]")].some((el) => el.value)) return; // try again at the next check
+  lastLook = Date.now();
+  S.scrollToday = true;
+  S.linkDay = null;
+  render();
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && newDayCheck());
+setInterval(newDayCheck, 60000);
 // Today as a Date (honours ?today=YYYY-MM-DD, like today()).
 const nowDate = () => (TODAY_OVERRIDE ? new Date(TODAY_OVERRIDE + "T00:00:00") : new Date());
 // Switch to a trip tab from code (what the "tab" action does, without a button).
