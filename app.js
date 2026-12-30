@@ -266,7 +266,7 @@ function applyLink(id, link) {
 }
 function openTrip(id, opts = {}) {
   stopTrip();
-  lastDay = dayNow();
+  lastLook = Date.now();
   S.tripId = id;
   ideasMod.seed(id);
   S.scrollToday = true;
@@ -504,16 +504,16 @@ function today() {
   const i = Math.round((new Date(ymd + "T00:00:00") - new Date(t.startDate + "T00:00:00")) / 86400000);
   return i >= 0 && i < t.days.length ? i : -1;
 }
-// A phone left on the trip overnight wakes on yesterday's day: when the date has changed since the app last looked, jump to today.
-// Checked when the app comes back to the front and once a minute; waits while a sheet or dialog is open so it never pulls one away.
-const dayNow = () => TODAY_OVERRIDE || localMod.placeClock(ctx.local?.tripTz?.()).ymd;
-let lastDay = "";
+// A phone left on the trip overnight wakes on yesterday's day: when a new day of the trip has begun since the app last looked, jump to it.
+// Checked when the app comes back to the front and once a minute. Both moments are read on the place's clock, so a time zone that loads
+// late is not a new day. Waits while a sheet or dialog is open or a box holds half-typed text; does nothing before and after the trip.
+let lastLook = Date.now();
 function newDayCheck() {
-  const d = dayNow();
-  if (!lastDay) lastDay = d; // the first look only notes the date
-  if (d === lastDay) return;
-  if (!S.trip || S.sheet || document.querySelector("dialog[open]")) return; // try again at the next check
-  lastDay = d;
+  if (TODAY_OVERRIDE || !S.trip || !S.items) return;
+  const tz = ctx.local?.tripTz?.();
+  if (localMod.placeClock(tz, new Date(lastLook)).ymd === localMod.placeClock(tz).ymd || today() < 0) { lastLook = Date.now(); return; }
+  if (layersOpen() || document.querySelector("dialog[open]") || [...$app.querySelectorAll("[data-draft]")].some((el) => el.value)) return; // try again at the next check
+  lastLook = Date.now();
   S.scrollToday = true;
   S.linkDay = null;
   render();

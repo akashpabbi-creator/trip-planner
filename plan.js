@@ -127,23 +127,19 @@ function daysOf(spec) {
 }
 const negated = (text, at) => /\b(?:not|never|isn['’]t|aren['’]t|rarely|seldom|no longer)\s*$/i.test(text.slice(Math.max(0, at - 14), at));
 // "Open daily except Monday": the days after "except" are closed days.
-const EXCEPT = new RegExp(`\\bexcept(?:\\s+on)?\\s+(${SPEC})`, "gi");
-// "Open Tue-Sun", "Tuesday to Sunday 10am-6pm": a day range after "open" or before a time lists the open days. With one range found,
-// single days written before a time ("Sat 10-12") are open days too. A day that is in none of them is closed.
+const EXCEPT = new RegExp(`\\bexcept(?:\\s+on)?\\s+(${SPEC})(?!\\s*(?:evenings?|mornings?|afternoons?|nights?|lunch|dinner|at\\b|after|from|until|for|during))`, "gi");
+// "Open Tue-Sun", "Tuesday to Sunday 10am-6pm": a day range right after "open"/"hours", or at the start of a sentence and before a time,
+// lists the open days. A wrong "Closed" is worse than none, so a day counts as closed only when the text names it nowhere else, and never
+// when the text also says "daily". "Happy hour Mon-Fri 5-7pm", "Light show Fri-Sun 19:30" and "Mon-Wed 9-11 Nov" are not opening days.
 const RANGE = `\\b${DAY}\\s*(?:-|–|—|to|until|through)\\s*${DAY}`;
-const OPEN_RANGE = new RegExp(`(?:\\bopen\\b\\s*:?\\s*(?:from\\s+)?(${RANGE})|(${RANGE})(?=\\s*[,:]?\\s*\\d))`, "gi");
-const OPEN_SINGLE = new RegExp(`\\b${DAY}(?=\\s*:?\\s*\\d)`, "gi");
+const LIST = `(?:${ITEM}\\s*(?:,|&|and|/)\\s*)*${RANGE}(?:\\s*(?:,|&|and|/)\\s*${ITEM})*`;
+const CLOCK = "\\s*[,:]?\\s*(?:from\\s+)?\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)?(?:\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)?)?(?!\\s*(?:nights?|days?|\\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))";
+const OPEN_RANGE = new RegExp(`\\b(?:opens?|(?:opening\\s+)?hours)\\b\\s*:?\\s*(?:from\\s+|on\\s+)?${LIST}|(?:^|[·.;|\\n]\\s*)${LIST}(?=${CLOCK})`, "gi");
+const ALWAYS = /\b(?:daily|every\s*day|all\s+week|(?:7|seven)\s+days|24\s*(?:hours|hrs|\/\s*7))\b/i;
 function openDays(text) {
-  const open = new Set();
-  let found = false;
-  for (const m of text.matchAll(OPEN_RANGE)) {
-    if (/\bclosed\b\W*$/i.test(text.slice(Math.max(0, m.index - 12), m.index)) || negated(text, m.index)) continue;
-    found = true;
-    for (const d of daysOf(m[1] || m[2])) open.add(d);
-  }
-  if (!found) return null;
-  for (const m of text.matchAll(OPEN_SINGLE)) open.add(dayNo(m[0]));
-  return open;
+  if (ALWAYS.test(text)) return null;
+  if (![...text.matchAll(OPEN_RANGE)].some((m) => !negated(text, m.index))) return null;
+  return daysOf(text.replace(BEFORE, " ").replace(AFTER, " "));
 }
 export function closedOn(it, date) {
   if (!date || isNaN(date)) return "";

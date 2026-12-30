@@ -35,5 +35,14 @@ await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 await ctx.clock.runFor(1500);
 const m = await state();
 ok(/TODAY 10/.test(m.chipOn) && /Day 2 stop 09:00/.test(m.card), "next morning: jumped to Day 2 (" + m.chipOn + ")");
+// same date later on: looking at another day, the app must not pull you back
+await p.evaluate(() => { const c = [...document.querySelectorAll(".dchip")].find((x) => !x.classList.contains("on")); c.click(); });
+await ctx.clock.runFor(500);
+const before = await state();
+await ctx.clock.fastForward("03:00:00");
+await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+await ctx.clock.runFor(61000);
+const after = await state();
+ok(before.chipOn === after.chipOn, "same day, other day open: stays put (" + before.chipOn + " -> " + after.chipOn + ")");
 await b.close(); srv.kill();
 process.exit(fails ? 1 : 0);
