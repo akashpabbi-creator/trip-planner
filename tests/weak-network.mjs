@@ -115,7 +115,7 @@ try {
 
   console.log("service worker");
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  ok(/, 3000\) : 0/.test(sw), "pages fall back to the saved copy after 3 s");
+  ok(/caches\.open\(CACHE\)\.then\(\(c\) => c\.match\(e\.request, \{ ignoreSearch: true \}\)/.test(sw) && !/setTimeout/.test(sw.split('addEventListener("fetch"')[1] || ""), "the app shell is served from the saved copy first, with no network wait");
   ok(/"confirm\.js"/.test(sw) && /"icons\/icon-192\.png"/.test(sw), "confirm.js and the app icons are in the offline shell");
   ok(!/\bconfirm\(/.test(readFileSync(join(root, "app.js"), "utf8").replace(/askDialog\(/g, "")), "app.js has no confirm() call");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join("; ") : ""));

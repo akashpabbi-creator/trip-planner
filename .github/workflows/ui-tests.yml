@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
       - run: node tests/feature-map.mjs
-      - run: node tests/sw-check.mjs
+      - run: BASE_REF=HEAD^ node tests/sw-check.mjs
         if: github.event_name != 'pull_request'
       - run: BASE_REF=origin/${{ github.base_ref }} node tests/sw-check.mjs
         if: github.event_name == 'pull_request'

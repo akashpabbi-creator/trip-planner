@@ -29,7 +29,7 @@ const b = await chromium.launch();
 const errors = [];
 const PHONE = { width: 390, height: 844 };
 
-async function newPage(viewport = PHONE, { mobile = viewport.width < 700, query = "", currency = "INR" } = {}) {
+async function newPage(viewport = PHONE, { mobile = viewport.width < 700, query = "?today=2026-12-29&now=09:00", currency = "INR" } = {}) {
   const c = await b.newContext({ viewport, isMobile: mobile, hasTouch: mobile, locale: "en-IN", timezoneId: "Asia/Kolkata" });
   const p = await c.newPage();
   p.on("pageerror", (e) => errors.push(e.message));

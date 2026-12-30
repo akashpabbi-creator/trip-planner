@@ -34,6 +34,7 @@ import * as phrasesMod from "./phrases.js";
 import * as shortcutsMod from "./shortcuts.js";
 import { findDup, mergePatch, seenNote } from "./dedupe.js";
 import { DEFAULT_PROFILE, profileOf, profileText, dayShape, vegTip, chooseMode, vegOk, vegLevel, placeScale } from "./profile.js";
+window.__appStarted = true; // every file of this release has loaded
 
 /* ---------------------------------------------------------------- constants */
 const CATEGORIES = {
@@ -2739,7 +2740,7 @@ for (const m of [mapMod, socialMod, captureMod, kitMod, undoMod, connUndoMod, ch
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     const hadCtl = !!navigator.serviceWorker.controller; // false on first install: no notice then
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadCtl || performance.now() < 15000 || document.getElementById("upd")) return; // network-first shell already loaded new files if it fired right after load
+      if (!hadCtl || document.getElementById("upd")) return; // the page was opened from the saved copy, so a new release taking over always means "Refresh" is worth offering
       const t = document.createElement("div");
       t.id = "upd";
       t.className = "toast upd";
